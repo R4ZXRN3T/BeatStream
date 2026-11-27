@@ -1,15 +1,92 @@
 <?php
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/dbConnection.php';
+/**
+ * BeatStream periodic cleanup (CLI, e.g. from cron)
+ *
+ *  1) Deletes songs and albums without any credited artist (via SongController/AlbumController,
+ *     so album/playlist links, lengths and their audio/images are cleaned up too).
+ *  2) Deletes API keys that expired more than 30 days ago.
+ *  3) Deletes `image` rows no song/album/user/playlist/artist/label references and `audio` rows no song references
+ *     (including their files).
+ *  4) Runs the orphaned media file cleanup (tools/cleanup_media.php).
+ *
+ * Default is a dry run that only reports what would happen.
+ *
+ * Usage:
+ *   php cleanupJob.php            (dry run)
+ *   php cleanupJob.php --apply    (actually delete)
+ */
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+	http_response_code(403);
+	echo "This script must be run from the command line.\n";
+	exit(1);
+}
+
+if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' || !is_dir($GLOBALS['PROJECT_ROOT_DIR'] . '/controller')) {
+	$GLOBALS['PROJECT_ROOT_DIR'] = __DIR__;
+}
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/Database.php';
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/SongController.php';
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/AlbumController.php';
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/ImageController.php';
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/AudioController.php';
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/tools/cleanup_media.php';
 
-$stmt = DBConn::getConn()->prepare("DELETE FROM song WHERE song.songID IN (SELECT song.songID FROM song WHERE NOT song.songID IN (SELECT DISTINCT releases_song.songID FROM releases_song))");
-$stmt->execute();
-$stmt->close();
+$apply = false;
+foreach (array_slice($argv, 1) as $arg) {
+	if ($arg === '--apply') {
+		$apply = true;
+	} elseif ($arg === '--dry-run') {
+		$apply = false;
+	} else {
+		fwrite(STDERR, "Usage: php cleanupJob.php [--apply]   (default: dry run)\n");
+		exit($arg === '--help' || $arg === '-h' ? 0 : 64);
+	}
+}
 
-$stmt = DBConn::getConn()->prepare("DELETE FROM album WHERE album.albumID IN (SELECT album.albumID FROM album WHERE NOT album.albumID IN (SELECT DISTINCT releases_album.albumID FROM releases_album))");
-$stmt->execute();
-$stmt->close();
+Database::conn()->set_charset('utf8mb4');
+$mode = $apply ? 'Deleted' : 'Would delete';
 
-$stmt = DBConn::getConn()->prepare("DELETE FROM api_key WHERE canExpire = TRUE AND expirationDate < NOW() - INTERVAL 30 DAY");
-$stmt->execute();
-$stmt->close();
+$songIDs = Database::fetchIDs("SELECT songID FROM song WHERE songID NOT IN (SELECT songID FROM releases_song)");
+$albumIDs = Database::fetchIDs("SELECT albumID FROM album WHERE albumID NOT IN (SELECT albumID FROM releases_album)");
+$expiredKeys = (int)Database::fetchOne("SELECT COUNT(*) AS n FROM api_key WHERE canExpire = TRUE AND expirationDate < NOW() - INTERVAL 30 DAY")['n'];
+
+if ($apply) {
+	Database::transaction(function () use ($songIDs, $albumIDs) {
+		foreach ($songIDs as $songID) SongController::deleteSong($songID);
+		foreach ($albumIDs as $albumID) AlbumController::deleteAlbum($albumID);
+		Database::execute("DELETE FROM api_key WHERE canExpire = TRUE AND expirationDate < NOW() - INTERVAL 30 DAY");
+	});
+}
+
+echo "$mode " . count($songIDs) . " song(s) without artist" . ($songIDs ? ": " . implode(', ', $songIDs) : "") . "\n";
+echo "$mode " . count($albumIDs) . " album(s) without artist" . ($albumIDs ? ": " . implode(', ', $albumIDs) : "") . "\n";
+echo "$mode $expiredKeys expired API key(s)\n";
+
+// Media rows nothing references anymore (after the deletions above when applying).
+$unusedImageIDs = Database::fetchIDs("
+	SELECT imageID FROM image
+	WHERE imageID NOT IN (SELECT imageID FROM song WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM album WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM user WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM playlist WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM artist WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM label WHERE imageID IS NOT NULL)");
+$unusedAudioIDs = Database::fetchIDs("SELECT audioID FROM audio WHERE audioID NOT IN (SELECT audioID FROM song WHERE audioID IS NOT NULL)");
+
+if ($apply) {
+	// The controllers re-check the references and delete the files after the commit.
+	Database::transaction(function () use ($unusedImageIDs, $unusedAudioIDs) {
+		foreach ($unusedImageIDs as $imageID) ImageController::deleteIfUnused($imageID);
+		foreach ($unusedAudioIDs as $audioID) AudioController::deleteAudio($audioID);
+	});
+}
+
+echo "$mode " . count($unusedImageIDs) . " unreferenced image(s) and " . count($unusedAudioIDs) . " unreferenced audio file set(s)\n";
+
+$stats = cleanupMedia($apply);
+
+echo $apply ? "Cleanup job completed successfully.\n" : "Dry run finished, run with --apply to delete.\n";
+exit($stats['failed'] > 0 ? 2 : 0);

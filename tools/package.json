@@ -1,0 +1,8 @@
+{
+	"name": "beatstream-tools",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"music-metadata": "^12.8.1"
+	}
+}

@@ -7,3 +7,10 @@ audio/flac/*.flac
 audio/opus/*.opus
 images/**/**/*.webp
 images/**/**/*.png
+tools/node_modules/
+tools/package-lock.json
+images/jpeg/*.jpg
+images/jpeg/*.jpeg
+images/large/*.webp
+images/original/*.png
+images/thumbnail/*.webp

@@ -1,268 +1,186 @@
 <?php
 /**
- * BeatStream media cleanup (simple)
+ * BeatStream media cleanup (CLI)
  *
- * What it does:
- *  1) Reads filenames referenced in the database.
- *  2) Scans saved files on disk.
- *  3) ALWAYS warns about files that are referenced in the DB but missing on disk.
- *  4) Deletes files that exist on disk but aren't referenced in the DB.
- *     - With --dry-run: only prints what WOULD be deleted.
+ * Compares the stored media files with the `image` and `audio` tables:
+ *  1) ALWAYS warns about files that are referenced in the DB but missing on disk.
+ *  2) Lists files on disk that no `image`/`audio` row references (orphans).
+ *     They are only deleted with --delete, the default is a dry run.
+ *
+ * Only these directories are scanned (flat, no recursion):
+ *   images/large, images/thumbnail, images/jpeg, images/original, audio/flac, audio/opus
+ * Static assets directly in images/ (logos, default*.webp), the old images/{song,album,artist,playlist,user}
+ * folders and images2/ / audio2/ are never touched.
  *
  * Usage:
- *   php tools\cleanup_media.php --dry-run
- *   php tools\cleanup_media.php
+ *   php tools/cleanup_media.php            (dry run)
+ *   php tools/cleanup_media.php --delete   (actually delete orphaned files)
+ *
+ * Unreferenced `image`/`audio` rows are handled by cleanupJob.php (which also calls cleanupMedia()).
  */
 
 declare(strict_types=1);
 
-$PROJECT_ROOT = realpath(__DIR__ . DIRECTORY_SEPARATOR . '..');
-if ($PROJECT_ROOT === false) {
-	fwrite(STDERR, "Unable to resolve project root.\n");
-	exit(2);
+if (PHP_SAPI !== 'cli') {
+	http_response_code(400);
+	echo "This script must be run from the command line.\n";
+	exit(1);
 }
 
-require_once $PROJECT_ROOT . DIRECTORY_SEPARATOR . 'dbConnection.php';
-
-function relToAbs(string $projectRoot, string $relPath): string
-{
-	$relPath = str_replace('\\', '/', $relPath);
-	$relPath = ltrim($relPath, '/');
-	return $projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath);
+if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' || !is_dir($GLOBALS['PROJECT_ROOT_DIR'] . '/controller')) {
+	$GLOBALS['PROJECT_ROOT_DIR'] = dirname(__DIR__);
 }
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/Database.php';
 
-function absToRel(string $projectRoot, string $absPath): string
-{
-	$projectRoot = rtrim(str_replace('\\', '/', $projectRoot), '/') . '/';
-	$absPath = str_replace('\\', '/', $absPath);
-	if (stripos($absPath, $projectRoot) !== 0) {
-		return $absPath;
-	}
-	return ltrim(substr($absPath, strlen($projectRoot)), '/');
-}
+/** Media directory (relative to the project root) => [table, column]. */
+const MEDIA_DIRECTORIES = [
+	'images/large' => ['image', 'largeName'],
+	'images/thumbnail' => ['image', 'thumbnailName'],
+	'images/jpeg' => ['image', 'jpegImageName'],
+	'images/original' => ['image', 'originalImageName'],
+	'audio/flac' => ['audio', 'flacFilename'],
+	'audio/opus' => ['audio', 'opusFilename'],
+];
+
+/** File names inside the media directories that are never orphans. */
+const IGNORED_FILE_NAMES = ['! placeholder', '.gitkeep', '.htaccess'];
 
 function isSafeDbFilename(string $name): bool
 {
 	// DB should store a bare filename, not a path.
-	if ($name === '') {
-		return false;
-	}
-	if (str_contains($name, '/') || str_contains($name, '\\')) {
-		return false;
-	}
-	if (str_contains($name, '..')) {
-		return false;
-	}
-	return true;
-}
-
-/** @return array{dryRun: bool} */
-function parseArgs(array $argv): array
-{
-	$dryRun = false;
-	foreach ($argv as $i => $arg) {
-		if ($i === 0) {
-			continue;
-		}
-		if ($arg === '--dry-run') {
-			$dryRun = true;
-			continue;
-		}
-		fwrite(STDERR, "Unknown argument: $arg\n");
-		exit(64);
-	}
-	return ['dryRun' => $dryRun];
+	return $name !== '' && !str_contains($name, '/') && !str_contains($name, '\\') && !str_contains($name, '..');
 }
 
 /**
- * @return array<string, array<int, string>> map relPath => list of sources (table.id.column)
+ * @return array<string, array<string, list<string>>> directory => [file name => list of "table.id"]
  */
-function getDbReferencedPaths(mysqli $conn): array
+function getDbReferencedFiles(): array
 {
-	$refs = [];
+	$refs = array_fill_keys(array_keys(MEDIA_DIRECTORIES), []);
+	$idColumns = ['image' => 'imageID', 'audio' => 'audioID'];
 
-	/**
-	 * @param string $table
-	 * @param string $idCol
-	 * @param array<int, array{col: string, dir: string}> $cols
-	 */
-	$collect = function (string $table, string $idCol, array $cols) use ($conn, &$refs): void {
-		$selectCols = array_merge([$idCol], array_map(static fn($c) => $c['col'], $cols));
-		$sql = 'SELECT ' . implode(', ', array_map(static fn($c) => "`$c`", $selectCols)) . " FROM `$table`";
-		$res = $conn->query($sql);
-		if ($res === false) {
-			fwrite(STDERR, "DB query failed: $sql :: $conn->error\n");
-			return;
-		}
-		while ($row = $res->fetch_assoc()) {
-			$id = (string)($row[$idCol] ?? '');
-			foreach ($cols as $def) {
-				$col = $def['col'];
-				$val = $row[$col] ?? null;
-				if ($val === null) {
-					continue;
-				}
-				$val = trim((string)$val);
-				if ($val === '') {
-					continue;
-				}
-				if (!isSafeDbFilename($val)) {
-					fwrite(STDERR, "Invalid DB filename (skipping): $table.$id.$col=$val\n");
-					continue;
-				}
-				$rel = rtrim($def['dir'], '/') . '/' . $val;
-				$rel = ltrim($rel, '/');
-				if (!isset($refs[$rel])) {
-					$refs[$rel] = [];
-				}
-				$refs[$rel][] = "$table.$id.$col";
+	foreach (MEDIA_DIRECTORIES as $directory => [$table, $column]) {
+		$idColumn = $idColumns[$table];
+		foreach (Database::fetchAll("SELECT `$idColumn` AS id, `$column` AS name FROM `$table` WHERE `$column` IS NOT NULL AND `$column` <> ''") as $row) {
+			$name = trim((string)$row['name']);
+			if (!isSafeDbFilename($name)) {
+				fwrite(STDERR, "Invalid DB filename (skipping): $table.{$row['id']}.$column=$name\n");
+				continue;
 			}
+			$refs[$directory][$name][] = "$table.{$row['id']}";
 		}
-		$res->free();
-	};
-
-	// Based on random shit/tables.sql
-	$collect('song', 'songID', [
-		['col' => 'flacFileName', 'dir' => 'audio/flac'],
-		['col' => 'opusFileName', 'dir' => 'audio/opus'],
-		['col' => 'imageName', 'dir' => 'images/song/large'],
-		['col' => 'thumbnailName', 'dir' => 'images/song/thumbnail'],
-		['col' => 'originalImageName', 'dir' => 'images/song/original'],
-	]);
-
-	$collect('album', 'albumID', [
-		['col' => 'imageName', 'dir' => 'images/album/large'],
-		['col' => 'thumbnailName', 'dir' => 'images/album/thumbnail'],
-		['col' => 'originalImageName', 'dir' => 'images/album/original'],
-	]);
-
-	$collect('artist', 'artistID', [
-		['col' => 'imageName', 'dir' => 'images/artist/large'],
-		['col' => 'thumbnailName', 'dir' => 'images/artist/thumbnail'],
-	]);
-
-	$collect('playlist', 'playlistID', [
-		['col' => 'imageName', 'dir' => 'images/playlist/large'],
-		['col' => 'thumbnailName', 'dir' => 'images/playlist/thumbnail'],
-	]);
-
-	$collect('user', 'userID', [
-		['col' => 'imageName', 'dir' => 'images/user/large'],
-		['col' => 'thumbnailName', 'dir' => 'images/user/thumbnail'],
-	]);
-
+	}
 	return $refs;
 }
 
 /**
- * @return array<string, bool> set of rel file paths under the configured media roots
+ * @return array<string, list<string>> directory => file names on disk
  */
 function scanMediaFiles(string $projectRoot): array
 {
-	$roots = [
-		'audio/flac',
-		'audio/opus',
-		'images/song',
-		'images/album',
-		'images/artist',
-		'images/playlist',
-		'images/user',
-	];
-
-	$ignoreExact = [
-		'favicon.ico' => true,
-		'images/defaultAlbum.webp' => true,
-		'images/defaultArtist.webp' => true,
-		'images/defaultPlaylist.webp' => true,
-		'images/defaultSong.webp' => true,
-		'images/defaultUser.webp' => true,
-		'images/flac_logo.webp' => true,
-		'images/opus_logo.webp' => true,
-		'images/logo_white.webp' => true,
-	];
-
 	$found = [];
-	foreach ($roots as $rootRel) {
-		$rootAbs = relToAbs($projectRoot, $rootRel);
-		if (!is_dir($rootAbs)) {
+	foreach (array_keys(MEDIA_DIRECTORIES) as $directory) {
+		$found[$directory] = [];
+		$absolute = $projectRoot . '/' . $directory;
+		if (!is_dir($absolute)) continue;
+
+		// Refuse to follow a symlinked media directory somewhere else (e.g. into images2/ or audio2/).
+		if (realpath($absolute) !== realpath($projectRoot) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $directory)) {
+			fwrite(STDERR, "SKIPPING $directory: it resolves to " . realpath($absolute) . "\n");
 			continue;
 		}
 
-		$it = new RecursiveIteratorIterator(
-			new RecursiveDirectoryIterator($rootAbs, FilesystemIterator::SKIP_DOTS)
-		);
-		foreach ($it as $fileInfo) {
-			/** @var SplFileInfo $fileInfo */
-			if (!$fileInfo->isFile()) {
-				continue;
-			}
-
-			$abs = $fileInfo->getPathname();
-			$rel = str_replace('\\', '/', absToRel($projectRoot, $abs));
-
-			if (isset($ignoreExact[$rel])) {
-				continue;
-			}
-			if (basename($rel) === '! placeholder') {
-				continue;
-			}
-
-			$found[$rel] = true;
+		foreach (new DirectoryIterator($absolute) as $file) {
+			if ($file->isDot() || !$file->isFile() || $file->isLink()) continue;
+			$name = $file->getFilename();
+			if (in_array($name, IGNORED_FILE_NAMES, true)) continue;
+			$found[$directory][] = $name;
 		}
+		sort($found[$directory]);
 	}
-
 	return $found;
 }
 
-$args = parseArgs($argv);
-$dryRun = $args['dryRun'];
+/**
+ * Warns about missing files and lists (or deletes) orphaned files.
+ *
+ * @param bool $delete false = dry run
+ * @param bool $force also delete when a table has no references at all (normally a sign of a wrong DB/config)
+ * @return array{missing: int, orphans: int, deleted: int, failed: int}
+ */
+function cleanupMedia(bool $delete, bool $force = false): array
+{
+	$projectRoot = rtrim($GLOBALS['PROJECT_ROOT_DIR'], '/');
+	$dbRefs = getDbReferencedFiles();
+	$diskFiles = scanMediaFiles($projectRoot);
+	$stats = ['missing' => 0, 'orphans' => 0, 'deleted' => 0, 'failed' => 0];
 
-$conn = DBConn::getConn();
-$conn->set_charset('utf8mb4');
-
-$dbRefs = getDbReferencedPaths($conn);
-$diskFiles = scanMediaFiles($PROJECT_ROOT);
-
-// 1) Always warn about missing referenced files
-$missingCount = 0;
-foreach ($dbRefs as $rel => $sources) {
-	$abs = relToAbs($PROJECT_ROOT, $rel);
-	if (!is_file($abs)) {
-		$missingCount++;
-		fwrite(STDERR, "MISSING: $rel (referenced by " . implode(', ', $sources) . ")\n");
-	}
-}
-
-// 2) Orphans: exist on disk but not referenced
-$orphans = [];
-foreach ($diskFiles as $rel => $_) if (!isset($dbRefs[$rel])) $orphans[] = $rel;
-
-sort($orphans);
-
-if ($dryRun) {
-	fwrite(STDOUT, "Dry-run: these files would be deleted (" . count($orphans) . "):\n");
-	foreach ($orphans as $rel) fwrite(STDOUT, "  $rel\n");
-} else {
-	$deleted = 0;
-	$failed = 0;
-	foreach ($orphans as $rel) {
-		$abs = relToAbs($PROJECT_ROOT, $rel);
-		if (!is_file($abs)) continue;
-		if (@unlink($abs)) {
-			$deleted++;
-			fwrite(STDOUT, "DELETED: $rel\n");
-		} else {
-			$failed++;
-			fwrite(STDERR, "FAILED TO DELETE: $rel\n");
+	// 1) Always warn about missing referenced files
+	foreach ($dbRefs as $directory => $files) {
+		foreach ($files as $name => $sources) {
+			if (!is_file("$projectRoot/$directory/$name")) {
+				$stats['missing']++;
+				fwrite(STDERR, "MISSING: $directory/$name (referenced by " . implode(', ', $sources) . ")\n");
+			}
 		}
 	}
-	fwrite(STDOUT, "Deleted $deleted file(s). Failures: $failed.\n");
+
+	// 2) Orphans: exist on disk but not referenced
+	foreach ($diskFiles as $directory => $names) {
+		$orphans = array_values(array_filter($names, static fn(string $name) => !isset($dbRefs[$directory][$name])));
+		if ($orphans === []) continue;
+		$stats['orphans'] += count($orphans);
+
+		$safetyStop = $delete && !$force && $dbRefs[$directory] === [];
+		if (!$delete || $safetyStop) {
+			echo ($delete ? "NOT deleting" : "Dry-run: would delete") . " from $directory (" . count($orphans) . "):\n";
+			foreach ($orphans as $name) echo "  $directory/$name\n";
+			if ($safetyStop) fwrite(STDERR, "  Refusing to empty $directory: the DB references no file in it at all (wrong database?). Use --force to override.\n");
+			continue;
+		}
+
+		foreach ($orphans as $name) {
+			$path = "$projectRoot/$directory/$name";
+			if (!is_file($path)) continue;
+			if (@unlink($path)) {
+				$stats['deleted']++;
+				echo "DELETED: $directory/$name\n";
+			} else {
+				$stats['failed']++;
+				fwrite(STDERR, "FAILED TO DELETE: $directory/$name\n");
+			}
+		}
+	}
+
+	echo sprintf(
+		"Media cleanup: %d orphaned file(s)%s, %d missing file(s).\n",
+		$stats['orphans'],
+		$delete ? ", deleted {$stats['deleted']}, failures {$stats['failed']}" : " (dry run, use --delete to remove)",
+		$stats['missing']
+	);
+	return $stats;
 }
 
-// Exit non-zero if we have missing refs or delete failures
-if ($missingCount > 0) {
-	exit(2);
+// Run only when executed directly (cleanupJob.php includes this file for cleanupMedia()).
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+	$delete = false;
+	$force = false;
+	foreach (array_slice($argv, 1) as $arg) {
+		match ($arg) {
+			'--delete' => $delete = true,
+			'--dry-run' => $delete = false,
+			'--force' => $force = true,
+			'--help', '-h' => exit("Usage: php tools/cleanup_media.php [--delete] [--force]\n  (default: dry run)\n"),
+			default => (function () use ($arg) {
+				fwrite(STDERR, "Unknown argument: $arg\n");
+				exit(64);
+			})(),
+		};
+	}
+
+	Database::conn()->set_charset('utf8mb4');
+	$stats = cleanupMedia($delete, $force);
+
+	// Exit non-zero if we have missing refs or delete failures
+	exit($stats['missing'] > 0 || $stats['failed'] > 0 ? 2 : 0);
 }
-
-exit(0);
-
