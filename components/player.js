@@ -1,0 +1,815 @@
+document.addEventListener('DOMContentLoaded', function () {
+	class MusicPlayer {
+		constructor() {
+			this.originalTitle = document.title;
+			this.basePath = Api.ROOT;
+			this.defaultCover = Api.imageUrl(null, 'thumbnail', 'song');
+
+			// Cached DOM
+			this.playerUI = document.getElementById('musicPlayer');
+			this.audio = document.getElementById('audioPlayer');
+			this.playPauseBtn = document.getElementById('playPauseBtn');
+			this.progressBar = document.getElementById('progressBar');
+			this.progressContainer = document.querySelector('#musicPlayer .progress');
+			this.volumeControl = document.getElementById('volumeControl');
+			this.volumeIcon = document.getElementById('volumeIcon');
+			this.playerCoverLarge = document.getElementById('playerCoverLarge');
+			this.playerCoverSmall = document.getElementById('playerCoverSmall');
+			this.playerTitle = document.getElementById('playerTitle');
+			this.playerArtist = document.getElementById('playerArtist');
+			this.currentTimeEl = document.getElementById('currentTime');
+			this.totalTimeEl = document.getElementById('totalTime');
+			this.prevBtn = document.getElementById('prevBtn');
+			this.nextBtn = document.getElementById('nextBtn');
+			this.killPlayerBtn = document.getElementById('killPlayerBtn');
+			this.bgModeBtn = document.getElementById('bgModeBtn');
+			this.bgModeIcon = document.getElementById('bgModeIcon');
+			this.queueBtn = document.getElementById('queueBtn');
+			this.queuePanel = document.getElementById('queuePanel');
+			this.queueList = document.getElementById('queueList');
+			this.clearQueueBtn = document.getElementById('clearQueueBtn');
+			this.coverPanel = document.getElementById('coverPanel');
+
+			this.icons = {
+				play: '<i class="bi bi-play-fill"></i>',
+				pause: '<i class="bi bi-pause-fill"></i>',
+				spinner: '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>'
+			};
+			this.isLoading = false;
+			this.retryCount = 0;
+			this.maxRetries = 3;
+			this.retryDelayMs = 2000;
+			this._retryTimeout = null;
+			this.currentSongSrc = '';
+
+			this.queue = [];
+			this.currentIndex = -1;
+
+			// Playcount: POST songs/{id}/play once the song was actually listened to for
+			// at least 40% of its length or 2 minutes (whichever comes first). Seeking does not count.
+			this._playPending = false;
+			this._listenedSeconds = 0;
+			this._lastPlaybackPos = null;
+			this.playCountRatio = 0.4;
+			this.playCountMaxSeconds = 120;
+
+			// Throttle / save control
+			this._lastQueueSave = 0;
+			this._queueSaveIntervalMs = 20_000;
+			this._lastDurationSave = 0;
+			this._durationSaveIntervalMs = 250;
+
+			this.init();
+		}
+
+		init() {
+			this.restoreVolume();
+			this.playerUI.classList.add('d-none');
+			this.setupEventListeners();
+			// restore background mode preference first so icon reflects state
+			try {
+				this.bgMode = localStorage.getItem('playerBgMode') || 'dark';
+				if (this.bgMode === 'light') document.body.classList.add('player-bg--light');
+				if (this.bgModeIcon) this.bgModeIcon.className = (this.bgMode === 'light') ? 'bi bi-sun' : 'bi bi-moon-stars';
+			} catch (err) {
+			}
+			this.restoreState();
+		}
+
+		/**
+		 * Converts a song (API song or toQueueSong() format) to the queue format.
+		 * Returns null for entries without the new fields (e.g. old localStorage data with file names).
+		 */
+		normalizeQueueSong(song) {
+			if (!song || typeof song !== 'object' || song.songID === undefined || song.songID === null) return null;
+			if (!('audioID' in song)) return null;
+			const artists = Array.isArray(song.artists) ? song.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name ?? '')).join(', ') : String(song.artists ?? '');
+			let artistIDs = Array.isArray(song.artistIDs) ? song.artistIDs : [];
+			if (artistIDs.length === 0 && Array.isArray(song.artists)) {
+				artistIDs = song.artists.map(artist => (typeof artist === 'object' ? artist?.id : undefined));
+			}
+			const normalized = {
+				songID: song.songID,
+				title: song.title ?? '',
+				artists,
+				artistIDs,
+				audioID: song.audioID ?? null,
+				imageID: song.imageID ?? null,
+				songLength: song.songLength ?? 0
+			};
+			// Album context (set when the queue was started from an album view)
+			if (song.albumID !== undefined && song.albumID !== null) {
+				normalized.albumID = song.albumID;
+				normalized.albumTitle = song.albumTitle ?? null;
+				normalized.albumImageID = song.albumImageID ?? null;
+			}
+			return normalized;
+		}
+
+		/** Cover shown while a song plays: the album cover if the song was queued from an album, else its own image. */
+		coverUrl(song, size) {
+			if (song.albumImageID !== undefined && song.albumImageID !== null) {
+				return Api.imageUrl(song.albumImageID, size, 'album');
+			}
+			return Api.imageUrl(song.imageID, size, 'song');
+		}
+
+		setupEventListeners() {
+			this.playPauseBtn.addEventListener('click', () => this.togglePlayPause());
+			this.nextBtn.addEventListener('click', () => this.playNext());
+			this.prevBtn.addEventListener('click', () => this.playPrevious());
+			this.queueBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				this.queuePanel.classList.toggle('d-none');
+				this.updateQueueDisplay();
+			});
+			this.clearQueueBtn.addEventListener('click', () => this.clearQueue());
+
+			this.audio.addEventListener('ended', () => this.playNext());
+			this.audio.addEventListener('timeupdate', () => {
+				this.updateProgress();
+				this.trackListening();
+				const now = Date.now();
+				if (now - this._lastQueueSave > this._queueSaveIntervalMs) {
+					this.saveQueue();
+					this._lastQueueSave = now;
+				}
+
+				if (now - this._lastDurationSave > this._durationSaveIntervalMs) {
+					this.saveDuration();
+					this._lastDurationSave = now;
+				}
+			});
+			this.audio.addEventListener('loadedmetadata', () => this.updateTotalTime());
+			// Loading state events
+			this.audio.addEventListener('loadstart', () => this.setLoading(true));
+			this.audio.addEventListener('waiting', () => this.setLoading(true));
+			this.audio.addEventListener('stalled', () => this.setLoading(true));
+			this.audio.addEventListener('canplay', () => this.setLoading(false));
+			this.audio.addEventListener('canplaythrough', () => this.setLoading(false));
+			this.audio.addEventListener('playing', () => {
+				this.setLoading(false);
+				this._lastPlaybackPos = this.audio.currentTime;
+			});
+			// A jump in position must not be counted as listening time
+			this.audio.addEventListener('seeking', () => {
+				this._lastPlaybackPos = null;
+			});
+			this.audio.addEventListener('error', () => this.handleAudioError());
+			this.audio.addEventListener('play', () => {
+				if (!this.isLoading) this.playPauseBtn.innerHTML = this.icons.pause;
+				this.savePlayingState();
+			});
+			this.audio.addEventListener('pause', () => {
+				if (!this.isLoading) this.playPauseBtn.innerHTML = this.icons.play;
+				this.savePlayingState();
+			});
+
+			this.progressContainer.addEventListener('click', (e) => this.seekTo(e));
+			this.volumeControl.addEventListener('input', () => {
+				this.audio.volume = this.volumeControl.value / 100;
+				this.updateVolumeIcon();
+				this.saveVolume();
+			});
+			this.volumeIcon.addEventListener('click', () => this.toggleMute());
+			this.killPlayerBtn.addEventListener('click', () => this.killPlayer());
+			if (this.bgModeBtn) this.bgModeBtn.addEventListener('click', () => this.toggleBackgroundMode());
+
+			// Switch the current song to the other format when the top bar toggle is used
+			document.addEventListener('audioFormatChanged', () => this.reloadCurrentSource());
+
+			// Event delegation for song cards - handles dynamic content
+			document.addEventListener('click', (e) => {
+				const card = e.target.closest('.card-body[data-song-id]');
+				if (card) {
+					e.preventDefault();
+					const songId = card.dataset.songId;
+					let queueData = null;
+					try {
+						if (card.dataset.songQueue) queueData = JSON.parse(card.dataset.songQueue);
+					} catch (err) {
+						queueData = null;
+					}
+					if (!Array.isArray(queueData) || !this.loadQueueFromData(queueData, songId)) {
+						this.loadSingleSong(songId);
+					}
+				} else {
+					// Hide queue when clicking outside
+					if (!this.queuePanel.contains(e.target) && e.target !== this.queueBtn) {
+						this.queuePanel.classList.add('d-none');
+					}
+				}
+			});
+
+			document.addEventListener('keydown', (e) => {
+				if ((e.code === 'Space' && !e.target.matches('input, textarea')) || (e.code === 'KeyK' && !e.target.matches('input, textarea'))) {
+					e.preventDefault();
+					this.togglePlayPause();
+				}
+				if ((e.code === 'KeyN') && !e.target.matches('input, textarea')) {
+					e.preventDefault();
+					this.playNext();
+				}
+				if ((e.code === 'KeyP') && !e.target.matches('input, textarea')) {
+					e.preventDefault();
+					this.playPrevious();
+				}
+			});
+
+			// Save on unload to keep state consistent
+			window.addEventListener('beforeunload', () => this.saveQueue());
+			window.addEventListener('beforeunload', () => this.saveDuration());
+			window.addEventListener('beforeunload', () => this.savePlayProgress());
+		}
+
+		setBackgroundMode(mode) {
+			try {
+				this.bgMode = mode === 'light' ? 'light' : 'dark';
+				localStorage.setItem('playerBgMode', this.bgMode);
+				if (this.bgMode === 'light') {
+					document.body.classList.add('player-bg--light');
+					if (this.bgModeIcon) this.bgModeIcon.className = 'bi bi-sun';
+				} else {
+					document.body.classList.remove('player-bg--light');
+					if (this.bgModeIcon) this.bgModeIcon.className = 'bi bi-moon-stars';
+				}
+			} catch (err) {
+				// ignore
+			}
+		}
+
+		toggleBackgroundMode() {
+			this.setBackgroundMode(this.bgMode === 'light' ? 'dark' : 'light');
+		}
+
+		saveQueue() {
+			// Save minimal state only when needed
+			try {
+				const state = {
+					queue: this.queue, currentIndex: this.currentIndex
+				};
+				localStorage.setItem('queueState', JSON.stringify(state));
+			} catch (err) {
+			}
+		}
+
+		saveDuration() {
+			// Save minimal state only when needed
+			try {
+				const currentTime = this.audio.currentTime;
+				localStorage.setItem('currentTime', JSON.stringify(currentTime));
+			} catch (err) {
+			}
+		}
+
+		/** Restores the saved volume (0..1), independent of whether a queue was saved. */
+		restoreVolume() {
+			let volume = 1;
+			try {
+				const saved = JSON.parse(localStorage.getItem('volume'));
+				if (typeof saved === 'number' && Number.isFinite(saved)) volume = Math.min(Math.max(saved, 0), 1);
+			} catch (err) {
+			}
+			this.audio.volume = volume;
+			this.volumeControl.value = Math.round(volume * 100);
+			this.updateVolumeIcon();
+		}
+
+		saveVolume() {
+			try {
+				const volume = this.audio.volume;
+				localStorage.setItem('volume', JSON.stringify(volume))
+			} catch (err) {
+			}
+		}
+
+		/** Keeps the listening progress of the current song across page loads. */
+		savePlayProgress() {
+			try {
+				const song = this.queue[this.currentIndex];
+				if (!song) {
+					localStorage.removeItem('playProgress');
+					return;
+				}
+				localStorage.setItem('playProgress', JSON.stringify({
+					songID: song.songID, pending: this._playPending, listened: this._listenedSeconds
+				}));
+			} catch (err) {
+			}
+		}
+
+		restorePlayProgress(song) {
+			try {
+				const saved = JSON.parse(localStorage.getItem('playProgress'));
+				if (!saved || !song || String(saved.songID) !== String(song.songID)) return;
+				this._playPending = saved.pending === true;
+				this._listenedSeconds = Number.isFinite(saved.listened) ? saved.listened : 0;
+			} catch (err) {
+			}
+		}
+
+		savePlayingState() {
+			try {
+				const paused = this.audio.paused;
+				localStorage.setItem('isPaused', JSON.stringify(paused))
+			} catch (err) {
+			}
+		}
+
+		restoreState() {
+			try {
+				const queueState = JSON.parse(localStorage.getItem('queueState'));
+				const currentTime = JSON.parse(localStorage.getItem('currentTime'));
+				const isPaused = JSON.parse(localStorage.getItem('isPaused'));
+
+				if (!queueState || !Array.isArray(queueState.queue) || queueState.queue.length === 0) return;
+
+				// Drop entries from the old format (file names instead of audioID/imageID)
+				const savedCurrent = queueState.queue[queueState.currentIndex || 0];
+				const queue = queueState.queue.map(song => this.normalizeQueueSong(song)).filter(Boolean);
+				if (queue.length === 0) {
+					localStorage.removeItem('queueState');
+					localStorage.removeItem('currentTime');
+					return;
+				}
+
+				this.queue = queue;
+				const restoredIndex = savedCurrent ? queue.findIndex(s => String(s.songID) === String(savedCurrent.songID)) : -1;
+				const currentSongSurvived = restoredIndex >= 0;
+				this.currentIndex = currentSongSurvived ? restoredIndex : 0;
+				this.playerUI.classList.remove('d-none');
+				this.updateQueueDisplay();
+				// Continuing a song after a page load is not a new play
+				this.playSong(this.queue[this.currentIndex], {countPlay: false});
+				// ...but the listening progress from before the reload still counts towards the threshold
+				if (currentSongSurvived) this.restorePlayProgress(this.queue[this.currentIndex]);
+
+				this.audio.addEventListener('loadedmetadata', () => {
+					this.audio.currentTime = currentSongSurvived ? (currentTime || 0) : 0;
+					if (isPaused === false) {
+						this.audio.play().catch(() => {
+						});
+					} else {
+						this.audio.pause();
+					}
+				}, {once: true});
+			} catch (err) {
+			}
+		}
+
+		killPlayer() {
+			this.audio.pause();
+			this.audio.removeAttribute('src');
+			this.audio.load();
+			this.currentSongSrc = '';
+			this._playPending = false;
+			this._listenedSeconds = 0;
+			this._lastPlaybackPos = null;
+			// reset loading/retry state
+			this.setLoading(false);
+			clearTimeout(this._retryTimeout);
+			this.retryCount = 0;
+			this.playerUI.classList.add('d-none');
+			this.queue = [];
+			this.currentIndex = -1;
+			this.updateQueueDisplay();
+			this.playerCoverLarge.classList.add('d-none');
+			this.coverPanel.classList.add('d-none');
+			document.title = this.originalTitle;
+			// remove blurred background
+			document.body.classList.remove('player-bg');
+			document.body.style.removeProperty('--player-bg');
+			if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+			localStorage.removeItem('queueState');
+			localStorage.removeItem('currentTime');
+			localStorage.removeItem('playProgress');
+		}
+
+		/** Returns false if the data contained no playable songs. */
+		loadQueueFromData(queueData, clickedSongId) {
+			const queue = queueData.map(song => this.normalizeQueueSong(song)).filter(Boolean);
+			if (queue.length === 0) return false;
+
+			this.queue = queue;
+			this.currentIndex = this.queue.findIndex(s => String(s.songID) === String(clickedSongId));
+			if (this.currentIndex < 0) this.currentIndex = 0;
+			this.playSong(this.queue[this.currentIndex]);
+			this.playerUI.classList.remove('d-none');
+			this.updateQueueDisplay();
+			return true;
+		}
+
+		/** Plays a single song as a one-item queue, fetching it from the API. */
+		async loadSingleSong(songId) {
+			if (songId === undefined || songId === null || songId === '') return;
+			try {
+				const song = this.normalizeQueueSong(await Api.get(`songs/${encodeURIComponent(songId)}`));
+				if (!song) return;
+				this.queue = [song];
+				this.currentIndex = 0;
+				this.playSong(song);
+				this.playerUI.classList.remove('d-none');
+				this.updateQueueDisplay();
+			} catch (error) {
+				if (error.status === 401) location.assign(Api.loginUrl()); else console.error(error);
+			}
+		}
+
+		audioSource(song, cacheBust = false) {
+			const url = Api.audioUrl(song.audioID);
+			if (url === null) return '';
+			return cacheBust ? `${url}&r=${Date.now()}` : url;
+		}
+
+		/** Reloads the current song in the selected format, keeping position and play state. */
+		reloadCurrentSource() {
+			const song = this.queue[this.currentIndex];
+			if (!song || !this.currentSongSrc) return;
+			const src = this.audioSource(song);
+			if (!src) return;
+			const position = this.audio.currentTime;
+			const wasPaused = this.audio.paused;
+			this.audio.src = src;
+			this.currentSongSrc = src;
+			this.audio.addEventListener('loadedmetadata', () => {
+				this.audio.currentTime = position || 0;
+				if (!wasPaused) this.audio.play().catch(() => {
+				});
+			}, {once: true});
+			this.audio.load();
+		}
+
+		/** Adds the actually played time since the last timeupdate and counts the play once the threshold is reached. */
+		trackListening() {
+			const pos = this.audio.currentTime;
+			const last = this._lastPlaybackPos;
+			this._lastPlaybackPos = pos;
+			if (!this._playPending || this.audio.paused || last === null) return;
+
+			const delta = pos - last;
+			// timeupdate fires every ~250ms; bigger jumps are seeks, not listening
+			if (delta <= 0 || delta > 2) return;
+			this._listenedSeconds += delta;
+
+			const duration = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : (this.queue[this.currentIndex]?.songLength || 0);
+			const threshold = duration > 0 ? Math.min(duration * this.playCountRatio, this.playCountMaxSeconds) : this.playCountMaxSeconds;
+			if (this._listenedSeconds >= threshold) this.registerPlay(); else if (Math.floor(this._listenedSeconds) % 5 === 0) this.savePlayProgress();
+		}
+
+		/** Sends the playcount increment once per song once the listening threshold is reached. */
+		registerPlay() {
+			if (!this._playPending) return;
+			const song = this.queue[this.currentIndex];
+			this._playPending = false;
+			this.savePlayProgress();
+			if (!song) return;
+			Api.post(`songs/${encodeURIComponent(song.songID)}/play`).catch(() => {
+			});
+		}
+
+		updateMediaSession(song) {
+			if (!('mediaSession' in navigator)) return;
+			const artwork = new URL(this.coverUrl(song, 'large'), location.origin).href;
+			const metadata = new MediaMetadata({
+				title: song.title, artist: song.artists, album: song.albumTitle ?? '', artwork: [{src: artwork}]
+			});
+			navigator.mediaSession.metadata = metadata;
+			navigator.mediaSession.setActionHandler('play', () => this.togglePlayPause());
+			navigator.mediaSession.setActionHandler('pause', () => this.togglePlayPause());
+			navigator.mediaSession.setActionHandler('previoustrack', () => this.playPrevious());
+			navigator.mediaSession.setActionHandler('nexttrack', () => this.playNext());
+
+			if (song.albumTitle) return;
+			Api.get(`songs/${encodeURIComponent(song.songID)}/album`)
+				.then(data => {
+					if (navigator.mediaSession.metadata === metadata && data?.album?.title) {
+						metadata.album = data.album.title;
+					}
+				})
+				.catch(() => {
+				});
+		}
+
+		playSong(song, {countPlay = true} = {}) {
+			if (!song) return;
+			// start loading state and reset retry
+			clearTimeout(this._retryTimeout);
+			this.setLoading(true);
+			this.retryCount = 0;
+			this._playPending = countPlay;
+			this._listenedSeconds = 0;
+			this._lastPlaybackPos = null;
+			this.audio.src = this.audioSource(song);
+			this.currentSongSrc = this.audio.src;
+			this.playerTitle.replaceChildren(this.createSongLink(song));
+			if (song.artistIDs && song.artistIDs.length > 0) {
+				this.playerArtist.innerHTML = this.generateArtistLinks(song.artists, song.artistIDs);
+			} else {
+				this.playerArtist.textContent = song.artists;
+			}
+
+			const largeCover = this.coverUrl(song, 'large');
+			this.playerCoverLarge.src = largeCover;
+			this.playerCoverSmall.src = this.coverUrl(song, 'thumbnail');
+
+			// Update blurred page background to current song cover
+			try {
+				document.body.style.setProperty('--player-bg', `url("${largeCover}")`);
+				document.body.classList.add('player-bg');
+			} catch (err) {
+				// ignore failures setting background
+			}
+
+			this.audio.play().catch(() => { /* ignore play errors */
+			});
+
+			this.updateMediaSession(song);
+
+			document.dispatchEvent(new CustomEvent('songPlaying', {detail: {songId: song.songID}}));
+			this.updateCurrentlyPlaying(song.songID);
+
+			document.title = `${song.title} • ${song.artists} - BeatStream`;
+			this.saveDuration();
+			this.saveQueue();
+
+			if (this.coverPanel) {
+				this.coverPanel.classList.remove('d-none');
+				this.playerCoverLarge.classList.remove('d-none');
+			}
+		}
+
+		playFromQueue(index) {
+			if (index >= 0 && index < this.queue.length) {
+				this.currentIndex = index;
+				this.playSong(this.queue[index]);
+				this.updateQueueDisplay();
+			}
+		}
+
+		togglePlayPause() {
+			// disable toggling while loading
+			if (this.isLoading) return;
+			if (this.currentIndex < 0 && this.queue.length > 0) {
+				this.currentIndex = 0;
+				this.playSong(this.queue[0]);
+				return;
+			}
+			if (this.audio.paused) {
+				this.audio.play();
+				document.title = `${this.playerTitle.textContent} by ${this.playerArtist.textContent} - BeatStream`;
+			} else {
+				this.audio.pause();
+				document.title = `${this.playerTitle.textContent} by ${this.playerArtist.textContent} - BeatStream`;
+			}
+			this.saveDuration();
+			this.savePlayingState();
+		}
+
+		playNext() {
+			if (this.queue.length === 0) return;
+			// If current track hasn't loaded yet, try to load it instead of skipping
+			if (this.isLoading || this.audio.readyState < 2) {
+				this.retryLoadCurrentSong();
+				return;
+			}
+			if (this.currentIndex < this.queue.length - 1) {
+				this.currentIndex++;
+				this.playSong(this.queue[this.currentIndex]);
+			} else {
+				this.audio.pause();
+				this.playerTitle.textContent = 'End of queue';
+				this.playerArtist.textContent = 'Play again or add more songs';
+				this.playerCoverSmall.src = this.defaultCover;
+				this.playerCoverLarge.classList.add('d-none');
+			}
+			this.updateQueueDisplay();
+			this.saveQueue();
+			this.saveDuration();
+		}
+
+		playPrevious() {
+			if (this.queue.length === 0) return;
+			if (this.audio.currentTime > 3) {
+				this.audio.currentTime = 0;
+				return;
+			}
+			if (this.currentIndex > 0) {
+				this.currentIndex--;
+				this.playSong(this.queue[this.currentIndex]);
+				this.updateQueueDisplay();
+				this.saveDuration();
+				this.saveQueue();
+			}
+		}
+
+		removeFromQueue(index) {
+			if (index < 0 || index >= this.queue.length) return;
+			const removingCurrent = index === this.currentIndex;
+			this.queue.splice(index, 1);
+			if (removingCurrent) {
+				if (this.queue.length === 0) {
+					this.currentIndex = -1;
+					this.audio.pause();
+					this.playerTitle.textContent = 'No song selected';
+					this.playerArtist.textContent = '';
+					this.playerCoverLarge.classList.add('d-none');
+					this.playerCoverSmall.src = this.defaultCover;
+				} else {
+					if (this.currentIndex >= this.queue.length) this.currentIndex = 0;
+					this.playSong(this.queue[this.currentIndex]);
+				}
+			} else if (index < this.currentIndex) {
+				this.currentIndex--;
+			}
+			this.updateQueueDisplay();
+			this.saveQueue();
+			this.saveDuration();
+		}
+
+		clearQueue() {
+			if (!confirm('Clear queue?')) return;
+			const currentSong = this.currentIndex >= 0 ? this.queue[this.currentIndex] : null;
+			this.queue = currentSong ? [currentSong] : [];
+			this.currentIndex = currentSong ? 0 : -1;
+			this.updateQueueDisplay();
+			this.saveQueue();
+			this.saveDuration();
+		}
+
+		updateQueueDisplay() {
+			this.queueList.innerHTML = '';
+			if (this.queue.length === 0) {
+				// clear blurred background if queue is empty
+				try {
+					document.body.classList.remove('player-bg');
+					document.body.style.removeProperty('--player-bg');
+				} catch (err) {
+				}
+				const emptyMessage = document.createElement('li');
+				emptyMessage.className = 'list-group-item bg-dark text-white';
+				emptyMessage.textContent = 'Queue is empty';
+				this.queueList.appendChild(emptyMessage);
+				this.updateCurrentlyPlaying(null);
+				return;
+			}
+
+			this.queue.forEach((song, index) => {
+				const li = document.createElement('li');
+				li.className = `list-group-item bg-dark text-white d-flex align-items-center ${index === this.currentIndex ? 'active' : ''}`;
+
+				const img = document.createElement('img');
+				img.src = this.coverUrl(song, 'thumbnail');
+				img.className = 'me-2';
+				img.style.cssText = 'width:50px;height:50px;object-fit:cover;border-radius:5px;';
+				img.alt = song.title;
+				img.loading = 'lazy';
+
+				const info = document.createElement('div');
+				info.className = 'flex-grow-1';
+				const titleDiv = document.createElement('div');
+				titleDiv.className = 'text-truncate';
+				titleDiv.appendChild(this.createSongLink(song));
+				const small = document.createElement('small');
+				small.style.color = 'rgb(200,200,200)';
+				if (song.artistIDs && song.artistIDs.length > 0) {
+					small.innerHTML = this.generateArtistLinks(song.artists, song.artistIDs);
+				} else {
+					small.textContent = song.artists;
+				}
+				small.querySelectorAll('a').forEach(link => link.addEventListener('click', e => e.stopPropagation()));
+
+				info.appendChild(titleDiv);
+				info.appendChild(small);
+
+				const removeBtn = document.createElement('button');
+				removeBtn.className = 'btn btn-sm text-danger';
+				removeBtn.innerHTML = '<i class="bi bi-x"></i>';
+				removeBtn.addEventListener('click', (e) => {
+					e.stopPropagation();
+					this.removeFromQueue(index);
+				});
+
+				li.appendChild(img);
+				li.appendChild(info);
+				li.appendChild(removeBtn);
+
+				li.addEventListener('click', () => this.playFromQueue(index));
+				this.queueList.appendChild(li);
+			});
+
+			this.updateCurrentlyPlaying(this.currentIndex >= 0 ? this.queue[this.currentIndex].songID : null);
+		}
+
+		updateProgress() {
+			if (isNaN(this.audio.duration)) return;
+			const progress = (this.audio.currentTime / this.audio.duration) * 100;
+			this.progressBar.style.width = `${progress}%`;
+			const minutes = Math.floor(this.audio.currentTime / 60);
+			const seconds = Math.floor(this.audio.currentTime % 60).toString().padStart(2, '0');
+			this.currentTimeEl.textContent = `${minutes}:${seconds}`;
+		}
+
+		updateTotalTime() {
+			if (isNaN(this.audio.duration)) return;
+			const minutes = Math.floor(this.audio.duration / 60);
+			const seconds = Math.floor(this.audio.duration % 60).toString().padStart(2, '0');
+			this.totalTimeEl.textContent = `${minutes}:${seconds}`;
+		}
+
+		seekTo(event) {
+			if (isNaN(this.audio.duration)) return;
+			const rect = this.progressContainer.getBoundingClientRect();
+			const percent = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+			this.audio.currentTime = percent * this.audio.duration;
+			this.saveDuration();
+		}
+
+		toggleMute() {
+			this.audio.muted = !this.audio.muted;
+			this.updateVolumeIcon();
+			this.saveVolume();
+		}
+
+		updateVolumeIcon() {
+			const iconClass = this.audio.muted || this.audio.volume === 0 ? 'volume-mute' : this.audio.volume < 0.5 ? 'volume-down' : 'volume-up';
+			this.volumeIcon.className = `bi bi-${iconClass} me-2`;
+		}
+
+		/** Link to the song page; clicks on it don't trigger the surrounding element (e.g. playing a queue entry). */
+		createSongLink(song) {
+			if (song.songID === undefined || song.songID === null || song.songID === '') {
+				return document.createTextNode(song.title ?? '');
+			}
+			const link = document.createElement('a');
+			link.href = `${this.basePath}/view/song.php?id=${encodeURIComponent(song.songID)}`;
+			link.className = 'custom-link';
+			link.textContent = song.title ?? '';
+			link.addEventListener('click', e => e.stopPropagation());
+			return link;
+		}
+
+		/** HTML with artist links; names are escaped. */
+		generateArtistLinks(artistsString, artistIDs) {
+			const artists = String(artistsString ?? '').split(', ');
+			return artists.map((artist, idx) => {
+				const id = artistIDs?.[idx];
+				const name = Api.escapeHtml(artist);
+				return id ? `<a href="${this.basePath}/view/artist.php?id=${encodeURIComponent(id)}" class="custom-link">${name}</a>` : name;
+			}).join(', ');
+		}
+
+		updateCurrentlyPlaying(songId) {
+			window.currentPlayingSongId = songId ? String(songId) : null;
+			document.querySelectorAll('.card-body[data-song-id]').forEach(card => {
+				card.classList.toggle('playing', String(card.dataset.songId) === String(songId));
+			});
+		}
+
+		// --- Loading / Retry helpers ---
+		setLoading(isLoading) {
+			this.isLoading = isLoading;
+			if (isLoading) {
+				this.playPauseBtn.innerHTML = this.icons.spinner;
+			} else {
+				// clear any pending retry when playback becomes possible
+				clearTimeout(this._retryTimeout);
+				this.playPauseBtn.innerHTML = this.audio.paused ? this.icons.play : this.icons.pause;
+			}
+		}
+
+		handleAudioError() {
+			// Ignore errors from an intentionally emptied source (kill player)
+			if (!this.currentSongSrc) return;
+			this.retryLoadCurrentSong();
+		}
+
+		retryLoadCurrentSong() {
+			if (this.currentIndex < 0 || !this.queue[this.currentIndex]) return;
+			if (this.retryCount >= this.maxRetries) {
+				this.setLoading(false);
+				return;
+			}
+			this.retryCount++;
+			this.setLoading(true);
+			clearTimeout(this._retryTimeout);
+			this._retryTimeout = setTimeout(() => {
+				const song = this.queue[this.currentIndex];
+				const src = this.audioSource(song, true);
+				if (!src) {
+					this.setLoading(false);
+					return;
+				}
+				const currentTime = JSON.parse(localStorage.getItem('currentTime'));
+				// Bust cache just in case
+				this.audio.src = src;
+				this.currentSongSrc = this.audio.src;
+				this.audio.load();
+				this.audio.play().catch(() => {
+				});
+				this.audio.currentTime = currentTime || 0;
+			}, this.retryDelayMs);
+		}
+	}
+
+	window.player = new MusicPlayer();
+});
