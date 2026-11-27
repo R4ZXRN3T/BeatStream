@@ -1,0 +1,29 @@
+<div class="row g-3" id="song-list"></div>
+
+<template id="song-card-template">
+	<div class="song-card-wrapper col-12 col-md-6">
+		<div class="card shadow-sm border-0 song-card">
+			<div class="card-body d-flex align-items-center p-3 position-relative">
+				<div class="position-relative me-3 song-image-container">
+					<img alt="" class="rounded song-image" loading="lazy">
+
+					<div class="song-cover-index-container d-none">
+						<p class="song-cover-index"></p>
+					</div>
+
+					<div class="position-absolute song-index d-none"></div>
+				</div>
+
+				<div class="flex-grow-1 song-info-container">
+					<h5 class="card-title mb-1 song-title"></h5>
+					<p class="card-text mb-0 song-artist"></p>
+				</div>
+
+				<div class="ms-auto position-relative song-duration-menu-container">
+					<p class="card-text mb-0 song-duration"></p>
+					<div class="song-menu-container"></div>
+				</div>
+			</div>
+		</div>
+	</div>
+</template>

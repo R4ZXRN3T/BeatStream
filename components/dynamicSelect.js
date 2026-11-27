@@ -1,36 +1,39 @@
+/**
+ * Fills <select> elements with the results of an API list endpoint (components/api.js).
+ *
+ * `url` is a path relative to /api/v1 (e.g. 'artists') or a full '/api/v1/artists' URL.
+ * Resolves with the loaded records (empty array on error).
+ */
+
+/** Accepts 'artists' or a full '/api/v1/artists' URL and returns the path relative to the API. */
+function apiPath(url) {
+	const base = `${window.Api.BASE}/`;
+	const absolute = new URL(url, window.location.href);
+	if (absolute.pathname.startsWith(base)) return absolute.pathname.slice(base.length) + absolute.search;
+	return url.replace(/^\/+/, '');
+}
+
 export async function populateSelect({
 										 selector,
 										 url,
 										 valueKey,
 										 textFormatter,
-										 placeholder = '--Please Select--'
+										 placeholder = '--Please Select--',
+										 params = null
 									 }) {
 	const selects = document.querySelectorAll(selector);
 
 	if (!selects.length) {
-		return;
+		return [];
 	}
 
 	let data;
 
 	try {
-		const response = await fetch(url, {
-			headers: {
-				'Accept': 'application/json'
-			}
-		});
-
-		if (!response.ok) {
-			throw new Error(
-				`Failed to load ${url}: ${response.status} ${response.statusText}`
-			);
-		}
-
-		data = await response.json();
-
+		data = await window.Api.get(apiPath(url), params);
 	} catch (error) {
-		console.error(error);
-		return;
+		console.error(`Failed to load ${url}:`, error);
+		return [];
 	}
 
 	selects.forEach(select => {
@@ -52,4 +55,6 @@ export async function populateSelect({
 			select.appendChild(option);
 		});
 	});
+
+	return data;
 }

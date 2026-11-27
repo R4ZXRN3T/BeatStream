@@ -1,101 +1,190 @@
-// javascript
-document.querySelectorAll('.song-card .song-menu-container').forEach(function (container) {
-	const card = container.closest('.song-card .card-body');
-	const parent = container.closest('.song-duration-menu-container') || container.parentElement;
-	const songId = card.getAttribute('data-song-id');
-	const projectRoot = '';
+// Three-dot menus for song cards and the player (download audio/image, add to playlist, view album).
+// Requires components/api.js (Api) to be loaded first.
 
-	const menuBtn = document.createElement('button');
-	menuBtn.className = 'btn btn-light song-menu-btn';
-	menuBtn.innerHTML = '&#x22EE;';
+/**
+ * Media IDs of a song. Read from the card's data-song-queue (toQueueSong() entries) or,
+ * as a fallback, fetched from the API.
+ * @returns {Promise<{songID, audioID, imageID}>}
+ */
+async function getSongMediaInfo(songId, card = null) {
+	if (card && card.dataset.songQueue) {
+		try {
+			const queue = JSON.parse(card.dataset.songQueue);
+			const entry = Array.isArray(queue) ? queue.find(song => String(song.songID) === String(songId)) : null;
+			if (entry && 'audioID' in entry && 'imageID' in entry) {
+				return {songID: entry.songID, audioID: entry.audioID, imageID: entry.imageID};
+			}
+		} catch (_) {
+			// fall through to the API
+		}
+	}
+	const song = await Api.get(`songs/${encodeURIComponent(songId)}`);
+	return {songID: song.songID, audioID: song.audioID ?? null, imageID: song.imageID ?? null};
+}
 
-	const menu = document.createElement('div');
-	menu.className = 'dropdown-menu song-dropdown-menu';
-	menu.style.display = 'none';
-	menu.innerHTML = `
-		<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_song.php?id=${songId}'; event.stopPropagation();">Download Audio</button>
-		<div class="dropdown-divider"></div>
-		<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=original&type=song'; event.stopPropagation();">Download Image (Original)</button>
-		<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=large&type=song'; event.stopPropagation();">Download Image (Large)</button>
-		<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=thumbnail&type=song'; event.stopPropagation();">Download Image (Thumbnail)</button>
-	`;
+function handleSongMenuError(error, fallbackMessage) {
+	if (error && error.status === 401) {
+		redirectToLogin();
+		return;
+	}
+	alert(error?.message || fallbackMessage);
+}
 
-	// Add "Add to Playlist…" button
-	const divider = document.createElement('div');
-	divider.className = 'dropdown-divider';
-	const divider2 = document.createElement('div');
-	divider2.className = 'dropdown-divider';
-	const addBtn = document.createElement('button');
-	addBtn.className = 'dropdown-item';
-	addBtn.textContent = 'Add to Playlist…';
-	addBtn.addEventListener('click', function (e) {
-		e.stopPropagation();
-		ensureAddToPlaylistModal(projectRoot);
-		openAddToPlaylistModal(projectRoot, songId);
-		// close the menu
-		menu.style.display = 'none';
-		container.classList.remove('menu-open');
-		parent.classList.remove('menu-open');
+/**
+ * Fills a dropdown menu with the song actions.
+ * @param {HTMLElement} menu
+ * @param {string|number} songId
+ * @param {function(): Promise<{audioID, imageID}>} getInfo
+ * @param {function(): void} closeMenu
+ * @param {?(string|number)} albumId known album (e.g. song queued from an album view); otherwise looked up
+ */
+function fillSongMenu(menu, songId, getInfo, closeMenu, albumId = null) {
+	menu.replaceChildren();
+
+	function addItem(label, handler) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'dropdown-item';
+		button.textContent = label;
+		button.addEventListener('click', function (e) {
+			e.stopPropagation();
+			handler();
+		});
+		menu.appendChild(button);
+	}
+
+	function addDivider() {
+		const divider = document.createElement('div');
+		divider.className = 'dropdown-divider';
+		menu.appendChild(divider);
+	}
+
+	addItem('Download Audio', async function () {
+		closeMenu();
+		try {
+			const info = await getInfo();
+			if (info.audioID === null || info.audioID === undefined) {
+				alert('This song has no audio file.');
+				return;
+			}
+			window.location.href = Api.audioDownloadUrl(info.audioID);
+		} catch (error) {
+			handleSongMenuError(error, 'Failed to download the audio.');
+		}
 	});
 
-	menu.appendChild(divider);
-	menu.appendChild(addBtn);
-	menu.appendChild(divider2);
+	addDivider();
 
-	const viewAlbumButton = document.createElement('button');
-	viewAlbumButton.className = 'dropdown-item';
-	viewAlbumButton.textContent = 'View Album';
-	viewAlbumButton.addEventListener('click', async function (e) {
-		e.stopPropagation();
+	[['original', 'Original'], ['large', 'Large'], ['thumbnail', 'Thumbnail']].forEach(([size, label]) => {
+		addItem(`Download Image (${label})`, async function () {
+			closeMenu();
+			try {
+				const info = await getInfo();
+				if (info.imageID === null || info.imageID === undefined) {
+					alert('This song has no image.');
+					return;
+				}
+				window.location.href = Api.imageDownloadUrl(info.imageID, size);
+			} catch (error) {
+				handleSongMenuError(error, 'Failed to download the image.');
+			}
+		});
+	});
+
+	addDivider();
+
+	addItem('Add to Playlist…', function () {
+		closeMenu();
+		ensureAddToPlaylistModal();
+		openAddToPlaylistModal(songId);
+	});
+
+	addDivider();
+
+	addItem('View Album', async function () {
+		if (albumId !== null && albumId !== undefined) {
+			window.location.href = `${Api.ROOT}/view/album.php?id=${encodeURIComponent(albumId)}`;
+			return;
+		}
 		try {
-			const res = await fetch(`${projectRoot}/api/get_song_album.php?id=${encodeURIComponent(songId)}`, {
-				credentials: 'same-origin'
-			});
-			if (!res.ok) throw new Error('not found');
-
-			const data = await res.json();
-			if (!data || !data.albumID) throw new Error('invalid');
-
-			// Optional: if you want to keep track index, you could add a hash or query param.
-			// const target = `${projectRoot}/view/album.php?id=${encodeURIComponent(data.albumID)}#track-${data.index}`;
-			window.location.href = `${projectRoot}/view/album.php?id=${encodeURIComponent(data.albumID)}`;
-		} catch (_) {
+			const data = await Api.get(`songs/${encodeURIComponent(songId)}/album`);
+			if (!data || !data.album || !data.album.albumID) throw new Error('invalid');
+			window.location.href = `${Api.ROOT}/view/album.php?id=${encodeURIComponent(data.album.albumID)}`;
+		} catch (error) {
+			if (error && error.status === 401) {
+				redirectToLogin();
+				return;
+			}
 			alert('Album not found for this song.');
 		}
 	});
+}
 
-	menu.appendChild(viewAlbumButton);
+function initializeSongMenus(root = document) {
+	root.querySelectorAll('.song-card .song-menu-container').forEach(function (container) {
+		if (container.querySelector('.song-menu-btn')) return;
+		const card = container.closest('.song-card .card-body');
+		if (!card) return;
+		const parent = container.closest('.song-duration-menu-container') || container.parentElement;
+		const songId = card.getAttribute('data-song-id');
 
-	menuBtn.addEventListener('click', function (e) {
-		e.stopPropagation();
-		const isOpen = menu.style.display === 'block';
-		if (isOpen) {
-			menu.style.display = 'none';
-			container.classList.remove('menu-open');
-			parent.classList.remove('menu-open');
-		} else {
-			menu.style.display = 'block';
-			container.classList.add('menu-open');
-			parent.classList.add('menu-open');
-		}
-	});
+		const menuBtn = document.createElement('button');
+		menuBtn.className = 'btn btn-light song-menu-btn';
+		menuBtn.innerHTML = '&#x22EE;';
 
-	// Prevent clicks inside the menu from bubbling up and closing it
-	menu.addEventListener('click', function (e) {
-		e.stopPropagation();
-	});
+		const menu = document.createElement('div');
+		menu.className = 'dropdown-menu song-dropdown-menu';
+		menu.style.display = 'none';
 
-	// Close only when clicking outside this parent container
-	document.body.addEventListener('click', function (e) {
-		if (!parent.contains(e.target)) {
+		function closeMenu() {
 			menu.style.display = 'none';
 			container.classList.remove('menu-open');
 			parent.classList.remove('menu-open');
 		}
-	});
 
-	container.appendChild(menuBtn);
-	container.appendChild(menu);
+		let infoPromise = null;
+		const getInfo = () => {
+			if (infoPromise === null) {
+				infoPromise = getSongMediaInfo(songId, card).catch(error => {
+					infoPromise = null;
+					throw error;
+				});
+			}
+			return infoPromise;
+		};
+
+		fillSongMenu(menu, songId, getInfo, closeMenu);
+
+		menuBtn.addEventListener('click', function (e) {
+			e.stopPropagation();
+			if (menu.style.display === 'block') {
+				closeMenu();
+			} else {
+				menu.style.display = 'block';
+				container.classList.add('menu-open');
+				parent.classList.add('menu-open');
+			}
+		});
+
+		// Prevent clicks inside the menu from bubbling up (to the card / closing it)
+		menu.addEventListener('click', function (e) {
+			e.stopPropagation();
+		});
+
+		// Close only when clicking outside this parent container
+		document.body.addEventListener('click', function (e) {
+			if (!parent.contains(e.target)) closeMenu();
+		});
+
+		container.appendChild(menuBtn);
+		container.appendChild(menu);
+	});
+}
+
+window.initializeSongMenus = initializeSongMenus;
+initializeSongMenus();
+document.addEventListener('songsRendered', event => {
+	initializeSongMenus(event.target);
 });
 
 // Player-level three-dot menu, always visible near the queue button
@@ -103,8 +192,6 @@ document.querySelectorAll('.song-card .song-menu-container').forEach(function (c
 	const container = document.getElementById('playerMenuContainer');
 	if (!container) return;
 
-	const projectRoot = '';
-
 	const menuBtn = document.createElement('button');
 	menuBtn.className = 'btn btn-light song-menu-btn';
 	menuBtn.innerHTML = '&#x22EE;';
@@ -113,18 +200,23 @@ document.querySelectorAll('.song-card .song-menu-container').forEach(function (c
 	menu.className = 'dropdown-menu song-dropdown-menu';
 	menu.style.display = 'none';
 
-	function getCurrentSongId() {
+	function getCurrentSong() {
 		if (!window.player || !Array.isArray(window.player.queue)) return null;
 		const idx = window.player.currentIndex;
 		if (idx == null || idx < 0 || idx >= window.player.queue.length) return null;
-		return window.player.queue[idx].songID;
+		return window.player.queue[idx];
+	}
+
+	function closeMenu() {
+		menu.style.display = 'none';
+		container.classList.remove('menu-open');
 	}
 
 	function buildMenuItems() {
-		const songId = getCurrentSongId();
-		menu.innerHTML = '';
+		const song = getCurrentSong();
+		menu.replaceChildren();
 
-		if (!songId) {
+		if (!song) {
 			const disabled = document.createElement('div');
 			disabled.className = 'dropdown-item text-muted';
 			disabled.textContent = 'No song playing';
@@ -132,65 +224,18 @@ document.querySelectorAll('.song-card .song-menu-container').forEach(function (c
 			return;
 		}
 
-		// Download buttons
-		menu.innerHTML = `
-			<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_song.php?id=${songId}'; event.stopPropagation();">Download Audio</button>
-			<div class="dropdown-divider"></div>
-			<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=original&type=song'; event.stopPropagation();">Download Image (Original)</button>
-			<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=large&type=song'; event.stopPropagation();">Download Image (Large)</button>
-			<button class="dropdown-item" onclick="window.location.href='${projectRoot}/api/download_image.php?id=${songId}&res=thumbnail&type=song'; event.stopPropagation();">Download Image (Thumbnail)</button>
-		`;
-
-		// Add to playlist
-		const divider = document.createElement('div');
-		divider.className = 'dropdown-divider';
-		const divider2 = document.createElement('div');
-		divider2.className = 'dropdown-divider';
-		const addBtn = document.createElement('button');
-		addBtn.className = 'dropdown-item';
-		addBtn.textContent = 'Add to Playlist…';
-		addBtn.addEventListener('click', function (e) {
-			e.stopPropagation();
-			ensureAddToPlaylistModal(projectRoot);
-			openAddToPlaylistModal(projectRoot, songId);
-			menu.style.display = 'none';
-			container.classList.remove('menu-open');
-		});
-
-		menu.appendChild(divider);
-		menu.appendChild(addBtn);
-		menu.appendChild(divider2);
-
-		// View album
-		const viewAlbumButton = document.createElement('button');
-		viewAlbumButton.className = 'dropdown-item';
-		viewAlbumButton.textContent = 'View Album';
-		viewAlbumButton.addEventListener('click', async function (e) {
-			e.stopPropagation();
-			try {
-				const res = await fetch(`${projectRoot}/api/get_song_album.php?id=${encodeURIComponent(songId)}`, {
-					credentials: 'same-origin'
-				});
-				if (!res.ok) throw new Error('not found');
-				const data = await res.json();
-				if (!data || !data.albumID) throw new Error('invalid');
-				window.location.href = `${projectRoot}/view/album.php?id=${encodeURIComponent(data.albumID)}`;
-			} catch (_) {
-				alert('Album not found for this song.');
-			}
-		});
-
-		menu.appendChild(viewAlbumButton);
+		const getInfo = ('audioID' in song && 'imageID' in song)
+			? () => Promise.resolve({songID: song.songID, audioID: song.audioID, imageID: song.imageID})
+			: () => getSongMediaInfo(song.songID);
+		fillSongMenu(menu, song.songID, getInfo, closeMenu, song.albumID ?? null);
 	}
 
 	menuBtn.addEventListener('click', function (e) {
 		e.stopPropagation();
-		const isOpen = menu.style.display === 'block';
-		if (isOpen) {
-			menu.style.display = 'none';
-			container.classList.remove('menu-open');
+		if (menu.style.display === 'block') {
+			closeMenu();
 		} else {
-			buildMenuItems(); // rebuild with current song id
+			buildMenuItems(); // rebuild with the current song
 			menu.style.display = 'block';
 			container.classList.add('menu-open');
 		}
@@ -201,10 +246,7 @@ document.querySelectorAll('.song-card .song-menu-container').forEach(function (c
 	});
 
 	document.body.addEventListener('click', function (e) {
-		if (!container.contains(e.target)) {
-			menu.style.display = 'none';
-			container.classList.remove('menu-open');
-		}
+		if (!container.contains(e.target)) closeMenu();
 	});
 
 	container.appendChild(menuBtn);
@@ -214,12 +256,17 @@ document.querySelectorAll('.song-card .song-menu-container').forEach(function (c
 
 // ----- Modal helpers -----
 
-function redirectToLogin(projectRoot) {
-	const url = `${projectRoot}/account/login.php?redirect=${encodeURIComponent(location.href)}`;
-	window.location.assign(url);
+function redirectToLogin() {
+	window.location.assign(Api.loginUrl());
 }
 
-function ensureAddToPlaylistModal(projectRoot) {
+function showPlaylistModalError(message) {
+	const err = document.getElementById('playlistError');
+	err.textContent = message;
+	err.style.display = message ? 'block' : 'none';
+}
+
+function ensureAddToPlaylistModal() {
 	if (document.getElementById('addToPlaylistModal')) return;
 
 	const modal = document.createElement('div');
@@ -254,86 +301,70 @@ function ensureAddToPlaylistModal(projectRoot) {
 	});
 
 	// Save action
-	// In ensureAddToPlaylistModal(projectRoot) -> save button click handler:
-	modal.querySelector('#saveToPlaylistBtn').addEventListener('click', async function () {
+	const saveBtn = modal.querySelector('#saveToPlaylistBtn');
+	saveBtn.addEventListener('click', async function () {
 		const songId = document.getElementById('addToPlaylistSongId').value;
-		const select = document.getElementById('playlistSelect');
-		const playlistId = select.value;
-		const err = document.getElementById('playlistError');
-		err.style.display = 'none';
-		err.textContent = '';
+		const playlistId = document.getElementById('playlistSelect').value;
+		showPlaylistModalError('');
 
 		if (!playlistId) {
-			err.textContent = 'Please select a playlist.';
-			err.style.display = 'block';
+			showPlaylistModalError('Please select a playlist.');
 			return;
 		}
 
+		saveBtn.disabled = true;
 		try {
-			const res = await fetch(`${projectRoot}/api/add_song_to_playlist.php`, {
-				method: 'POST',
-				headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-				credentials: 'same-origin',
-				body: new URLSearchParams({songID: songId, playlistID: playlistId})
-			});
-
-			if (res.status === 401) {
-				redirectToLogin(projectRoot);
-				return;
-			}
-			if (!res.ok) throw new Error('Request failed');
-
-			const data = await res.json().catch(() => ({}));
-			if (data && data.error) {
-				err.textContent = data.error;
-				err.style.display = 'block';
-				return;
-			}
+			await Api.post(`playlists/${encodeURIComponent(playlistId)}/songs`, {songID: Number(songId)});
 			closeAddToPlaylistModal();
-		} catch (_) {
-			err.textContent = 'Failed to add to playlist.';
-			err.style.display = 'block';
+		} catch (error) {
+			if (error.status === 401) {
+				redirectToLogin();
+				return;
+			}
+			if (error.status === 409) {
+				showPlaylistModalError('This song is already in that playlist.');
+				return;
+			}
+			showPlaylistModalError(error.message || 'Failed to add to playlist.');
+		} finally {
+			saveBtn.disabled = false;
 		}
 	});
 }
 
-// In openAddToPlaylistModal(projectRoot, songId):
-function openAddToPlaylistModal(projectRoot, songId) {
+async function openAddToPlaylistModal(songId) {
 	const modal = document.getElementById('addToPlaylistModal');
 	const select = document.getElementById('playlistSelect');
-	const err = document.getElementById('playlistError');
 	document.getElementById('addToPlaylistSongId').value = songId;
-	err.style.display = 'none';
-	err.textContent = '';
+	showPlaylistModalError('');
 	select.innerHTML = '<option value="">Loading…</option>';
 	modal.style.display = 'flex';
 
-	fetch(`${projectRoot}/api/list_playlists.php`, {credentials: 'same-origin'})
-		.then(r => {
-			if (r.status === 401) {
-				redirectToLogin(projectRoot);
-				throw new Error('unauthorized');
-			}
-			if (!r.ok) throw new Error('bad');
-			return r.json();
-		})
-		.then(list => {
-			select.innerHTML = '';
-			if (!Array.isArray(list) || list.length === 0) {
-				select.innerHTML = '<option value="">No playlists found</option>';
-				return;
-			}
-			for (const p of list) {
-				const opt = document.createElement('option');
-				opt.value = p.playlistID;
-				opt.textContent = p.name;
-				select.appendChild(opt);
-			}
-		})
-		.catch(() => {
-			// If not redirected already, show a friendly message
-			if (select) select.innerHTML = '<option value="">Failed to load</option>';
-		});
+	try {
+		const user = await Api.me();
+		if (user === null) {
+			redirectToLogin();
+			return;
+		}
+		const list = await Api.get(`users/${encodeURIComponent(user.userID)}/playlists`);
+		select.innerHTML = '';
+		if (!Array.isArray(list) || list.length === 0) {
+			select.innerHTML = '<option value="">No playlists found</option>';
+			return;
+		}
+		for (const playlist of list) {
+			const opt = document.createElement('option');
+			opt.value = playlist.playlistID;
+			opt.textContent = playlist.name;
+			select.appendChild(opt);
+		}
+	} catch (error) {
+		if (error.status === 401) {
+			redirectToLogin();
+			return;
+		}
+		select.innerHTML = '<option value="">Failed to load</option>';
+	}
 }
 
 function closeAddToPlaylistModal() {

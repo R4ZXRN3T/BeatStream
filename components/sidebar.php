@@ -14,7 +14,6 @@ $links = [
 	'create' => ['label' => 'Create', 'href' => $root . '/create/'],
 ];
 
-$isAdmin = !empty($_SESSION['isAdmin']);
 ?>
 <nav class="col-md-2 d-none d-md-block <?= htmlspecialchars($sidebarBgClass) ?> sidebar py-4 fixed-top">
 	<div class="nav flex-column py-4">
@@ -25,11 +24,15 @@ $isAdmin = !empty($_SESSION['isAdmin']);
 			</a>
 		<?php endforeach; ?>
 
-		<?php if ($isAdmin): ?>
-			<a href="<?= htmlspecialchars($root . '/admin/') ?>"
-			   class="nav-link mb-2 <?= $activePage === 'admin' ? 'active' : '' ?>">
-				Admin
-			</a>
-		<?php endif; ?>
+		<!-- Shown by the script below for admins -->
+		<a href="<?= htmlspecialchars($root . '/admin/') ?>" id="sidebarAdminLink"
+		   class="nav-link mb-2 d-none <?= $activePage === 'admin' ? 'active' : '' ?>">
+			Admin
+		</a>
 	</div>
 </nav>
+<script>
+	Api.me().then(user => {
+		if (user?.isAdmin) document.getElementById('sidebarAdminLink').classList.remove('d-none');
+	}).catch(error => console.error(error));
+</script>

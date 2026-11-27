@@ -1,18 +1,24 @@
 <?php
 $activePage = $activePage ?? null;
+$currentNavigation = $currentNavigation ?? 'view';
+
+// tab key => label; view pages are named "{key}s.php", add pages "{key}.php"
+$adminTabs = [
+	'song' => 'Song',
+	'artist' => 'Artist',
+	'user' => 'User',
+	'playlist' => 'Playlist',
+	'album' => 'Album',
+	'label' => 'Label',
+];
 ?>
 
 <div class="tab">
 	<ul class="nav nav-tabs justify-content-center">
-		<li class="nav-item"><a class="nav-link <?php echo ($activePage === 'song') ? 'active' : ''; ?>"
-		                        href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/song.php">Song</a></li>
-		<li class="nav-item"><a class="nav-link <?php echo ($activePage === 'artist') ? 'active' : ''; ?>"
-		                        href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/artist.php">Artist</a></li>
-		<li class="nav-item"><a class="nav-link <?php echo ($activePage === 'user') ? 'active' : ''; ?>"
-		                        href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/user.php">User</a></li>
-		<li class="nav-item"><a class="nav-link <?php echo ($activePage === 'playlist') ? 'active' : ''; ?>"
-		                        href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/playlist.php">Playlist</a></li>
-		<li class="nav-item"><a class="nav-link <?php echo ($activePage === 'album') ? 'active' : ''; ?>"
-		                        href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/album.php">Album</a></li>
+		<?php foreach ($adminTabs as $tabKey => $tabLabel): ?>
+			<li class="nav-item"><a class="nav-link <?= $activePage === $tabKey ? 'active' : '' ?>"
+									href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/<?= $currentNavigation ?>/<?= $currentNavigation === 'view' ? "{$tabKey}s.php" : "$tabKey.php" ?>"><?= $tabLabel ?></a>
+			</li>
+		<?php endforeach; ?>
 	</ul>
 </div>

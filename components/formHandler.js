@@ -1,7 +1,66 @@
+/**
+ * Sends a form to the API (components/api.js) as multipart/form-data and shows the API's
+ * message / error as a Bootstrap toast.
+ *
+ * The endpoint is `endpoint` (relative to /api/v1, e.g. 'songs') or, if omitted, the form's action
+ * (e.g. '/api/v1/songs'). Empty entries of list fields (`name[]`) and empty file inputs are not sent.
+ */
+
+/** Accepts 'songs' or a full '/api/v1/songs' URL and returns the path relative to the API. */
+function apiPath(endpoint) {
+	const url = new URL(endpoint, window.location.href);
+	const base = `${window.Api.BASE}/`;
+	return url.pathname.startsWith(base) ? url.pathname.slice(base.length) + url.search : endpoint;
+}
+
+/** Shows a Bootstrap toast in the given container. */
+export function showToast(message, type = 'success', toastContainerId = 'toast-container') {
+	const toastContainer = document.getElementById(toastContainerId);
+	if (!toastContainer) {
+		console.error('Toast container not found!');
+		return;
+	}
+
+	const div = document.createElement('div');
+	div.id = `toast-${Date.now()}`;
+	div.className = `toast align-items-center text-bg-${type} border-0 mb-2`;
+	div.setAttribute('role', 'alert');
+	div.setAttribute('aria-live', 'assertive');
+	div.setAttribute('aria-atomic', 'true');
+
+	div.innerHTML = `
+            <div class="d-flex">
+                <div class="toast-body"></div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto"
+                        data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>`;
+	div.querySelector('.toast-body').textContent = message;
+	toastContainer.appendChild(div);
+
+	const bsToast = new bootstrap.Toast(div, {delay: 4000});
+	bsToast.show();
+
+	div.addEventListener('hidden.bs.toast', () => div.remove());
+}
+
+/** FormData of the form without empty list entries and empty file inputs. */
+export function collectFormData(form) {
+	const formData = new FormData();
+	for (const [key, value] of new FormData(form)) {
+		if (value instanceof File && value.name === '' && value.size === 0) continue;
+		if (key.endsWith('[]') && value === '') continue;
+		formData.append(key, value);
+	}
+	return formData;
+}
+
 export async function initForm({
 								   selector,          								// CSS selector for the <form>
 								   spinnerSelector = null,   				// optional: overlay element that shows while loading
 								   toastContainerId = 'toast-container', 	// default container for Bootstrap toasts
+								   endpoint = null,							// optional: API path, defaults to the form's action
+								   prepareData = null,						// optional: (formData, form) => FormData|object|void
+								   resetOnSuccess = true,					// clear the form after a successful request
 								   onSuccess = () => {
 								   },   						// callback after a 2xx response
 								   onError = () => {
@@ -12,65 +71,34 @@ export async function initForm({
 	if (!form) return;
 
 	const spinner = spinnerSelector ? document.querySelector(spinnerSelector) : null;
-	const toastContainer = document.getElementById(toastContainerId);
-	if (!toastContainer) {
+	if (!document.getElementById(toastContainerId)) {
 		console.error('Toast container not found!');
 		return;
-	}
-
-	/* ---- helper: show a Bootstrap toast ---- */
-	function showToast(message, type = 'success') {
-		const id = `toast-${Date.now()}`;
-		const div = document.createElement('div');
-		div.id = id;
-		div.className = `toast align-items-center text-bg-${type} border-0 mb-2`;
-		div.setAttribute('role', 'alert');
-		div.setAttribute('aria-live', 'assertive');
-		div.setAttribute('aria-atomic', 'true');
-
-		div.innerHTML = `
-            <div class="d-flex">
-                <div class="toast-body">${message}</div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto"
-                        data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>`;
-		toastContainer.appendChild(div);
-
-		const bsToast = new bootstrap.Toast(div, {delay: 4000});
-		bsToast.show();
-
-		div.addEventListener('hidden.bs.toast', () => div.remove());
 	}
 
 	/* ---- form submit handler ---- */
 	form.addEventListener('submit', async (e) => {
 		e.preventDefault();
 		if (spinner) spinner.classList.remove('d-none');
+		const submitButtons = form.querySelectorAll('[type="submit"]');
+		submitButtons.forEach(button => button.disabled = true);
 
-		const fd = new FormData(form);
 		try {
-			const resp = await fetch(form.action, {
-				method: 'POST',
-				body: fd,
-				credentials: 'include'
-			});
+			let data = collectFormData(form);
+			if (prepareData) data = (await prepareData(data, form)) ?? data;
 
-			const json = await resp.json();
+			const json = await window.Api.post(apiPath(endpoint ?? form.getAttribute('action')), data);
 
-			if (!resp.ok) {
-				showToast(json.error || json.message || 'Error', 'danger');
-				onError(json);
-			} else {
-				showToast('Success!', 'success');
-				form.reset();
-				onSuccess(json);
-			}
+			showToast(json?.message || 'Success!', 'success', toastContainerId);
+			if (resetOnSuccess) form.reset();
+			onSuccess(json);
 		} catch (err) {
 			console.warn(err);
-			showToast('Network error – please try again.', 'danger');
-			onError(err);
+			showToast(err.message || 'Error', 'danger', toastContainerId);
+			onError(err.data ?? err);
 		} finally {
 			if (spinner) spinner.classList.add('d-none');
+			submitButtons.forEach(button => button.disabled = false);
 		}
 	});
 }

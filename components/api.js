@@ -1,0 +1,228 @@
+/**
+ * Shared client for the BeatStream API (/api/v1). Loaded on every page by components/topBar.php.
+ *
+ * Usage:
+ *   const songs = await Api.get('songs/random', {limit: 20});
+ *   await Api.post('playlists', formData);
+ *   await Api.patch(`users/${id}/access`, {access: true});
+ *   await Api.del(`songs/${id}`);
+ *   const me = await Api.me();                 // current user or null
+ *   const me = await Api.requireAccess();      // redirects to login / blocked page if needed
+ *   img.src = Api.imageUrl(song.imageID, 'thumbnail', 'song');
+ *
+ * Errors are thrown as ApiError with .status and .message (the API's "error" field).
+ */
+(function (window) {
+	'use strict';
+
+	const ROOT = window.PROJECT_ROOT ?? '';
+	const BASE = `${ROOT}/api/v1`;
+
+	const DEFAULT_IMAGES = {
+		song: '/images/defaultSong.webp',
+		album: '/images/defaultAlbum.webp',
+		playlist: '/images/defaultPlaylist.webp',
+		artist: '/images/defaultArtist.webp',
+		user: '/images/defaultUser.webp',
+		label: '/images/defaultAlbum.webp'
+	};
+
+	class ApiError extends Error {
+		constructor(message, status, data = null) {
+			super(message);
+			this.name = 'ApiError';
+			this.status = status;
+			this.data = data;
+		}
+	}
+
+	function buildUrl(path, params) {
+		const url = new URL(`${BASE}/${String(path).replace(/^\/+/, '')}`, window.location.origin);
+		if (params) {
+			Object.entries(params).forEach(([key, value]) => {
+				if (value === undefined || value === null || value === '') return;
+				if (Array.isArray(value)) value.forEach(item => url.searchParams.append(`${key}[]`, item));
+				else url.searchParams.set(key, value);
+			});
+		}
+		return url.pathname + url.search;
+	}
+
+	/**
+	 * @param {string} method
+	 * @param {string} path   e.g. 'songs/5' (relative to /api/v1)
+	 * @param {object} [options]
+	 * @param {object} [options.params] query parameters
+	 * @param {FormData|object} [options.body] FormData is sent as multipart, plain objects as JSON
+	 */
+	async function request(method, path, {params = null, body = null} = {}) {
+		const init = {method, credentials: 'same-origin', headers: {'Accept': 'application/json'}};
+		if (body instanceof FormData) {
+			init.body = body;
+		} else if (body !== null && body !== undefined) {
+			init.body = JSON.stringify(body);
+			init.headers['Content-Type'] = 'application/json';
+		}
+
+		let response;
+		try {
+			response = await fetch(buildUrl(path, params), init);
+		} catch (error) {
+			throw new ApiError('Network error, please try again.', 0);
+		}
+
+		let data = null;
+		const text = await response.text();
+		if (text !== '') {
+			try {
+				data = JSON.parse(text);
+			} catch (error) {
+				data = null;
+			}
+		}
+
+		if (!response.ok) {
+			const message = data?.error ?? data?.message ?? `Request failed (${response.status})`;
+			throw new ApiError(message, response.status, data);
+		}
+		return data;
+	}
+
+	let mePromise = null;
+
+	/** The logged-in user (incl. email, artistID) or null. Cached per page load. */
+	function me({refresh = false} = {}) {
+		if (mePromise === null || refresh) {
+			mePromise = request('GET', 'auth/me').catch(error => {
+				if (error.status === 401) return null;
+				throw error;
+			});
+		}
+		return mePromise;
+	}
+
+	function loginUrl() {
+		return `${ROOT}/account/login.php?redirect=${encodeURIComponent(location.pathname + location.search)}`;
+	}
+
+	/**
+	 * Resolves with the current user if they may see the page, otherwise redirects
+	 * (not logged in -> login, no access -> /blocked.php, not admin -> /admin/blocked.php)
+	 * and returns a promise that never resolves, so callers can simply `await` it.
+	 */
+	async function requireAccess({admin = false} = {}) {
+		let user;
+		try {
+			user = await me();
+		} catch (error) {
+			console.error(error);
+			user = null;
+		}
+		let target = null;
+		if (user === null) target = loginUrl();
+		else if (!user.hasAccess) target = `${ROOT}/blocked.php`;
+		else if (admin && !user.isAdmin) target = `${ROOT}/admin/blocked.php`;
+
+		if (target !== null) {
+			location.replace(target);
+			return new Promise(() => {
+			});
+		}
+		return user;
+	}
+
+	/**
+	 * @param {?number} imageID
+	 * @param {'thumbnail'|'large'|'jpeg'|'original'} size
+	 * @param {'song'|'album'|'playlist'|'artist'|'user'|'label'} fallback default image when imageID is empty
+	 */
+	function imageUrl(imageID, size = 'thumbnail', fallback = 'song') {
+		if (imageID === null || imageID === undefined || imageID === '') {
+			return ROOT + (DEFAULT_IMAGES[fallback] ?? DEFAULT_IMAGES.song);
+		}
+		return `${BASE}/images/${encodeURIComponent(imageID)}?size=${encodeURIComponent(size)}`;
+	}
+
+	function imageDownloadUrl(imageID, size = 'original') {
+		return `${BASE}/images/${encodeURIComponent(imageID)}/download?size=${encodeURIComponent(size)}`;
+	}
+
+	/** Preferred format from the top bar toggle ('opus' or 'flac'). */
+	function audioFormat() {
+		return localStorage.getItem('audioFormat') === 'flac' ? 'flac' : 'opus';
+	}
+
+	function audioUrl(audioID, format = audioFormat()) {
+		if (audioID === null || audioID === undefined) return null;
+		return `${BASE}/audio/${encodeURIComponent(audioID)}?format=${encodeURIComponent(format)}`;
+	}
+
+	function audioDownloadUrl(audioID, format = 'flac') {
+		return `${BASE}/audio/${encodeURIComponent(audioID)}/download?format=${encodeURIComponent(format)}`;
+	}
+
+	/** Escapes text for use inside HTML strings (prefer textContent where possible). */
+	function escapeHtml(value) {
+		return String(value ?? '').replace(/[&<>"']/g, char => ({
+			'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+		})[char]);
+	}
+
+	/** Milliseconds -> "m:ss", or "1h 02 min 03 sec" for an hour or more. */
+	function formatDuration(milliseconds) {
+		if (!Number.isFinite(Number(milliseconds))) return '';
+		const totalSeconds = Math.floor(Number(milliseconds) / 1000);
+		const minutes = Math.floor(totalSeconds / 60);
+		const seconds = String(totalSeconds % 60).padStart(2, '0');
+		if (minutes >= 60) {
+			const hours = Math.floor(minutes / 60);
+			return `${hours}h ${String(minutes % 60).padStart(2, '0')} min ${seconds} sec`;
+		}
+		return `${minutes}:${seconds}`;
+	}
+
+	/** Query parameter of the current page, e.g. Api.pageParam('id'). */
+	/**
+	 * Fills element with the description text (descriptions are stored separately and referenced by descriptionID).
+	 * The element is hidden while empty.
+	 */
+	async function loadDescription(descriptionID, element) {
+		element.textContent = '';
+		element.classList.add('d-none');
+		if (descriptionID === null || descriptionID === undefined) return;
+		try {
+			const {description} = await request('GET', `descriptions/${encodeURIComponent(descriptionID)}`);
+			element.textContent = description ?? '';
+			element.classList.toggle('d-none', !description);
+		} catch (error) {
+			console.error('Unable to load description:', error);
+		}
+	}
+
+	function pageParam(name) {
+		return new URLSearchParams(location.search).get(name);
+	}
+
+	window.ApiError = ApiError;
+	window.Api = {
+		ROOT,
+		BASE,
+		request,
+		get: (path, params) => request('GET', path, {params}),
+		post: (path, body) => request('POST', path, {body: body ?? {}}),
+		patch: (path, body) => request('PATCH', path, {body: body ?? {}}),
+		del: (path, body) => request('DELETE', path, {body: body ?? null}),
+		me,
+		requireAccess,
+		loginUrl,
+		imageUrl,
+		imageDownloadUrl,
+		audioFormat,
+		audioUrl,
+		audioDownloadUrl,
+		escapeHtml,
+		formatDuration,
+		loadDescription,
+		pageParam
+	};
+})(window);
