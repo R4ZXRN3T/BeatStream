@@ -1,7 +1,12 @@
+/* Self-hosted Inter font (all subsets, loaded on demand via unicode-range) */
+@import url("assets/fonts/inter/inter.css");
+
 /* =========================
    CSS VARIABLES
    ========================= */
 :root {
+	/* Inter has no CJK/Arabic/etc. glyphs; those fall back per character to the OS fonts listed here */
+	--font-sans: Inter, system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK JP", "Noto Sans", sans-serif;
 	--card-bg: #fff;
 	--primary-dark: #343a40;
 	--secondary-dark: #212529;
@@ -24,6 +29,7 @@ body {
 	background-color: var(--light-bg);
 	margin-left: var(--sidebar-width);
 	margin-top: var(--navbar-height);
+	font-family: var(--font-sans);
 }
 
 .main {
@@ -94,6 +100,11 @@ body {
 
 .admin-nav {
 	z-index: unset;
+}
+
+.admin-search-box, .admin-view-header {
+	margin-right: 30px;
+	margin-left: 30px;
 }
 
 .topbar-search {
@@ -326,14 +337,16 @@ tr:nth-child(even) {
    ALBUM COMPONENTS
    ========================= */
 .album-card,
-.playlist-card {
+.playlist-card,
+.artist-card {
 	border-radius: 10px;
 	cursor: pointer;
 	transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .album-card:hover,
-.playlist-card:hover {
+.playlist-card:hover,
+.artist-card:hover {
 	background-color: rgba(93, 93, 93, 0.5);
 	border-radius: 10px;
 	transition: background-color var(--transition-fast), border-radius var(--transition-fast);
@@ -407,6 +420,15 @@ tr:nth-child(even) {
 
 .artist-image {
 	border-radius: 50%;
+	box-shadow: var(--shadow-light);
+	height: 200px;
+	object-fit: cover;
+	width: 200px;
+}
+
+/* Same as .artist-image, but square (labels) */
+.label-image {
+	border-radius: 15px;
 	box-shadow: var(--shadow-light);
 	height: 200px;
 	object-fit: cover;
@@ -636,13 +658,15 @@ body.dark-mode .card:hover {
 
 /* --- Albums --- */
 body.dark-mode .album-card,
-body.dark-mode .playlist-card {
+body.dark-mode .playlist-card,
+body.dark-mode .artist-card {
 	background-color: #23272b;
 	color: #e0e0e0;
 }
 
 body.dark-mode .album-card:hover,
-body.dark-mode .playlist-card:hover {
+body.dark-mode .playlist-card:hover,
+body.dark-mode .artist-card:hover {
 	background-color: rgba(93, 93, 93, 0.5);
 	border-radius: 10px;
 	transition: background-color var(--transition-fast), border-radius var(--transition-fast);

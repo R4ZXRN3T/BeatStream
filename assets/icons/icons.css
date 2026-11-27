@@ -1,0 +1,67 @@
+/*
+ * Local subset of Bootstrap Icons (MIT, https://icons.getbootstrap.com).
+ * Usage is identical to the CDN version: <i class="bi bi-play-fill"></i>
+ * Icons scale with font-size (e.g. .fs-4) and take the current text color.
+ * To add an icon: drop its SVG in this folder and add a .bi-<name> line below.
+ */
+.bi {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.125em;
+	background-color: currentColor;
+	-webkit-mask: var(--bi-icon) no-repeat center / contain;
+	mask: var(--bi-icon) no-repeat center / contain;
+}
+
+.bi-moon {
+	--bi-icon: url("moon.svg");
+}
+
+.bi-moon-stars {
+	--bi-icon: url("moon-stars.svg");
+}
+
+.bi-music-note-list {
+	--bi-icon: url("music-note-list.svg");
+}
+
+.bi-pause-fill {
+	--bi-icon: url("pause-fill.svg");
+}
+
+.bi-play-fill {
+	--bi-icon: url("play-fill.svg");
+}
+
+.bi-skip-backward-fill {
+	--bi-icon: url("skip-backward-fill.svg");
+}
+
+.bi-skip-forward-fill {
+	--bi-icon: url("skip-forward-fill.svg");
+}
+
+.bi-sun {
+	--bi-icon: url("sun.svg");
+}
+
+.bi-volume-down {
+	--bi-icon: url("volume-down.svg");
+}
+
+.bi-volume-mute {
+	--bi-icon: url("volume-mute.svg");
+}
+
+.bi-volume-up {
+	--bi-icon: url("volume-up.svg");
+}
+
+.bi-x {
+	--bi-icon: url("x.svg");
+}
+
+.bi-x-circle {
+	--bi-icon: url("x-circle.svg");
+}
