@@ -74,6 +74,7 @@
 <?php includeComponent('player.php'); ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script>
 	function showLabelMessage(title, text) {
@@ -84,7 +85,7 @@
 	}
 
 	function renderLabel(label) {
-		document.title = `${label.name} - Label`;
+		setPageTitle(`${label.name} - Label`);
 
 		const image = document.getElementById('label-image');
 		image.src = Api.imageUrl(label.imageID, 'large', 'label');

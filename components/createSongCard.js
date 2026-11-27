@@ -68,6 +68,9 @@ function createSongCard(song, options = {}) {
 		showArtistLinks
 	);
 
+	marquee(element.querySelector('.song-title'));
+	marquee(artistContainer);
+
 	// Duration
 	const durationContainer = element.querySelector(
 		'.song-duration-menu-container'

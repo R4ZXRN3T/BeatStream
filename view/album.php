@@ -62,6 +62,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <?php includeComponent('player.php'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script>
 	function showAlbumMessage(title, text) {
@@ -80,7 +81,7 @@
 	}
 
 	function renderAlbum(album) {
-		document.title = `BeatStream - ${album.title}`;
+		setPageTitle(`BeatStream - ${album.title}`);
 
 		const image = document.getElementById('album-image');
 		image.src = Api.imageUrl(album.imageID, 'large', 'album');

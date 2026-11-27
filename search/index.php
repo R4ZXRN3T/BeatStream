@@ -106,6 +106,7 @@
 <?php includeComponent('player.php'); ?>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script>

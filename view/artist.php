@@ -76,6 +76,7 @@
 <?php includeComponent('player.php'); ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script>
@@ -87,7 +88,7 @@
 	}
 
 	function renderArtist(artist) {
-		document.title = `${artist.name} - Artist Profile`;
+		setPageTitle(`${artist.name} - Artist Profile`);
 
 		const image = document.getElementById('artist-image');
 		image.src = Api.imageUrl(artist.imageID, 'large', 'artist');

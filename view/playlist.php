@@ -65,6 +65,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <?php includeComponent('player.php'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script>
 	function showPlaylistMessage(title, text) {
@@ -75,7 +76,7 @@
 	}
 
 	function renderPlaylist(playlist, user) {
-		document.title = `BeatStream - ${playlist.name}`;
+		setPageTitle(`BeatStream - ${playlist.name}`);
 
 		const image = document.getElementById('playlist-image');
 		image.src = Api.imageUrl(playlist.imageID, 'large', 'playlist');

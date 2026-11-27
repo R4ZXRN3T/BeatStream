@@ -60,6 +60,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <?php includeComponent('player.php'); ?>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/discover/discover.js"></script>
 <script>

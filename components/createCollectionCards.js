@@ -24,18 +24,22 @@
 		const fragment = document.createDocumentFragment();
 		items.forEach(item => {
 			const wrapper = template.content.firstElementChild.cloneNode(true);
-			const link = wrapper.querySelector('a');
+			let link = wrapper.querySelector('a');
 			wrapper.className = options.containerClass ?? 'col-12 col-md-6 col-lg-4';
 
 			if (type === 'album') {
 				const compact = options.compact === true;
 				const large = options.large === true;
-				link.href = `${COLLECTION_PROJECT_ROOT}/view/album.php?id=${encodeURIComponent(item.albumID)}`;
+				const href = `${COLLECTION_PROJECT_ROOT}/view/album.php?id=${encodeURIComponent(item.albumID)}`;
+				// Album cards contain artist links and links can't be nested, so the card is a div that navigates on click.
+				link = createClickableCard(link, href, item.title);
 				link.classList.add(compact ? 'compact' : (large ? 'album-card-large' : 'album-card-standard'));
 				const image = createImage('album-image', collectionImage('album',
 					item.imageID, large ? 'large' : 'thumbnail'), item.title);
-				const title = createText('h5', 'album-title', item.title);
-				const artists = createText('p', 'album-artist', (item.artists ?? []).join(', '));
+				const title = createElement('h5', 'album-title');
+				title.append(createLink(href, item.title));
+				const artists = createElement('p', 'album-artist');
+				appendArtistLinks(artists, item.artists ?? [], item.artistIDs ?? []);
 				const info = createText('p', 'album-info', `${item.length ?? 0} songs • ${collectionDuration(item.duration)}`);
 
 				if (compact) {
@@ -43,7 +47,7 @@
 					const imageWrap = createElement('div', 'position-relative me-3');
 					image.classList.add('song-image');
 					imageWrap.append(image);
-					const details = createElement('div', 'flex-grow-1');
+					const details = createElement('div', 'flex-grow-1 card-text-container');
 					title.classList.add('card-title', 'mb-1', 'song-title');
 					artists.classList.add('card-text', 'mb-0', 'song-artist');
 					details.append(title, artists);
@@ -69,7 +73,7 @@
 				} else {
 					const body = createElement('div', 'card-body d-flex align-items-center p-3');
 					image.classList.add('me-3', 'album-image');
-					const details = createElement('div', 'card-body');
+					const details = createElement('div', 'card-body card-text-container');
 					title.classList.add('card-title', 'mb-1', 'album-title');
 					artists.classList.add('card-text', 'mb-0', 'album-artist');
 					details.append(title, artists);
@@ -91,7 +95,7 @@
 					// .playlist-image would force 80px; compact cards use the 64px song image size.
 					image.classList.replace('playlist-image', 'song-image');
 					imageWrap.append(image);
-					const details = createElement('div', 'flex-grow-1');
+					const details = createElement('div', 'flex-grow-1 card-text-container');
 					title.classList.add('card-title', 'mb-1', 'song-title');
 					creator.classList.add('card-text', 'mb-0', 'song-artist');
 					details.append(title, creator);
@@ -107,7 +111,7 @@
 				} else {
 					const body = createElement('div', 'card-body d-flex align-items-center p-3');
 					image.classList.add('me-3', 'playlist-image');
-					const details = createElement('div', 'card-body');
+					const details = createElement('div', 'card-body card-text-container');
 					title.classList.add('card-title', 'mb-1', 'playlist-title');
 					creator.classList.add('card-text', 'mb-0', 'playlist-creator');
 					details.append(title, creator);
@@ -122,12 +126,14 @@
 				const imageWrap = createElement('div', 'position-relative me-3');
 				const image = createImage('song-image rounded-circle', collectionImage('artist', item.imageID), item.name);
 				imageWrap.append(image);
-				const details = createElement('div', 'flex-grow-1');
+				const details = createElement('div', 'flex-grow-1 card-text-container');
 				details.append(createText('h5', 'card-title mb-0 song-title', item.name));
 				body.append(imageWrap, details);
 				link.append(body);
 			}
 
+			wrapper.querySelectorAll('.album-title, .album-artist, .playlist-title, .playlist-creator, .song-title')
+				.forEach(element => marquee(element));
 			fragment.appendChild(wrapper);
 		});
 		container.replaceChildren(fragment);
@@ -143,6 +149,48 @@
 		const element = createElement(tag, className);
 		element.textContent = text;
 		return element;
+	}
+
+	function createLink(href, text) {
+		const link = createText('a', 'custom-link', text);
+		link.href = href;
+		return link;
+	}
+
+	function appendArtistLinks(container, names, ids) {
+		names.forEach((name, index) => {
+			if (index > 0) container.append(', ');
+			const id = ids[index];
+			container.append(id !== undefined && id !== null
+				? createLink(`${COLLECTION_PROJECT_ROOT}/view/artist.php?id=${encodeURIComponent(id)}`, name)
+				: name);
+		});
+	}
+
+	/** Replaces the template's card link with a div that behaves like a link but may contain links itself. */
+	function createClickableCard(link, href, label) {
+		const card = createElement('div', link.className);
+		card.setAttribute('role', 'link');
+		card.setAttribute('aria-label', label ?? '');
+		card.tabIndex = 0;
+		link.replaceWith(card);
+
+		const open = event => {
+			if (event.target.closest('a')) return; // Inner links handle themselves.
+			if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) {
+				window.open(href, '_blank');
+			} else {
+				window.location.href = href;
+			}
+		};
+		card.addEventListener('click', open);
+		card.addEventListener('auxclick', event => {
+			if (event.button === 1) open(event);
+		});
+		card.addEventListener('keydown', event => {
+			if (event.key === 'Enter' && event.target === card) open(event);
+		});
+		return card;
 	}
 
 	function createImage(className, src, alt) {

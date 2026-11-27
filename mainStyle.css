@@ -29,7 +29,7 @@ body {
 	background-color: var(--light-bg);
 	margin-left: var(--sidebar-width);
 	margin-top: var(--navbar-height);
-	font-family: var(--font-sans);
+	font-family: var(--font-sans), sans-serif;
 }
 
 .main {
@@ -329,8 +329,60 @@ tr:nth-child(even) {
 	min-width: 0;
 	position: relative;
 	overflow: hidden;
-	text-overflow: ellipsis;
+}
+
+/* =========================
+   CARD TEXT (MARQUEE)
+   ========================= */
+
+/* Lets flex children shrink below their text width so the text gets clipped instead of widening the card. */
+.card-text-container {
+	min-width: 0;
+}
+
+/* Set up by components/marquee.js: one line, fade out at the end, scroll through on hover. */
+:root {
+	--marquee-fade: 24px; /* keep in sync with FADE_WIDTH in components/marquee.js */
+	--marquee-speed: 40; /* average scroll speed in px per second, read by components/marquee.js */
+	--marquee-easing: linear; /* linear or ease-in-out for a constant speed */
+}
+
+.marquee {
+	display: block;
+	overflow: hidden;
 	white-space: nowrap;
+	min-width: 0;
+}
+
+.marquee-content {
+	display: inline-block;
+}
+
+.marquee-overflowing {
+	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--marquee-fade)), transparent);
+	mask-image: linear-gradient(to right, #000 calc(100% - var(--marquee-fade)), transparent);
+}
+
+/* Scrolls when anywhere on the card is hovered (or the text itself, for text outside a card). */
+.card:hover .marquee-overflowing .marquee-content,
+.marquee-overflowing:hover .marquee-content {
+	animation: marquee-scroll var(--marquee-duration, 5s) var(--marquee-easing) infinite alternate;
+}
+
+@keyframes marquee-scroll {
+	0%, 15% {
+		transform: translateX(0);
+	}
+	85%, 100% {
+		transform: translateX(var(--marquee-offset, 0));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.card:hover .marquee-overflowing .marquee-content,
+	.marquee-overflowing:hover .marquee-content {
+		animation: none;
+	}
 }
 
 /* =========================

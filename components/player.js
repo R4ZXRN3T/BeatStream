@@ -1,7 +1,18 @@
+/**
+ * Pages call this instead of setting document.title directly. The page title is only shown
+ * while nothing is playing; otherwise the player keeps the "now playing" title. Works no matter
+ * whether the page data or the player state finishes loading first.
+ */
+window.pageTitle = document.title;
+window.setPageTitle = function (title) {
+	window.pageTitle = title;
+	if (window.player) window.player.updateDocumentTitle();
+	else document.title = title;
+};
+
 document.addEventListener('DOMContentLoaded', function () {
 	class MusicPlayer {
 		constructor() {
-			this.originalTitle = document.title;
 			this.basePath = Api.ROOT;
 			this.defaultCover = Api.imageUrl(null, 'thumbnail', 'song');
 
@@ -375,7 +386,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.updateQueueDisplay();
 			this.playerCoverLarge.classList.add('d-none');
 			this.coverPanel.classList.add('d-none');
-			document.title = this.originalTitle;
+			this.updateDocumentTitle();
 			// remove blurred background
 			document.body.classList.remove('player-bg');
 			document.body.style.removeProperty('--player-bg');
@@ -528,7 +539,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			document.dispatchEvent(new CustomEvent('songPlaying', {detail: {songId: song.songID}}));
 			this.updateCurrentlyPlaying(song.songID);
 
-			document.title = `${song.title} • ${song.artists} - BeatStream`;
+			this.updateDocumentTitle();
 			this.saveDuration();
 			this.saveQueue();
 
@@ -536,6 +547,14 @@ document.addEventListener('DOMContentLoaded', function () {
 				this.coverPanel.classList.remove('d-none');
 				this.playerCoverLarge.classList.remove('d-none');
 			}
+		}
+
+		/** Single place that writes document.title: current song if one is loaded, else the page title. */
+		updateDocumentTitle() {
+			const song = this.queue[this.currentIndex];
+			document.title = (song && this.currentSongSrc)
+				? `${song.title} • ${song.artists} - BeatStream`
+				: window.pageTitle;
 		}
 
 		playFromQueue(index) {
@@ -556,11 +575,10 @@ document.addEventListener('DOMContentLoaded', function () {
 			}
 			if (this.audio.paused) {
 				this.audio.play();
-				document.title = `${this.playerTitle.textContent} by ${this.playerArtist.textContent} - BeatStream`;
 			} else {
 				this.audio.pause();
-				document.title = `${this.playerTitle.textContent} by ${this.playerArtist.textContent} - BeatStream`;
 			}
+			this.updateDocumentTitle();
 			this.saveDuration();
 			this.savePlayingState();
 		}
