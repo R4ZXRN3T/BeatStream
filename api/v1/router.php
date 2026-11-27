@@ -2,18 +2,21 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Api.php';
+
 class Router
 {
 	private array $routes = [];
+
+	public function __construct(private readonly string $prefix = '/api/v1')
+	{
+	}
 
 	public function get(string $pattern, string $endpoint): void
 	{
 		$this->add('GET', $pattern, $endpoint);
 	}
 
-	/**
-	 * Register a route.
-	 */
 	public function add(string $method, string $pattern, string $endpoint): void
 	{
 		$this->routes[] = ['method' => strtoupper($method), 'pattern' => $pattern, 'endpoint' => $endpoint];
@@ -40,52 +43,66 @@ class Router
 	}
 
 	/**
-	 * Match the current request and execute the endpoint.
+	 * Matches the current request, executes the endpoint and turns exceptions into JSON errors.
 	 */
 	public function dispatch(): void
 	{
 		$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+		if ($method === 'HEAD') $method = 'GET';
 
-		$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+		$path = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+		$prefixPosition = strpos($path, $this->prefix);
+		if ($prefixPosition !== false) $path = substr($path, $prefixPosition + strlen($this->prefix));
+		$path = '/' . trim($path, '/');
 
-		// Remove /api/v1 from the path.
-		$path = preg_replace('#^/api/v1#', '', $path);
+		$allowedMethods = [];
 
-		$path = '/' . trim($path ?? '', '/');
+		try {
+			foreach ($this->routes as $route) {
+				$params = $this->match($route['pattern'], $path);
+				if ($params === null) continue;
 
-		foreach ($this->routes as $route) {
-			if ($route['method'] !== $method) continue;
+				if ($route['method'] !== $method) {
+					$allowedMethods[] = $route['method'];
+					continue;
+				}
 
-			$params = $this->match($route['pattern'], $path);
+				$endpoint = __DIR__ . '/endpoints/' . $route['endpoint'];
+				if (!is_file($endpoint)) throw new ApiException('Endpoint not implemented', 501);
 
-			if ($params === null) continue;
+				$body = $this->getRequestBody();
+				Api::$params = $params;
+				Api::$body = $body;
 
-			$query = $_GET;
-
-			$body = $this->getRequestBody();
-
-			$endpoint = __DIR__ . '/endpoints/' . $route['endpoint'];
-
-			if (!is_file($endpoint)) {
-				$this->json(['error' => 'Endpoint not found',], 500);
-
+				// $params and $body are available inside the endpoint.
+				require $endpoint;
 				return;
 			}
 
-			// Variables available to the endpoint.
-			require $endpoint;
-
-			return;
+			if ($allowedMethods !== []) {
+				header('Allow: ' . implode(', ', array_unique($allowedMethods)));
+				throw new ApiException('Method not allowed', 405);
+			}
+			throw new ApiException('Endpoint not found', 404);
+		} catch (ApiException $e) {
+			$this->error($e->getMessage(), $e->status);
+		} catch (InvalidArgumentException $e) {
+			$this->error($e->getMessage(), 400);
+		} catch (mysqli_sql_exception $e) {
+			if ($e->getCode() === 1062) {
+				$this->error('Duplicate entry: ' . $e->getMessage(), 409);
+			} elseif ($e->getCode() === 1451 || $e->getCode() === 1452) {
+				$this->error('Foreign key constraint failed: ' . $e->getMessage(), 409);
+			} else {
+				$this->error('Database error: ' . $e->getMessage(), 500);
+			}
+		} catch (Throwable $e) {
+			$this->error('Internal server error: ' . $e->getMessage(), 500);
 		}
-
-		$this->json(['error' => 'Endpoint not found',], 404);
 	}
 
 	/**
-	 * Match a route pattern such as:
-	 *
-	 * /songs/{id}
-	 * /albums/{id}/songs
+	 * Matches patterns like /songs/{id} or /playlists/{id}/songs/{songID}. Parameters only match digits.
 	 */
 	private function match(string $pattern, string $path): ?array
 	{
@@ -93,55 +110,47 @@ class Router
 
 		$regex = preg_replace_callback('#\{([a-zA-Z_][a-zA-Z0-9_]*)}#', function ($matches) use (&$parameterNames) {
 			$parameterNames[] = $matches[1];
-
 			return '([0-9]+)';
 		}, $pattern);
 
-		$regex = '#^' . $regex . '/?$#';
-
-		if (!preg_match($regex, $path, $matches)) return null;
-
+		if (!preg_match('#^' . $regex . '/?$#', $path, $matches)) return null;
 		array_shift($matches);
 
 		$params = [];
-
 		foreach ($parameterNames as $index => $name) $params[$name] = (int)$matches[$index];
-
 		return $params;
 	}
 
 	/**
-	 * Parse JSON request body.
+	 * Parses JSON bodies, and form-encoded bodies for methods PHP does not parse itself (PATCH, PUT, DELETE).
 	 */
 	private function getRequestBody(): ?array
 	{
-		$contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+		$contentType = strtolower($_SERVER['CONTENT_TYPE'] ?? '');
+		$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
-		if (!str_contains(strtolower($contentType), 'application/json')) return null;
+		if (str_contains($contentType, 'application/json')) {
+			$contents = file_get_contents('php://input');
+			if ($contents === false || $contents === '') return null;
 
-		$contents = file_get_contents('php://input');
-
-		if ($contents === false || $contents === '') return null;
-
-		$body = json_decode($contents, true);
-
-		if (!is_array($body)) {
-			$this->json(['error' => 'Invalid JSON body',], 400);
-			exit();
+			$body = json_decode($contents, true);
+			if (!is_array($body)) throw new ApiException('Invalid JSON body', 400);
+			return $body;
 		}
 
-		return $body;
+		if ($method !== 'POST' && str_contains($contentType, 'application/x-www-form-urlencoded')) {
+			parse_str((string)file_get_contents('php://input'), $body);
+			return $body;
+		}
+
+		return null;
 	}
 
-	/**
-	 * JSON response helper.
-	 */
-	private function json(array $data, int $status = 200): void
+	private function error(string $message, int $status): void
 	{
+		if (headers_sent()) return;
 		http_response_code($status);
-
-		header('Content-Type: application/json');
-
-		echo json_encode($data, JSON_UNESCAPED_SLASHES);
+		header('Content-Type: application/json; charset=utf-8');
+		echo json_encode(['success' => false, 'error' => $message], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 	}
 }

@@ -1,5 +1,21 @@
 <?php
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/api/v1/router.php';
-require $GLOBALS['PROJECT_ROOT_DIR'] . '/api/v1/routes.php';
+// globals.php is normally auto-prepended (see .htaccess / php.ini), include it as fallback.
+if (!isset($GLOBALS['PROJECT_ROOT_DIR'])) require_once dirname(__DIR__, 2) . '/globals.php';
+
+require_once __DIR__ . '/router.php';
+require __DIR__ . '/routes.php';
+
+// Controllers and objects are loaded on demand, so endpoints don't need to require them.
+spl_autoload_register(function (string $class): void {
+	// Enums that live next to their class
+	$class = ['ImageSize' => 'Image', 'AudioFormat' => 'Audio'][$class] ?? $class;
+	foreach (['controller', 'objects'] as $directory) {
+		$path = $GLOBALS['PROJECT_ROOT_DIR'] . "/$directory/$class.php";
+		if (is_file($path)) {
+			require_once $path;
+			return;
+		}
+	}
+});
 
 $router->dispatch();

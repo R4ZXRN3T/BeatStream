@@ -1,42 +1,23 @@
 <?php
-header('Content-Type: application/json');
-requireAccess();
-includeController(ControllerType::ARTIST_CONTROLLER);
-includeConverter();
+$auth = Api::requireAccess();
+
+$name = Api::string('name', true);
+$userID = Api::int('userID') ?? $auth["userID"];
+$description = Api::string('description');
+$activeSince = Api::date('activeSince');
+$imageFile = Api::file('image');
+$imageID = Api::int('imageID');
+
+if ($userID !== $auth["userID"] && !$auth["isAdmin"]) Api::error("Only admins can create artists for other users", 403);
+if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);
+
+$imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : $imageID;
 
 try {
-	$name = $_POST['name'] ?? null;
-	$userID = $_POST['userID'] ?? null;
-	$image = $_FILES['image'] ?? null;
-
-	if ($name === null || $userID === null) {
-		http_response_code(400);
-		echo json_encode(["error" => "Missing required parameters"]);
-		exit();
-	}
-
-	if ($image !== null && $image['error'] === UPLOAD_ERR_OK) {
-		$imageNames = Converter::uploadImage($image, ImageType::ARTIST);
-
-		if ($imageNames['success'] === false) {
-			http_response_code(400);
-			echo json_encode(["error" => "Image upload failed: " . htmlspecialchars($imageNames['error'])]);
-			exit();
-		}
-	}
-
-	ArtistController::insertArtist(new Artist(
-		0,
-		$name,
-		$imageNames['large_filename'] ?? '',
-		$imageNames['thumbnail_filename'] ?? '',
-		"",
-		$userID,
-	));
-
-	echo json_encode(["success" => true, "message" => "Artist created successfully"]);
-	http_response_code(201);
-} catch (Exception $e) {
-	http_response_code(500);
-	echo json_encode(["success" => false, "message" => "Error creating artist: " . $e->getMessage()]);
+	$artistID = ArtistController::insertArtist(new Artist(0, $name, $activeSince, null, $imageID, $userID), $description);
+} catch (Throwable $e) {
+	if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
+	throw $e;
 }
+
+Api::success("Artist created successfully", 201, ["artistID" => $artistID, "imageID" => $imageID]);

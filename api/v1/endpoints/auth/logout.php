@@ -1,10 +1,10 @@
 <?php
-header('Content-Type: application/json');
-
-session_start();
-$_SESSION = null; // Unset all session variables
-session_unset();
+if (session_status() === PHP_SESSION_NONE) session_start();
+$_SESSION = [];
+if (ini_get('session.use_cookies')) {
+	$cookie = session_get_cookie_params();
+	setcookie(session_name(), '', time() - 3600, $cookie['path'], $cookie['domain'], $cookie['secure'], $cookie['httponly']);
+}
 session_destroy();
 
-echo json_encode(["success" => true, "message" => "Logged out successfully."]);
-http_response_code(200);
+Api::success("Logged out successfully.");

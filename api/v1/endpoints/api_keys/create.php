@@ -1,28 +1,21 @@
 <?php
-header('Content-Type: application/json');
-requireAccess();
-includeController(ControllerType::API_CONTROLLER);
+$auth = Api::requireAccess();
 
-try {
-	$userID = $_SESSION['userID'];
-	$canExpire = $_POST['canExpire'] ?? $_GET['canExpire'] ?? null;
-	$expiresAt = $_POST['expiresAt'] ?? $_GET['expiresAt'] ?? null;
-	$isAdmin = $_POST['isAdmin'] ?? $_GET['isAdmin'] ?? false;
+$canExpire = Api::bool('canExpire', true);
+$adminAccess = Api::bool('adminAccess', false);
+$expiresAtInput = Api::string('expiresAt');
 
-	if ($canExpire === null || $expiresAt === null) {
-		http_response_code(400);
-		echo json_encode(["success" => false, "message" => "Missing required parameters"]);
-		exit();
+if ($adminAccess && !$auth["isAdmin"]) Api::error("Only admins can create API keys with admin access", 403);
+
+$expiresAt = null;
+if ($expiresAtInput !== null) {
+	try {
+		$expiresAt = new DateTime($expiresAtInput);
+	} catch (Exception) {
+		Api::error("Invalid expiresAt parameter");
 	}
-
-	if ($isAdmin === true) {
-		requireAdminAccess();
-	}
-
-	$apiKey = ApiController::createApiKey($userID, $canExpire, $expiresAt ? new DateTime($expiresAt) : null, $isAdmin);
-	http_response_code(201);
-	echo json_encode(["success" => true, "apiKey" => $apiKey]);
-} catch (Exception $e) {
-	http_response_code(500);
-	echo json_encode(["success" => false, "message" => "Failed to create API key: " . $e->getMessage()]);
+	if ($expiresAt <= new DateTime()) Api::error("expiresAt must be in the future");
 }
+
+$apiKey = ApiController::createApiKey($auth["userID"], $canExpire, $expiresAt, $adminAccess);
+Api::success("API key created successfully", 201, ["apiKey" => $apiKey]);

@@ -1,57 +1,22 @@
 <?php
-session_start();
-header("Content-Type: application/json");
-includeController(ControllerType::USER_CONTROLLER);
-includeConverter();
+$username = Api::string('username', true);
+$email = Api::string('email', true);
+$password = Api::input('password');
+$imageFile = Api::file('image');
+
+if (!is_string($password) || $password === '') Api::error("Missing required parameter: password");
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) Api::error("Invalid email address");
+if (UserController::usernameExists($username)) Api::error("Username already exists.", 409);
+if (UserController::emailExists($email)) Api::error("Email already exists.", 409);
+
+$imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : null;
 
 try {
-	$username = $_POST['usernameInput'] ?? null;
-	$email = $_POST['emailInput'] ?? null;
-	$password = $_POST['userPasswordInput'] ?? null;
-	$imageToUpload = $_FILES["imageToUpload"] ?? null;
-
-	if ($username === null || $email === null || $password === null) {
-		http_response_code(400);
-		echo json_encode(['success' => false, 'error' => 'Missing required fields.']);
-		exit();
-	}
-
-	if ($imageToUpload !== null && $imageToUpload['error'] === UPLOAD_ERR_OK) {
-		$imageNames = Converter::uploadImage($imageToUpload, ImageType::USER);
-
-		if ($imageNames['success'] === false) {
-			http_response_code(400);
-			echo json_encode(["error" => "Image upload failed: " . $imageNames['error']]);
-			exit();
-		}
-	}
-
-	if (UserController::usernameExists($username)) {
-		http_response_code(400);
-		echo json_encode(['success' => false, 'error' => 'Username already exists.']);
-		exit();
-	} elseif (UserController::emailExists($email)) {
-		http_response_code(400);
-		echo json_encode(['success' => false, 'error' => 'Email already exists.']);
-		exit();
-	}
-
-	UserController::insertUser(new User(
-		0,
-		$username,
-		$email,
-		$password,
-		"",
-		FALSE,
-		FALSE,
-		FALSE,
-		$imageNames['large_filename'] ?? '',
-		$imageNames['thumbnail_filename'] ?? ''
-	));
-	echo json_encode(['success' => true, 'message' => 'User created successfully.']);
-	http_response_code(201);
-} catch (Exception $e) {
-	http_response_code(500);
-	echo json_encode(['success' => false, 'error' => 'Failed to create user: ' . $e->getMessage()]);
-	exit();
+	// New accounts have to be granted access by an admin
+	$userID = UserController::insertUser(new User(0, $username, $email, $password, false, false, false, $imageID));
+} catch (Throwable $e) {
+	ImageController::deleteIfUnused($imageID);
+	throw $e;
 }
+
+Api::success("User created successfully.", 201, ["userID" => $userID]);
