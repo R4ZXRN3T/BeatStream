@@ -163,17 +163,17 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 
 ### Songs
 
-| Method | Route               | Auth   | Description                                                                        |
-|--------|---------------------|--------|------------------------------------------------------------------------------------|
-| GET    | `/songs`            | Access | List songs                                                                         |
-| GET    | `/songs/search`     | Access | Search songs                                                                       |
-| GET    | `/songs/random`     | Access | Random songs (default 20)                                                          |
-| GET    | `/songs/{id}`       | Access | Single song                                                                        |
-| GET    | `/songs/{id}/album` | Access | `{"album": Album, "index": n}`, the earliest album containing the song             |
+| Method | Route                | Auth   | Description                                                                        |
+|--------|----------------------|--------|------------------------------------------------------------------------------------|
+| GET    | `/songs`             | Access | List songs                                                                         |
+| GET    | `/songs/search`      | Access | Search songs                                                                       |
+| GET    | `/songs/random`      | Access | Random songs (default 20)                                                          |
+| GET    | `/songs/{id}`        | Access | Single song                                                                        |
+| GET    | `/songs/{id}/album`  | Access | `{"album": Album, "index": n}`, the earliest album containing the song             |
 | GET    | `/songs/{id}/albums` | Access | All albums containing the song, earliest release first                             |
-| POST   | `/songs/{id}/play`  | Access | Increment the playcount                                                            |
-| POST   | `/songs`            | Access | Create a song, see below                                                           |
-| DELETE | `/songs/{id}`       | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
+| POST   | `/songs/{id}/play`   | Access | Increment the playcount                                                            |
+| POST   | `/songs`             | Access | Create a song, see below                                                           |
+| DELETE | `/songs/{id}`        | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
 
 `POST /songs` (multipart): `title`*, `artistIDs`*, `genre`*, `releaseDate`*, `audio`* (lossless file, converted to
 FLAC and Opus), `image` (file) or `imageID` (reuse an existing image), `isrc`, `lyrics` (plain text or LRC, timestamps
