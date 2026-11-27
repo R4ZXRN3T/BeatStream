@@ -21,10 +21,31 @@
 	</FilesMatch>
 </IfModule>
 
+#<IfModule mod_rewrite.c>
+#	RewriteEngine On
+#	RewriteCond %{HTTPS} off
+#	RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+#</IfModule>
+
 <IfModule mod_rewrite.c>
 	RewriteEngine On
-	RewriteCond %{HTTPS} off
-	RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+	# 1) Redirect "/foo/index.php" -> "/foo/" (GET/HEAD only; query string is kept)
+	RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+	RewriteCond %{REQUEST_URI} !/api/
+	RewriteCond %{THE_REQUEST} \s(/(?:[^?\s]*/)?)index\.php[?\s] [NC]
+	RewriteRule ^ %1 [R=301,L,NE]
+
+	# 2) Redirect "/foo/bar.php" -> "/foo/bar" (GET/HEAD only; query string is kept)
+	RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+	RewriteCond %{REQUEST_URI} !/api/
+	RewriteCond %{THE_REQUEST} \s(/[^?\s]+)\.php[?\s] [NC]
+	RewriteRule ^ %1 [R=301,L,NE]
+
+	# 3) Internally serve "/foo/bar" from "/foo/bar.php" if that file exists
+	RewriteCond %{REQUEST_FILENAME} !-d
+	RewriteCond %{REQUEST_FILENAME}.php -f
+	RewriteRule ^(.+)$ $1.php [L]
 </IfModule>
 
-php_value auto_prepend_file 'C:/xampp/htdocs/BeatStream/globals.php'
+#php_value auto_prepend_file 'C:/xampp/htdocs/BeatStream/globals.php'
