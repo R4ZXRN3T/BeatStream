@@ -1,7 +1,3 @@
-<?php
-session_start();
-?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -16,15 +12,12 @@ session_start();
 
 <body>
 
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
-		<?php
-		$activePage = 'admin';
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
-		?>
+		<?php includeComponent('sidebar.php', ['activePage' => 'admin']); ?>
 		<!-- Main Content -->
 		<main class="main col-md ms-sm-auto px-0 py-0">
 			<div class="container mt-4">

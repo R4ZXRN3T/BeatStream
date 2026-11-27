@@ -1,5 +1,3 @@
-<?php requireAdminAccess($GLOBALS['PROJECT_ROOT'] . '/admin/blocked.php'); ?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -24,8 +22,10 @@
 		<main class="main col-md ms-sm-auto px-0 py-0">
 
 			<!-- Admin Navigation Bar -->
-			<?php includeComponent('adminNavBar.php', ['activePage' => 'add']); ?>
-			<?php includeComponent('adminTabBar.php', ['activePage' => 'playlist']); ?>
+			<?php
+			includeComponent('adminNavBar.php', ['activePage' => 'add']);
+			includeComponent('adminTabBar.php', ['activePage' => 'playlist', 'currentNavigation' => 'add']);
+			?>
 
 			<div class="container mt-5">
 				<h1>Add Playlist</h1>
@@ -38,11 +38,10 @@
 					</div>
 
 					<div class="form-group">
-						<label for="song">Songs:</label>
+						<label for="song-select">Songs:</label>
 						<div id="songFields">
 							<div class="song-field d-flex mb-2">
-								<label for="song-select"></label>
-								<select id="song-select" name="songIDs[]" class="form-control me-2" required>
+								<select id="song-select" name="songIDs[]" class="form-control me-2">
 									<option value="">--Please Select--</option>
 								</select>
 								<button type="button" class="btn btn-danger remove-song">-</button>
@@ -52,14 +51,13 @@
 					</div>
 
 					<div class="form-group">
-						<label for="imageName">Image:</label>
-						<input type="file" id="imageInput" name="image" class="form-control" accept="image/*"
-							   placeholder="Enter Image Name">
+						<label for="imageInput">Image:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="file" id="imageInput" name="image" class="form-control" accept="image/*">
 					</div>
 					<div class="form-group">
 						<div id="userFields">
-							<label for="userID">Creator:</label>
-							<select name="userID" id="userID" class="form-control" required>
+							<label for="creatorID">Creator:</label>
+							<select name="creatorID" id="creatorID" class="form-control" required>
 								<option value="">--Please Select--</option>
 							</select>
 						</div>
@@ -84,32 +82,33 @@
 		import {initDynamicFields} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/dynamicFields.js';
 		import {populateSelect} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/dynamicSelect.js';
 
-		const API = '<?= $GLOBALS["PROJECT_ROOT"] ?>/api/v1';
+		await window.Api.requireAccess({admin: true});
 
 		initForm({
 			selector: '#addPlaylistForm',
 			spinnerSelector: '#spinner'
 		});
 
+		await Promise.all([
+			populateSelect({
+				selector: '#songFields select',
+				url: 'songs',
+				valueKey: 'songID',
+				textFormatter: song => `${song.title} – ${song.artists.join(', ')}`
+			}),
+			populateSelect({
+				selector: '#userFields select',
+				url: 'users',
+				valueKey: 'userID',
+				textFormatter: user => user.username
+			})
+		]);
+
 		initDynamicFields({
 			containerSelector: '#songFields',
 			fieldSelector: '.song-field',
 			removeButtonSelector: '.remove-song',
 			addButtonSelector: '#addSongButton'
-		});
-
-		populateSelect({
-			selector: '#songFields select',
-			url: `${API}/songs`,
-			valueKey: 'songID',
-			textFormatter: song => `${song.title} – ${song.artists.join(', ')}`
-		});
-
-		populateSelect({
-			selector: '#userFields select',
-			url: `${API}/users`,
-			valueKey: 'userID',
-			textFormatter: user => user.username
 		});
 	</script>
 </div>

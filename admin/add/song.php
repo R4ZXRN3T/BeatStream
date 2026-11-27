@@ -1,5 +1,3 @@
-<?php requireAdminAccess($GLOBALS['PROJECT_ROOT_DIR']); ?>
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -13,6 +11,7 @@
 </head>
 
 <body>
+
 <?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
@@ -24,7 +23,7 @@
 
 			<?php
 			includeComponent('adminNavBar.php', ['activePage' => 'add']);
-			includeComponent('adminTabBar.php', ['activePage' => 'song']);
+			includeComponent('adminTabBar.php', ['activePage' => 'song', 'currentNavigation' => 'add']);
 			?>
 
 			<!-- Song Form -->
@@ -39,10 +38,9 @@
 					</div>
 
 					<div class="form-group">
-						<label for="artist">Artists:</label>
+						<label for="artist-select">Artists:</label>
 						<div id="artistFields">
 							<div class="artist-field d-flex mb-2">
-								<label for="artist-select"></label>
 								<select id="artist-select" name="artistIDs[]" class="form-control me-2" required>
 									<option value="">--Please Select--</option>
 								</select>
@@ -60,20 +58,30 @@
 
 					<div class="form-group">
 						<label for="releaseDate">Release Date:</label>
-
 						<input type="date" id="releaseDate" name="releaseDate" class="form-control"
 							   placeholder="Enter release date" required>
 					</div>
 
 					<div class="form-group">
-						<label for="songFile">File:</label>
-						<input type="file" id="songFile" name="audioFile" class="form-control" accept="audio/*"
-							   placeholder="Upload song file" required>
+						<label for="isrc">ISRC:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="text" id="isrc" name="isrc" class="form-control" placeholder="e.g. USRC17607839">
+					</div>
+
+					<div class="form-group">
+						<label for="lyrics">Lyrics:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<textarea id="lyrics" name="lyrics" class="form-control" rows="4"
+								  placeholder="Enter lyrics"></textarea>
+					</div>
+
+					<div class="form-group">
+						<label for="songFile">File (lossless):</label>
+						<input type="file" id="songFile" name="audio" class="form-control" accept="audio/*,.flac,.wav"
+							   required>
 					</div>
 
 					<div class="form-group">
 						<label for="songImage">Image:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
-						<input type="file" id="songImage" name="imageFile" class="form-control" accept="image/*">
+						<input type="file" id="songImage" name="image" class="form-control" accept="image/*">
 					</div>
 
 					<input type="submit" class="btn btn-primary mt-3" value="Submit">
@@ -97,11 +105,18 @@
 		import {initDynamicFields} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/dynamicFields.js';
 		import {populateSelect} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/dynamicSelect.js';
 
-		const API = '<?= $GLOBALS["PROJECT_ROOT"] ?>/api/v1';
+		await window.Api.requireAccess({admin: true});
 
 		initForm({
 			selector: '#addSongForm',
 			spinnerSelector: '#spinner'
+		});
+
+		await populateSelect({
+			selector: '#artistFields select',
+			url: 'artists',
+			valueKey: 'artistID',
+			textFormatter: artist => artist.name
 		});
 
 		initDynamicFields({
@@ -109,13 +124,6 @@
 			fieldSelector: '.artist-field',
 			removeButtonSelector: '.remove-artist',
 			addButtonSelector: '#addArtistButton'
-		});
-
-		populateSelect({
-			selector: '#artistFields select',
-			url: `${API}/artists`,
-			valueKey: 'artistID',
-			textFormatter: artist => artist.name
 		});
 	</script>
 </div>

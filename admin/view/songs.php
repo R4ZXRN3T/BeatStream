@@ -1,146 +1,108 @@
-<?php
-ob_start();
-include($GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php");
-session_start();
-$isAdmin = false;
-if (isset($_SESSION['account_loggedin']) && $_SESSION['account_loggedin'] === true) {
-	$stmt = DBConn::getConn()->prepare("SELECT isAdmin FROM user WHERE userID = ?;");
-	$stmt->bind_param("i", $_SESSION['userID']);
-	$stmt->execute();
-	$isAdmin = $stmt->get_result()->fetch_assoc()['isAdmin'] ?? false;
-	$stmt->close();
-	if (!$isAdmin) {
-		$_SESSION['isAdmin'] = $isAdmin;
-		header("Location: {$GLOBALS['PROJECT_ROOT']}/admin/blocked.php");
-		exit();
-	}
-	$_SESSION['isAdmin'] = $isAdmin;
-} else {
-	header("Location: {$GLOBALS['PROJECT_ROOT']}/account/login.php");
-	exit();
-}
-?>
-
 <!Doctype html>
 <html lang="en">
 
 <head>
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>BeatStream - view songs</title>
+	<title>View songs - BeatStream</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 </head>
 
 <body>
-
-<script>
-	if (window.history.replaceState) {
-		window.history.replaceState(null, null, window.location.href);
-	}
-</script>
-
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent("topBar.php"); ?>
 
 <div class="container-fluid">
 	<div class="row">
-		<!-- Sidebar -->
-		<?php
-		$activePage = 'admin';
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
-		?>
-		<!-- Main Content -->
+		<?php includeComponent('sidebar.php', ['activePage' => 'admin']); ?>
 		<main class="main col-md ms-sm-auto px-0 py-0">
 
 			<!-- Admin Navigation Bar -->
-			<nav class="navbar navbar-expand-lg navbar-dark bg-secondary admin-nav">
-				<div class="container-fluid">
-					<ul class="navbar-nav">
-						<li class="nav-item"><a class="nav-link active"
-												href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/view/songs.php">View</a>
-						</li>
-						<li class="nav-item"><a class="nav-link"
-												href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/add/song.php">Add
-								content</a></li>
-					</ul>
+			<?php
+			includeComponent('adminNavBar.php', ['activePage' => 'view']);
+			includeComponent('adminTabBar.php', ['activePage' => 'song', 'currentNavigation' => 'view']);
+			?>
+
+			<h2 class="admin-view-header">Song List</h2>
+
+			<form id="songSearchForm" class="mb-3 admin-search-box">
+				<label for="songSearch" class="form-label">Search songs</label>
+				<div class="input-group">
+					<input id="songSearch" name="query" type="search" class="form-control"
+						   placeholder="Search by song title, artist, ISRC or song ID" autocomplete="off">
+					<button class="btn btn-primary" type="submit">Search</button>
 				</div>
-			</nav>
+			</form>
 
-			<div class="tab">
-				<ul class="nav nav-tabs justify-content-center">
-					<li class="nav-item"><a class="nav-link active" href="">Songs</a></li>
-					<li class="nav-item"><a class="nav-link"
-											href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/view/artists.php">Artists</a>
-					</li>
-					<li class="nav-item"><a class="nav-link"
-											href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/view/users.php">Users</a></li>
-					<li class="nav-item"><a class="nav-link"
-											href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/view/playlists.php">Playlists</a>
-					</li>
-					<li class="nav-item"><a class="nav-link"
-											href="<?= $GLOBALS['PROJECT_ROOT'] ?>/admin/view/albums.php">Albums</a></li>
-				</ul>
-			</div>
-
-			<?php
-			include($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php");
-			$songList = SongController::getSongList();
-			?>
-
-			<?php
-			if (array_key_exists('removeButton', $_POST)) {
-				SongController::deleteSong($_POST['removeButton']);
-				header("Refresh:0");
-			}
-			?>
-
-
-			<table style="width:100%; font-family:segoe UI,serif;">
+			<!-- Table -->
+			<table style="width:100%;">
 				<colgroup>
-					<col span="10">
+					<col span="11">
 				</colgroup>
+				<thead class="table-dark">
 				<tr>
-					<th style="width:10%;">Song ID</th>
-					<th style="width:10%;">Title</th>
-					<th style="width:10%;">Artists</th>
-					<th style="width:10%;">Genre</th>
-					<th style="width:10%;">Release Date</th>
-					<th style="width:10%;">Song Length</th>
-					<th style="width:10%;">File Name</th>
-					<th style="width:10%;">Image Name</th>
-					<th style="width:1%;"></th>
+					<th style="width: 5%">Song ID</th>
+					<th style="width: 5%">Image</th>
+					<th style="width: 15%">Title</th>
+					<th style="width: 15%">Artists</th>
+					<th style="width: 10%">Genre</th>
+					<th style="width: 10%">Release Date</th>
+					<th style="width: 1%">Length</th>
+					<th style="width: 10%">ISRC</th>
+					<th style="width: 5%">Plays</th>
+					<th style="width: 5%">Audio ID</th>
+					<th style="width: 1% "></th>
 				</tr>
-				<?php
-				for ($i = 0; $i < count($songList); $i++) {
-					?>
-					<tr>
-						<td><?php echo $songList[$i]->getSongID() ?></td>
-						<td><?php echo $songList[$i]->getTitle() ?></td>
-						<td><?php echo implode(", ", $songList[$i]->getArtists()) ?></td>
-						<td><?php echo $songList[$i]->getGenre() ?></td>
-						<td><?php echo $songList[$i]->getReleaseDate()->format('d.m.Y') ?></td>
-						<td><?php echo $songList[$i]->getFormattedDuration() ?></td>
-						<td><?php echo $songList[$i]->getFlacFileName() ?></td>
-						<td><?php echo $songList[$i]->getImageName() ?></td>
-						<td>
-							<form method="post" action="">
-								<button name="removeButton" id="remove" value="<?php echo $songList[$i]->getSongID() ?>"
-										class="btn btn-danger" type="submit" title="Remove Song">🗑️
-								</button>
-							</form>
-						</td>
-					</tr>
-					<?php
-				}
-				?>
+				</thead>
+				<tbody id="songsBody">
+				<!-- rows will be appended here -->
+				</tbody>
 			</table>
-
-			<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 		</main>
 	</div>
 </div>
-</body>
-<?php ob_end_flush(); ?>
 
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script>
+	function renderSongRow(song) {
+		const e = Api.escapeHtml;
+		return `
+<tr>
+  <td>${song.songID}</td>
+  <td><img src="${e(Api.imageUrl(song.imageID, 'thumbnail', 'song'))}" alt="" width="40" height="40" style="object-fit: cover" loading="lazy"></td>
+  <td>${e(song.title)}</td>
+  <td>${e(song.artists.join(', '))}</td>
+  <td>${e(song.genre ?? '')}</td>
+  <td>${e(song.releaseDate ?? '')}</td>
+  <td>${Api.formatDuration(song.songLength)}</td>
+  <td>${e(song.isrc ?? '')}</td>
+  <td>${song.playcount}</td>
+  <td>${song.audioID ?? ''}</td>
+  <td>
+    <button class="btn btn-danger delete-song" type="button" data-song-id="${song.songID}">🗑️</button>
+  </td>
+</tr>`;
+	}
+
+	(async () => {
+		await Api.requireAccess({admin: true});
+
+		AdminList.create({
+			bodyId: 'songsBody',
+			formId: 'songSearchForm',
+			searchInputId: 'songSearch',
+			searchEndpoint: 'songs/search',
+			deleteEndpoint: 'songs',
+			deleteButtonClass: 'delete-song',
+			idAttribute: 'songId',
+			deleteErrorMessage: 'Failed to delete song.',
+			confirmMessage: id => `Delete song ${id} including its audio file?`,
+			renderRow: renderSongRow
+		});
+	})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+</body>
 </html>

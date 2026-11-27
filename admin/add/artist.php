@@ -1,5 +1,3 @@
-<?php requireAdminAccess($GLOBALS['PROJECT_ROOT'] . '/admin/blocked.php'); ?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -26,7 +24,7 @@
 			<!-- Admin Navigation Bar -->
 			<?php
 			includeComponent('adminNavBar.php', ['activePage' => 'add']);
-			includeComponent('adminTabBar.php', ['activePage' => 'artist']);
+			includeComponent('adminTabBar.php', ['activePage' => 'artist', 'currentNavigation' => 'add']);
 			?>
 
 			<div class="container mt-5">
@@ -37,6 +35,15 @@
 						<label for="name">Name:</label>
 						<input type="text" id="name" name="name" class="form-control" placeholder="Enter artist name"
 							   required>
+					</div>
+					<div class="form-group">
+						<label for="description">Description:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<textarea id="description" name="description" class="form-control" rows="3"
+								  placeholder="Enter description"></textarea>
+					</div>
+					<div class="form-group">
+						<label for="activeSince">Active since:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="date" id="activeSince" name="activeSince" class="form-control">
 					</div>
 					<div class="form-group">
 						<label for="imageFile">Artist Image:</label>
@@ -69,7 +76,7 @@
 		import {initForm} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/formHandler.js';
 		import {populateSelect} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/dynamicSelect.js';
 
-		const API = '<?= $GLOBALS["PROJECT_ROOT"] ?>/api/v1';
+		await window.Api.requireAccess({admin: true});
 
 		initForm({
 			selector: '#addArtistForm',
@@ -78,9 +85,9 @@
 
 		populateSelect({
 			selector: '#userFields select',
-			url: `${API}/users`,
+			url: 'users',
 			valueKey: 'userID',
-			textFormatter: user => user.username
+			textFormatter: user => user.isArtist ? `${user.username} (already an artist)` : user.username
 		});
 	</script>
 </div>

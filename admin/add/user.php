@@ -1,5 +1,3 @@
-<?php requireAdminAccess($GLOBALS['PROJECT_ROOT'] . "/admin/blocked.php"); ?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -26,7 +24,7 @@
 			<!-- Admin Navigation Bar -->
 			<?php
 			includeComponent('adminNavBar.php', ['activePage' => 'add']);
-			includeComponent('adminTabBar.php', ['activePage' => 'user']);
+			includeComponent('adminTabBar.php', ['activePage' => 'user', 'currentNavigation' => 'add']);
 			?>
 
 			<div class="container mt-5">
@@ -41,7 +39,7 @@
 					</div>
 					<div class="form-group">
 						<label for="email">E-Mail address:</label>
-						<input type="text" id="email" name="email" class="form-control" placeholder="Enter email"
+						<input type="email" id="email" name="email" class="form-control" placeholder="Enter email"
 							   required>
 					</div>
 					<div class="form-group">
@@ -50,8 +48,12 @@
 							   placeholder="Enter password" required>
 					</div>
 					<div class="form-group">
+						<label for="hasAccessInput">Access</label>
+						<input type="checkbox" id="hasAccessInput" name="hasAccess" value="true" checked>
+					</div>
+					<div class="form-group">
 						<label for="isAdminInput">Admin</label>
-						<input type="checkbox" id="isAdminInput" name="is_admin" value=TRUE>
+						<input type="checkbox" id="isAdminInput" name="isAdmin" value="true">
 					</div>
 					<div class="form-group">
 						<label for="userImage">Profile Image:</label>
@@ -75,6 +77,8 @@
 	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 	<script type="module">
 		import {initForm} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/formHandler.js';
+
+		await window.Api.requireAccess({admin: true});
 
 		initForm({
 			selector: '#addUserForm',
