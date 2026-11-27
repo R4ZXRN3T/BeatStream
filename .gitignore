@@ -5,8 +5,6 @@ composer.lock
 config.php
 audio/flac/*.flac
 audio/opus/*.opus
-images/**/**/*.webp
-images/**/**/*.png
 tools/node_modules/
 tools/package-lock.json
 images/jpeg/*.jpg
