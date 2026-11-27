@@ -5,70 +5,12 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>BeatStream - create a playlist</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-	<link href="../favicon.ico" rel="icon">
-	<link href="../mainStyle.css" rel="stylesheet">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
 </head>
 
 <body>
-<?php
-session_start();
-
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/PlaylistController.php";
-$songList = SongController::getSongList();
-
-$isValid = ($_SERVER['REQUEST_METHOD'] === 'POST') && isset($_POST['playlistName']) && trim($_POST['playlistName']) !== '';
-
-if ($isValid) {
-	$imageName = "";
-	$thumbnailName = "";
-
-	// Optional image upload
-	if (isset($_FILES['imageFileInput']) && $_FILES['imageFileInput']['error'] === UPLOAD_ERR_OK) {
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
-		$imageResult = Converter::uploadImage($_FILES['imageFileInput'], ImageType::PLAYLIST);
-		if ($imageResult['success']) {
-			$imageName = $imageResult['large_filename'];
-			$thumbnailName = $imageResult['thumbnail_filename'];
-		} else {
-			echo "<div class='alert alert-danger'>Failed to upload image: " . htmlspecialchars($imageResult['error']) . "</div>";
-		}
-	}
-
-	// Build song IDs array from POST, allowing empty submission
-	$songIDs = [];
-	if (isset($_POST['songInput']) && is_array($_POST['songInput'])) {
-		// Keep only positive integers, drop empty/invalid values
-		$songIDs = array_values(array_filter(
-			array_map('intval', $_POST['songInput']),
-			fn(int $id) => $id > 0
-		));
-	}
-
-	// Compute total duration from selected songs (ms)
-	$totalDuration = 0;
-	foreach ($songIDs as $selectedSongID) {
-		$song = SongController::getSongByID($selectedSongID);
-		if ($song) {
-			$totalDuration += (int)$song->getSongLength();
-		}
-	}
-
-	// Insert playlist (works with zero songs)
-	PlaylistController::insertPlaylist(new Playlist(
-		0,
-		$_POST['playlistName'],
-		$songIDs,
-		$totalDuration,
-		count($songIDs),
-		$imageName,
-		$thumbnailName,
-		$_SESSION['userID'],
-		""
-	));
-}
-
-include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 <div class="container-fluid">
 	<div class="row">
@@ -83,68 +25,102 @@ include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 			<div class="container" style="max-width: 1700px;">
 				<h1 class="mb-4">Create a Playlist</h1>
-				<form action="playlist.php" method="post" enctype="multipart/form-data">
+				<div id="playlistError" class="alert alert-danger d-none"></div>
+				<form id="createPlaylistForm" enctype="multipart/form-data">
 					<div class="mb-3">
 						<label for="playlistName" class="form-label">Playlist Name:</label>
-						<input type="text" class="form-control" id="playlistName" name="playlistName" required>
+						<input type="text" class="form-control" id="playlistName" name="name" required>
 					</div>
 					<div class="form-group">
-						<label for="songFields">Add Songs:</label>
-						<div id="songFields">
-							<div class="song-field d-flex mb-2">
-								<select name="songInput[]" class="form-control me-2">
-									<option value="">--Please Select--</option>
-									<?php
-									foreach ($songList as $song) {
-										echo "<option value={$song->getSongID()}>{$song->getTitle()} - " . implode(", ", $song->getArtists()) . "</option>";
-									}
-									?>
-								</select>
-								<button type="button" class="btn btn-danger remove-song" style="display:none;"
-										onclick="removeSong(this)">-
-								</button>
-							</div>
-						</div>
-						<button type="button" onclick="addSong()" class="btn btn-info mt-2">+</button>
+						<label>Add Songs:</label>
+						<div id="songFields"></div>
+						<button type="button" id="addSongButton" class="btn btn-info mt-2">+</button>
 					</div>
 
 					<div class="form-group">
-						<label for="playlistImage">Image:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
-						<input type="file" id="imageFile" name="imageFileInput" class="form-control" accept="image/*"
+						<label for="imageFile">Image:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="file" id="imageFile" name="image" class="form-control" accept="image/*"
 							   placeholder="Upload an image">
 					</div>
-					<input type="submit" class="btn btn-primary mt-3" value="Create Playlist">
+					<input type="submit" class="btn btn-primary mt-3" value="Create Playlist" id="playlistSubmit">
 				</form>
 			</div>
 		</main>
 	</div>
 </div>
-<script>
-	function updateRemoveButtons() {
-		const fields = document.querySelectorAll('#songFields .song-field');
-		fields.forEach((field) => {
-			const btn = field.querySelector('.remove-song');
-			btn.style.display = (fields.length > 1) ? 'inline-block' : 'none';
-		});
-	}
-
-	function addSong() {
-		const artistFields = document.getElementById('songFields');
-		const firstField = artistFields.querySelector('.song-field');
-		const newField = firstField.cloneNode(true);
-		newField.querySelector('select').value = '';
-		artistFields.appendChild(newField);
-		updateRemoveButtons();
-	}
-
-	function removeSong(btn) {
-		btn.closest('.song-field').remove();
-		updateRemoveButtons();
-	}
-
-	document.addEventListener('DOMContentLoaded', updateRemoveButtons);
-</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+	(async () => {
+		await Api.requireAccess();
+		const form = document.getElementById('createPlaylistForm');
+		const errorBox = document.getElementById('playlistError');
+		const submit = document.getElementById('playlistSubmit');
+		const songFields = document.getElementById('songFields');
+
+		let songs = [];
+		try {
+			songs = await Api.get('songs', {sortBy: 'title'});
+		} catch (error) {
+			errorBox.textContent = `Unable to load songs: ${error.message}`;
+			errorBox.classList.remove('d-none');
+		}
+
+		function updateRemoveButtons() {
+			const fields = songFields.querySelectorAll('.song-field');
+			fields.forEach(field => {
+				field.querySelector('.remove-song').style.display = fields.length > 1 ? 'inline-block' : 'none';
+			});
+		}
+
+		function addSongField() {
+			const field = document.createElement('div');
+			field.className = 'song-field d-flex mb-2';
+
+			const select = document.createElement('select');
+			select.name = 'songIDs[]';
+			select.className = 'form-control me-2';
+			select.add(new Option('--Please Select--', ''));
+			songs.forEach(song => select.add(new Option(`${song.title} - ${(song.artists ?? []).join(', ')}`, song.songID)));
+
+			const removeButton = document.createElement('button');
+			removeButton.type = 'button';
+			removeButton.className = 'btn btn-danger remove-song';
+			removeButton.textContent = '-';
+			removeButton.addEventListener('click', () => {
+				field.remove();
+				updateRemoveButtons();
+			});
+
+			field.append(select, removeButton);
+			songFields.appendChild(field);
+			updateRemoveButtons();
+		}
+
+		document.getElementById('addSongButton').addEventListener('click', addSongField);
+		addSongField();
+
+		form.addEventListener('submit', async event => {
+			event.preventDefault();
+			errorBox.classList.add('d-none');
+
+			// Empty selects are skipped, a playlist may be created without songs
+			const formData = new FormData(form);
+			const songIDs = [...new Set(formData.getAll('songIDs[]').filter(id => id !== ''))];
+			formData.delete('songIDs[]');
+			songIDs.forEach(id => formData.append('songIDs[]', id));
+			if (!form.image.files.length) formData.delete('image');
+
+			submit.disabled = true;
+			try {
+				const result = await Api.post('playlists', formData);
+				location.href = `${Api.ROOT}/view/playlist.php?id=${encodeURIComponent(result.playlistID)}`;
+			} catch (error) {
+				errorBox.textContent = error.message;
+				errorBox.classList.remove('d-none');
+				submit.disabled = false;
+			}
+		});
+	})();
+</script>
 </body>
 </html>
-

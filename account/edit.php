@@ -1,95 +1,3 @@
-<?php
-session_start();
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/UserController.php';
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/Utils.php';
-
-// Redirect if not logged in
-if (!isset($_SESSION['account_loggedin']) || !$_SESSION['account_loggedin']) {
-	header("Location: login.php");
-	exit();
-}
-
-$userID = $_SESSION['userID'];
-// Fetch user data
-$currentUser = UserController::getUserById($userID);
-if (!$currentUser) {
-	echo "<div class='alert alert-danger'>User not found.</div>";
-	exit();
-}
-
-$success = "";
-$error = "";
-
-// Handle form submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-	$username = trim($_POST['username']);
-	$email = trim($_POST['email']);
-	$password = $_POST['newPassword'];
-	$imageName = $currentUser->getimageName();
-
-	// Handle image upload
-	if (isset($_FILES['imageFile']) && $_FILES['imageFile']['error'] === UPLOAD_ERR_OK) {
-		unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/user/" . $currentUser->getimageName());
-		$uploadDir = $GLOBALS['PROJECT_ROOT_DIR'] . "/images/user/";
-		$ext = pathinfo($_FILES['imageFile']['name'], PATHINFO_EXTENSION);
-		$newFileName = uniqid() . "." . $ext;
-		$destPath = $uploadDir . $newFileName;
-		if (move_uploaded_file($_FILES['imageFile']['tmp_name'], $destPath)) {
-			$imageName = $newFileName;
-		} else {
-			$error = "Image upload failed.";
-		}
-	}
-
-	// Update user in DB
-	if (!$error) {
-
-		$wrongPassword = false;
-		$conn = DBConn::getConn();
-		$result = $conn->query("SELECT userPassword FROM user WHERE userID = '$userID'");
-		if ($result && $result->num_rows > 0) {
-			$row = $result->fetch_assoc();
-			$oldPassword = $_POST['oldPassword'];
-			$hashedOldPassword = hash("sha256", $oldPassword . $currentUser->getSalt());
-
-			// Check if old password matches
-			if ($hashedOldPassword !== $row['userPassword']) {
-				$wrongPassword = true;
-				$error = "Old password is incorrect.";
-			}
-		} else {
-			$error = "User not found.";
-		}
-
-		if (!empty($password) && !$wrongPassword) {
-			// Update password with new salt
-			$salt = Utils::generateRandomString();
-			$hashed = hash("sha256", $password . $salt);
-			$stmt = $conn->prepare("UPDATE user SET username=?, email=?, userPassword=?, salt=?, imageName=? WHERE userID=?");
-			$stmt->bind_param("sssssi", $username, $email, $hashed, $salt, $imageName, $userID);
-		} else {
-			$stmt = $conn->prepare("UPDATE user SET username=?, email=?, imageName=? WHERE userID=?");
-			$stmt->bind_param("sssi", $username, $email, $imageName, $userID);
-		}
-		if ($stmt->execute()) {
-			$success = "Profile updated successfully.";
-			// Update session username if changed
-			$_SESSION['username'] = $username;
-			$_SESSION['email'] = $email;
-			if (!empty($imageName)) {
-				$_SESSION['imageName'] = $imageName;
-			}
-		} else {
-			$error = "Failed to update profile.";
-		}
-		$stmt->close();
-	}
-	// Refresh user data
-	$currentUser = UserController::getUserById($userID);
-}
-?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -111,27 +19,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		<main class="main col-md" style="min-height: 80vh; padding: 2rem;">
 			<div class="container mt-5" style="max-width: 600px;">
 				<h1>Edit Profile</h1>
-				<?php if ($success): ?>
-					<div class="alert alert-success"><?= $success ?></div>
-				<?php endif; ?>
-				<?php if ($error): ?>
-					<div class="alert alert-danger"><?= $error ?></div>
-				<?php endif; ?>
-				<form method="post" enctype="multipart/form-data">
+				<div id="editSuccess" class="alert alert-success d-none"></div>
+				<div id="editError" class="alert alert-danger d-none"></div>
+				<form id="editProfileForm" enctype="multipart/form-data">
 					<div class="mb-3">
 						<label for="username" class="form-label">Username</label>
-						<input type="text" class="form-control" id="username" name="username"
-							   value="<?= htmlspecialchars($currentUser->getUsername()) ?>" required>
+						<input type="text" class="form-control" id="username" name="username" autocomplete="username"
+							   required>
 					</div>
 					<div class="mb-3">
 						<label for="email" class="form-label">Email</label>
-						<input type="email" class="form-control" id="email" name="email"
-							   value="<?= htmlspecialchars($currentUser->getEmail()) ?>" required>
+						<input type="email" class="form-control" id="email" name="email" autocomplete="email" required>
 					</div>
 					<div class="mb-3">
-						<label for="oldPassword" class="form-label">old Password (leave blank to keep current)</label>
-						<input type="password" class="form-control" id="oldPassword" name="oldPassword"
-							   autocomplete="new-password">
+						<label for="currentPassword" class="form-label">Current Password (required to change the email
+							or password)</label>
+						<input type="password" class="form-control" id="currentPassword" name="currentPassword"
+							   autocomplete="current-password">
 					</div>
 					<div class="mb-3">
 						<label for="newPassword" class="form-label">New Password (leave blank to keep current)</label>
@@ -140,15 +44,78 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 					</div>
 					<div class="mb-3">
 						<label for="imageFile" class="form-label">Profile Image</label>
-						<input type="file" class="form-control" id="imageFile" name="imageFile" accept="image/*">
-
+						<div class="d-flex align-items-center mb-2">
+							<img id="currentImage" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultUser.webp"
+								 alt="Current profile image" class="rounded-circle me-3"
+								 style="width: 64px; height: 64px; object-fit: cover;">
+							<div class="form-check">
+								<input class="form-check-input" type="checkbox" id="removeImage" name="removeImage"
+									   value="1">
+								<label class="form-check-label" for="removeImage">Remove profile image</label>
+							</div>
+						</div>
+						<input type="file" class="form-control" id="imageFile" name="image" accept="image/*">
 					</div>
-					<button type="submit" class="btn btn-primary">Save Changes</button>
+					<button type="submit" class="btn btn-primary" id="editSubmit">Save Changes</button>
 				</form>
 			</div>
 		</main>
 	</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+	(async () => {
+		const form = document.getElementById('editProfileForm');
+		const successBox = document.getElementById('editSuccess');
+		const errorBox = document.getElementById('editError');
+		const submit = document.getElementById('editSubmit');
+
+		function fill(user) {
+			form.username.value = user.username;
+			form.email.value = user.email;
+			form.currentPassword.value = '';
+			form.newPassword.value = '';
+			form.image.value = '';
+			form.removeImage.checked = false;
+			document.getElementById('currentImage').src = Api.imageUrl(user.imageID, 'thumbnail', 'user');
+		}
+
+		let user = await Api.requireAccess();
+		fill(user);
+
+		form.addEventListener('submit', async event => {
+			event.preventDefault();
+			successBox.classList.add('d-none');
+			errorBox.classList.add('d-none');
+
+			const emailChanged = form.email.value.trim().toLowerCase() !== user.email.toLowerCase();
+			if ((emailChanged || form.newPassword.value !== '') && form.currentPassword.value === '') {
+				errorBox.textContent = 'Please enter your current password to change the email or password.';
+				errorBox.classList.remove('d-none');
+				return;
+			}
+
+			const formData = new FormData(form);
+			if (!form.image.files.length) formData.delete('image');
+			if (!form.removeImage.checked) formData.delete('removeImage');
+			if (form.newPassword.value === '') formData.delete('newPassword');
+			if (form.currentPassword.value === '') formData.delete('currentPassword');
+
+			submit.disabled = true;
+			try {
+				const result = await Api.patch('auth/me', formData);
+				user = await Api.me({refresh: true}) ?? result.user;
+				fill(user);
+				successBox.textContent = result.message ?? 'Profile updated successfully.';
+				successBox.classList.remove('d-none');
+			} catch (error) {
+				errorBox.textContent = error.message;
+				errorBox.classList.remove('d-none');
+			} finally {
+				submit.disabled = false;
+			}
+		});
+	})();
+</script>
 </body>
 </html>

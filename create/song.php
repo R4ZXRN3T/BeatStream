@@ -1,119 +1,3 @@
-<?php
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DBConn.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/Objects/Song.php";
-session_start();
-
-// Check if user is logged in
-if (!isset($_SESSION['account_loggedin']) || $_SESSION['account_loggedin'] !== true) {
-	header("Location: ../account/login.php");
-	exit();
-}
-
-// Check if user is an artist
-$userID = $_SESSION['userID'];
-$stmt = DBConn::getConn()->prepare("SELECT isArtist FROM user WHERE userID = ?");
-$stmt->bind_param("i", $userID);
-$stmt->execute();
-$result = $stmt->get_result();
-$isArtist = $result->fetch_assoc()['isArtist'] ?? false;
-$stmt->close();
-
-if (!$isArtist) {
-	header("Location: ../artist/become_artist.php");
-	exit();
-}
-
-// Get current user's artist info
-$stmt = DBConn::getConn()->prepare("SELECT artistID, name FROM artist WHERE userID = ?");
-$stmt->bind_param("i", $userID);
-$stmt->execute();
-$result = $stmt->get_result();
-$currentArtist = $result->fetch_assoc();
-$stmt->close();
-
-// Get all artists for dropdown
-$artistList = ArtistController::getArtistList();
-
-// Process form submission
-$isValid = true;
-$errorMessage = "";
-$successMessage = "";
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-	if (!(!empty($_POST["titleInput"]) && !empty($_POST["artistInput"][0]) && !empty($_POST["genreInput"]) &&
-		!empty($_POST["releaseDateInput"]) && !empty($_FILES["fileInput"]))) {
-		$isValid = false;
-		$errorMessage = "Please fill all required fields";
-	}
-
-	$imageName = "";
-	$thumbnailName = "";
-	$originalImageName = "";
-	$flacFileName = "";
-	$opusFileName = "";
-	$duration = 0;
-
-	// Handle image upload if provided
-	if ($isValid && isset($_FILES['songImageInput']) && $_FILES['songImageInput']['error'] === UPLOAD_ERR_OK) {
-		$imageResult = Converter::uploadImage($_FILES['songImageInput'], ImageType::SONG);
-		if ($imageResult['success']) {
-			$imageName = $imageResult['large_filename'];
-			$thumbnailName = $imageResult['thumbnail_filename'];
-			$originalImageName = $imageResult['original_filename'];
-		} else {
-			$isValid = false;
-			$errorMessage = "Image upload failed: " . $imageResult['error'];
-		}
-	}
-
-	// Handle audio upload
-	if ($isValid) {
-		$audioResult = Converter::uploadAudio($_FILES['fileInput']);
-
-		if ($audioResult['success']) {
-			$flacFileName = $audioResult['flac_filename'];
-			$opusFileName = $audioResult['opus_filename'];
-			$duration = $audioResult['duration'];
-
-			// Show warning if lossy format was uploaded
-			if (isset($audioResult['warning'])) {
-				$errorMessage = $audioResult['warning'];
-			}
-		} else {
-			$isValid = false;
-			$errorMessage = "Audio upload failed: " . $audioResult['error'];
-		}
-	}
-
-	// Create and insert song
-	if ($isValid) {
-		try {
-			SongController::insertSong(new Song(
-				0,
-				$_POST["titleInput"],
-				[],
-				$_POST["artistInput"],
-				$_POST["genreInput"],
-				$_POST["releaseDateInput"],
-				$duration,
-				$flacFileName,
-				$opusFileName,
-				$imageName,
-				$thumbnailName,
-				$originalImageName ?? ""
-			));
-			$successMessage = "Song uploaded successfully!";
-		} catch (Exception $e) {
-			$isValid = false;
-			$errorMessage = "Failed to create song: " . $e->getMessage();
-		}
-	}
-}
-?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -121,8 +5,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>BeatStream - Create Song</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-	<link href="../mainStyle.css" rel="stylesheet">
-	<link href="../favicon.ico" rel="icon">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 </head>
 <body>
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
@@ -140,55 +24,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			<div class="container mt-5">
 				<h1>Create New Song</h1>
 
-				<?php if (!empty($errorMessage)): ?>
-					<div class="alert alert-danger"><?php echo htmlspecialchars($errorMessage); ?></div>
-				<?php endif; ?>
+				<div id="noArtistInfo" class="alert alert-info d-none">
+					<p>You are not an artist yet. To create songs, please create your artist profile first.</p>
+					<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/artist.php" class="btn btn-primary">Become an
+						Artist</a>
+				</div>
+				<div id="songError" class="alert alert-danger d-none"></div>
+				<div id="songSuccess" class="alert alert-success d-none"></div>
 
-				<?php if (!empty($successMessage)): ?>
-					<div class="alert alert-success"><?php echo htmlspecialchars($successMessage); ?></div>
-				<?php endif; ?>
-
-				<form action="song.php" method="post" enctype="multipart/form-data">
+				<form id="createSongForm" class="d-none" enctype="multipart/form-data">
 					<div class="form-group mb-3">
 						<label for="title">Title:</label>
-						<input type="text" id="title" name="titleInput" class="form-control"
+						<input type="text" id="title" name="title" class="form-control"
 							   placeholder="Enter song title" required>
 					</div>
 
 					<div class="form-group mb-3">
-						<label for="artist">Artists:</label>
-						<div id="artistFields">
-							<div class="artist-field d-flex mb-2">
-								<select name="artistInput[]" class="form-control me-2" required>
-									<?php foreach ($artistList as $artist): ?>
-										<option value="<?php echo htmlspecialchars($artist->getArtistID()); ?>"
-											<?php echo ($currentArtist && $artist->getArtistID() == $currentArtist['artistID']) ? 'selected' : ''; ?>>
-											<?php echo htmlspecialchars($artist->getName()); ?>
-										</option>
-									<?php endforeach; ?>
-								</select>
-								<button type="button" class="btn btn-danger remove-artist" style="display:none;"
-										onclick="removeArtist(this)">-
-								</button>
-							</div>
-						</div>
-						<button type="button" onclick="addArtist()" class="btn btn-info mt-2">Add Collaborator</button>
+						<label>Artists:</label>
+						<div id="artistFields"></div>
+						<button type="button" id="addArtistButton" class="btn btn-info mt-2">Add Collaborator</button>
 					</div>
 
 					<div class="form-group mb-3">
 						<label for="genre">Genre:</label>
-						<input type="text" id="genre" name="genreInput" class="form-control" placeholder="Enter genre"
+						<input type="text" id="genre" name="genre" class="form-control" placeholder="Enter genre"
 							   required>
 					</div>
 
 					<div class="form-group mb-3">
 						<label for="releaseDate">Release Date:</label>
-						<input type="date" id="releaseDate" name="releaseDateInput" class="form-control" required>
+						<input type="date" id="releaseDate" name="releaseDate" class="form-control" required>
+					</div>
+
+					<div class="form-group mb-3">
+						<label for="isrc">ISRC:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="text" id="isrc" name="isrc" class="form-control" placeholder="e.g. USRC17607839">
+					</div>
+
+					<div class="form-group mb-3">
+						<label for="lyrics">Lyrics:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<textarea id="lyrics" name="lyrics" class="form-control" rows="4"
+								  placeholder="Enter lyrics"></textarea>
 					</div>
 
 					<div class="form-group mb-3">
 						<label for="songFile">Audio File:</label>
-						<input type="file" id="songFile" name="fileInput" class="form-control" accept="audio/*"
+						<input type="file" id="songFile" name="audio" class="form-control" accept="audio/*,.flac,.wav"
 							   required>
 						<small class="form-text text-muted">Supported formats: FLAC, WAV, MP3, AAC, OGG, and many
 							others. Lossless formats recommended.</small>
@@ -196,44 +77,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 					<div class="form-group mb-3">
 						<label for="songImage">Cover Image (optional):</label>
-						<input type="file" id="songImage" name="songImageInput" class="form-control" accept="image/*">
+						<input type="file" id="songImage" name="image" class="form-control" accept="image/*">
 						<small class="form-text text-muted">Will be converted to WebP format and resized
 							automatically.</small>
 					</div>
 
-					<button type="submit" class="btn btn-primary mt-3">Upload Song</button>
+					<button type="submit" class="btn btn-primary mt-3" id="songSubmit">Upload Song</button>
 				</form>
 			</div>
-
-			<script>
-				function updateRemoveButtons() {
-					const fields = document.querySelectorAll('#artistFields .artist-field');
-					fields.forEach((field) => {
-						const btn = field.querySelector('.remove-artist');
-						btn.style.display = (fields.length > 1) ? 'inline-block' : 'none';
-					});
-				}
-
-				function addArtist() {
-					const artistFields = document.getElementById('artistFields');
-					const firstField = artistFields.querySelector('.artist-field');
-					const newField = firstField.cloneNode(true);
-					newField.querySelector('select').value = '';
-					artistFields.appendChild(newField);
-					updateRemoveButtons();
-				}
-
-				function removeArtist(btn) {
-					btn.closest('.artist-field').remove();
-					updateRemoveButtons();
-				}
-
-				document.addEventListener('DOMContentLoaded', updateRemoveButtons);
-			</script>
 		</main>
 	</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/releaseForm.js"></script>
+<script>
+	(async () => {
+		const user = await Api.requireAccess();
+		const form = document.getElementById('createSongForm');
+		const errorBox = document.getElementById('songError');
+		const successBox = document.getElementById('songSuccess');
+		const submit = document.getElementById('songSubmit');
+
+		if (!ReleaseForm.canCreateReleases(user)) {
+			document.getElementById('noArtistInfo').classList.remove('d-none');
+			return;
+		}
+
+		let artists;
+		try {
+			artists = await Api.get('artists');
+		} catch (error) {
+			errorBox.textContent = `Unable to load artists: ${error.message}`;
+			errorBox.classList.remove('d-none');
+			return;
+		}
+
+		const artistFields = ReleaseForm.initArtistFields({
+			container: document.getElementById('artistFields'),
+			addButton: document.getElementById('addArtistButton'),
+			artists,
+			user
+		});
+		form.classList.remove('d-none');
+
+		form.addEventListener('submit', async event => {
+			event.preventDefault();
+			errorBox.classList.add('d-none');
+			successBox.classList.add('d-none');
+
+			// The own artist select is disabled for non-admins, so the IDs are collected separately
+			const formData = new FormData(form);
+			formData.delete('artistIDs[]');
+			artistFields.selectedIDs().forEach(id => formData.append('artistIDs[]', id));
+			if (!form.image.files.length) formData.delete('image');
+
+			submit.disabled = true;
+			submit.textContent = 'Uploading...';
+			try {
+				const result = await Api.post('songs', formData);
+				successBox.textContent = result.message ?? 'Song uploaded successfully!';
+				successBox.classList.remove('d-none');
+				form.reset();
+			} catch (error) {
+				errorBox.textContent = error.message;
+				errorBox.classList.remove('d-none');
+			} finally {
+				submit.disabled = false;
+				submit.textContent = 'Upload Song';
+			}
+		});
+	})();
+</script>
 </body>
 </html>
-

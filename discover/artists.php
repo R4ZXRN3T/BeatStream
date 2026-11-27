@@ -1,32 +1,16 @@
-<?php
-session_start();
-?>
-
 <!Doctype html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>BeatStream - Discover Songs</title>
+	<title>BeatStream - Discover Artists</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 	<link href="../favicon.ico" rel="icon">
 	<link href="../mainStyle.css" rel="stylesheet">
 </head>
 
 <body>
-<?php
-$sortBy = $_POST['sortInput'] ?? 'artist.name ASC';
-
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
-$artistList = ArtistController::getArtistList($sortBy);
-include $GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php";
-?>
-
-<script>
-	if (window.history.replaceState) {
-		window.history.replaceState(null, null, window.location.href);
-	}
-</script>
+<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 <div class="container-fluid">
 	<div class="row">
@@ -46,66 +30,50 @@ include $GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php";
 		</div>
 
 		<main class="main col-md ms-sm-auto px-0 py-0 justify-content-center">
-			<!-- Discover Songs Header -->
+			<!-- Header -->
 			<div class="container mt-4">
 				<h1 class="text-center" style=" font-weight: bold">Discover Artists</h1>
 				<p class="text-center">Explore all artists on our platform</p>
 			</div>
 
 			<div class="container mt-4 justify-content-center" style="width: 600px">
-				<form class="d-flex" action="artists.php" method="post">
+				<form class="d-flex" onsubmit="return false;">
 					<label for="sortInput" class="form-label me-2" style="width: 70px; align-content: center">Sort
 						by:</label>
-					<select class="form-select" id="sortInput" name="sortInput" style="align-content: center"
-							onchange='this.form.submit();'>
-						<option value='artist.name ASC'>Name ascending</option>
-						<option value='artist.name DESC'>Name descending</option>
+					<select class="form-select" id="sortInput" style="align-content: center">
+						<option value='name:asc'>Name ascending</option>
+						<option value='name:desc'>Name descending</option>
+						<option value='activeSince:asc'>Active the longest</option>
+						<option value='activeSince:desc'>Active the shortest</option>
 					</select>
 				</form>
 			</div>
 
-
-			<script>document.getElementById("sortInput").value = "<?php echo $sortBy ?>";</script>
-
 			<!-- Artist List -->
 			<div class="container mt-4">
-				<div class="row" style="justify-content: center; width: 100%; margin: auto;">
-					<?php if (!empty($artistList)): ?>
-						<?php foreach ($artistList as $artist): ?>
-							<div class="col-md-4 mb-4">
-								<a href="../view/artist.php?id=<?php echo $artist->getArtistID(); ?>"
-								   class="text-decoration-none">
-									<div class="card shadow-sm border-0" style="border-radius: 10px;">
-										<div class="card-body d-flex align-items-center p-3">
-											<?php if (!empty($artist->getImageName())): ?>
-												<img
-													src="<?php echo "{$GLOBALS['PROJECT_ROOT']}/images/artist/thumbnail/" . htmlspecialchars($artist->getThumbnailName()); ?>"
-													class="me-3 rounded"
-													alt="<?php echo htmlspecialchars($artist->getName()); ?>"
-													style="width: 60px; height: 60px; object-fit: cover;">
-											<?php else: ?>
-												<img src="../images/defaultArtist.webp" class="me-3 rounded"
-													 alt="Default Artist image"
-													 style="width: 60px; height: 60px; object-fit: cover;">
-											<?php endif; ?>
-											<div>
-												<h5 class="card-title mb-1"
-													style="font-size: 1.1rem; font-weight: bold;"><?php echo htmlspecialchars($artist->getName()); ?></h5>
-											</div>
-										</div>
-									</div>
-								</a>
-							</div>
-						<?php endforeach; ?>
-					<?php else: ?>
-						<p class="text-center">No artists available at the moment.</p>
-					<?php endif; ?>
-				</div>
+				<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/collection-card-templates.html"); ?>
+				<div id="discover-artist-list" class="row g-3"></div>
 			</div>
 		</main>
 	</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/discover/discover.js"></script>
+<script>
+	(async () => {
+		await Api.requireAccess();
+		initDiscoverCollectionList('artist', {
+			endpoint: 'artists',
+			containerId: 'discover-artist-list',
+			selectId: 'sortInput',
+			emptyMessage: 'No artists available at the moment.',
+			cardOptions: {
+				containerClass: 'col-md-4'
+			}
+		});
+	})();
+</script>
 </body>
 </html>

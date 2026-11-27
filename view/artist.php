@@ -1,66 +1,10 @@
-<?php
-session_start();
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AlbumController.php");
-
-// Get artist ID from URL parameter
-$artistID = isset($_GET['id']) ? intval($_GET['id']) : 0;
-
-// If no ID provided, redirect to home
-if ($artistID <= 0) {
-	header("Location: ../album.php");
-	exit();
-}
-
-// Get artist details
-$artist = ArtistController::getArtistByID($artistID);
-
-// If artist not found, redirect
-if (!$artist) {
-	header("Location: {$GLOBALS['PROJECT_ROOT']}/");
-	exit();
-}
-
-// Get all songs by this artist (filter by artistID)
-$artistSongs = SongController::getArtistSongs($artistID);
-
-// Get all albums by this artist (filter by artistID)
-$artistAlbums = AlbumController::getArtistAlbums($artistID);
-
-// Separate singles and albums
-$singles = [];
-$albums = [];
-foreach ($artistAlbums as $album) {
-	if ($album->isSingle()) {
-		$singles[] = $album;
-	} else {
-		$albums[] = $album;
-	}
-}
-
-$songQueueData = array_map(function ($song) {
-	return [
-		'songID' => $song->getSongID(),
-		'title' => $song->getTitle(),
-		'artists' => implode(", ", $song->getArtists()),
-		'artistIDs' => $song->getArtistIDs(),
-		'flacFilename' => $song->getFlacFileName(),
-		'opusFilename' => $song->getOpusFileName(),
-		'imageName' => $song->getImageName(),
-		'thumbnailName' => $song->getThumbnailName(),
-	];
-}, $artistSongs);
-?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title><?php echo $artist->getName(); ?> - Artist Profile</title>
+	<title>BeatStream - Artist Profile</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
 	<link href="../mainStyle.css" rel="stylesheet">
 	<link href="../favicon.ico" rel="icon">
 </head>
@@ -74,23 +18,31 @@ $songQueueData = array_map(function ($song) {
 		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
 		?>
 		<main class="main col-md ms-sm-auto px-0 py-0 justify-content-center">
-			<div class="container-fluid py-3">
+			<!-- Not found / error message -->
+			<div class="container mt-4 d-none" id="artist-message">
+				<div class="no-results">
+					<h3 id="artist-message-title">Artist not found</h3>
+					<p id="artist-message-text">This artist does not exist or has been deleted.</p>
+					<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/discover/artists.php" class="btn btn-primary">Discover
+						Artists</a>
+				</div>
+			</div>
+
+			<div class="container-fluid py-3 d-none" id="artist-content">
 				<!-- Artist Header -->
 				<div class="artist-header container mb-5">
 					<div class="container">
 						<div class="row align-items-center">
 							<div class="col-md-4 text-center">
-								<img
-									src="<?php echo $artist->getImageName() ? '../images/artist/large/' . $artist->getImageName() : '../images/defaultArtist.webp'; ?>"
-									alt="<?php echo $artist->getName(); ?>"
-									class="artist-image mb-3">
+								<img id="artist-image" src="../images/defaultArtist.webp" alt=""
+									 class="artist-image mb-3">
 							</div>
 							<div class="col-md-8">
-								<h1><?php echo $artist->getName(); ?></h1>
-								<p class="text" style="color: #6c757d">Active
-									since: <?php echo $artist->getActiveSince()->format('F Y'); ?></p>
-								<p>Total songs: <?php echo count($artistSongs); ?></p>
-								<p>Total albums: <?php echo count($artistAlbums); ?></p>
+								<h1 id="artist-name"></h1>
+								<p class="text d-none" id="artist-active-since" style="color: #6c757d"></p>
+								<p class="d-none" id="artist-description" style="white-space: pre-line;"></p>
+								<p>Total songs: <span id="artist-song-count">Loading...</span></p>
+								<p>Total albums: <span id="artist-album-count">Loading...</span></p>
 							</div>
 						</div>
 					</div>
@@ -99,56 +51,22 @@ $songQueueData = array_map(function ($song) {
 				<!-- Songs Section -->
 				<div class="container mb-5">
 					<h2 class="mb-4">Songs</h2>
-					<?php
-					$songListOptions = [
-						'layout' => 'grid',
-						'showIndex' => false,
-						'showDuration' => true,
-						'showArtistLinks' => true,
-						'containerClass' => 'col-md-4 mb-2',
-						'emptyMessage' => 'No songs available for this artist.'
-					];
-
-					$songs = $artistSongs;
-					$options = $songListOptions;
-					include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/song-list.php");
-					?>
+					<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/song-card-template.html"); ?>
 				</div>
 
-				<!-- Albums Section -->
-				<?php if (!empty($albums)): ?>
-					<div class="container mb-5">
-						<h2 class="mb-4">Albums</h2>
-						<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-3 g-3">
-							<?php foreach ($albums as $album): ?>
-								<?php
-								$options = [
-									'containerClass' => 'col-md-3 mb-3',
-									'large' => true
-								];
-								include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/album-card.php");
-								?>
-							<?php endforeach; ?>
-						</div>
+				<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/collection-card-templates.html"); ?>
 
-					</div>
-				<?php endif; ?>
+				<!-- Albums Section -->
+				<div class="container mb-5 d-none" id="artist-albums-section">
+					<h2 class="mb-4">Albums</h2>
+					<div id="artist-album-list" class="row g-3"></div>
+				</div>
 
 				<!-- Singles Section -->
-				<?php if (!empty($singles)): ?>
-					<div class="container mb-5">
-						<h2 class="mb-4">Singles</h2>
-						<?php
-						$options = [
-							'containerClass' => 'col-md-4 mb-2',
-							'compact' => true,
-							'emptyMessage' => 'No singles available for this artist.'
-						];
-						$albumList = $singles;
-						include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/album-list.php");
-						?>
-					</div>
-				<?php endif; ?>
+				<div class="container mb-5 d-none" id="artist-singles-section">
+					<h2 class="mb-4">Singles</h2>
+					<div id="artist-single-list" class="row g-3"></div>
+				</div>
 			</div>
 		</main>
 	</div>
@@ -158,5 +76,102 @@ $songQueueData = array_map(function ($song) {
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
+<script>
+	function showArtistMessage(title, text) {
+		document.getElementById('artist-content').classList.add('d-none');
+		document.getElementById('artist-message-title').textContent = title;
+		document.getElementById('artist-message-text').textContent = text;
+		document.getElementById('artist-message').classList.remove('d-none');
+	}
+
+	function renderArtist(artist) {
+		document.title = `${artist.name} - Artist Profile`;
+
+		const image = document.getElementById('artist-image');
+		image.src = Api.imageUrl(artist.imageID, 'large', 'artist');
+		image.alt = artist.name;
+
+		document.getElementById('artist-name').textContent = artist.name;
+
+		const activeSince = document.getElementById('artist-active-since');
+		if (artist.activeSince) {
+			const [year, month] = artist.activeSince.split('-').map(Number);
+			activeSince.textContent = 'Active since: ' + new Date(year, month - 1, 1)
+				.toLocaleDateString('en-US', {year: 'numeric', month: 'long'});
+			activeSince.classList.remove('d-none');
+		}
+
+		Api.loadDescription(artist.descriptionID, document.getElementById('artist-description'));
+
+		document.getElementById('artist-content').classList.remove('d-none');
+	}
+
+	function renderArtistAlbums(albums) {
+		const fullAlbums = albums.filter(album => !album.isSingle);
+		const singles = albums.filter(album => album.isSingle);
+		document.getElementById('artist-album-count').textContent = albums.length;
+
+		if (fullAlbums.length > 0) {
+			renderCollectionCards('album', fullAlbums, {
+				containerId: 'artist-album-list',
+				containerClass: 'col-md-3 mb-3',
+				large: true
+			});
+			document.getElementById('artist-albums-section').classList.remove('d-none');
+		}
+
+		if (singles.length > 0) {
+			renderCollectionCards('album', singles, {
+				containerId: 'artist-single-list',
+				containerClass: 'col-md-4 mb-2',
+				compact: true
+			});
+			document.getElementById('artist-singles-section').classList.remove('d-none');
+		}
+	}
+
+	(async () => {
+		await Api.requireAccess();
+
+		const artistID = Api.pageParam('id');
+		if (!/^\d+$/.test(artistID ?? '')) {
+			showArtistMessage('Artist not found', 'No valid artist was specified.');
+			return;
+		}
+
+		try {
+			renderArtist(await Api.get(`artists/${artistID}`));
+		} catch (error) {
+			console.error(error);
+			if (error.status === 404) showArtistMessage('Artist not found', 'This artist does not exist or has been deleted.');
+			else showArtistMessage('Unable to load artist', error.message);
+			return;
+		}
+
+		loadSongs(`artists/${artistID}/songs`, {
+			showIndex: false,
+			showDuration: true,
+			showArtistLinks: true,
+			containerClass: 'col-md-4 mb-2',
+			emptyMessage: 'No songs available for this artist.'
+		}).then(songs => {
+			document.getElementById('artist-song-count').textContent = songs.length;
+		}).catch(error => {
+			console.error(error);
+			document.getElementById('artist-song-count').textContent = 'Unavailable';
+			document.getElementById('song-list').innerHTML =
+				'<p class="col-12 text-center">Unable to load songs for this artist.</p>';
+		});
+
+		Api.get(`artists/${artistID}/albums`)
+			.then(renderArtistAlbums)
+			.catch(error => {
+				console.error(error);
+				document.getElementById('artist-album-count').textContent = 'Unavailable';
+			});
+	})();
+</script>
 </body>
 </html>

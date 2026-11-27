@@ -1,163 +1,3 @@
-<?php
-session_start();
-
-// Check if user is logged in
-if (!isset($_SESSION['userID'])) {
-	header('Location: ../login.php');
-	exit();
-}
-
-// Check if playlist ID is provided
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-	header('Location: ../discover/playlists.php');
-	exit();
-}
-
-$playlistId = (int)$_GET['id'];
-
-// Include data controller
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/PlaylistController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
-
-// Get playlist data
-$playlist = PlaylistController::getPlaylistById($playlistId);
-
-// If playlist not found, redirect
-if ($playlist === null) {
-	header('Location: ../discover/playlists.php');
-	exit();
-}
-
-// Check if the user owns this playlist
-if ($_SESSION['userID'] != $playlist->getCreatorID()) {
-	header('Location: ../view/playlist.php?id=' . $playlistId);
-	exit();
-}
-
-// Get all songs for selection
-$allSongs = SongController::getSongList();
-
-// Get songs currently in the playlist
-$playlistSongIds = $playlist->getSongIDs();
-$playlistSongs = [];
-$availableSongs = [];
-
-foreach ($allSongs as $song) {
-	if (in_array($song->getSongID(), $playlistSongIds)) {
-		$playlistSongs[] = $song;
-	} else {
-		$availableSongs[] = $song;
-	}
-}
-
-// Handle form submission
-$successMessage = '';
-$errorMessage = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-	if (isset($_POST['save_changes'])) {
-		$newName = trim($_POST['playlist_name']);
-
-		// Validate name
-		if (empty($newName)) {
-			$errorMessage = "Playlist name cannot be empty";
-		} else {
-			// Handle image upload if provided
-			$imageName = $playlist->getimageName();
-
-			if (isset($_FILES['playlist_image']) && $_FILES['playlist_image']['size'] > 0) {
-				$targetDir = $GLOBALS['PROJECT_ROOT_DIR'] . "/images/playlist/";
-				$fileExtension = strtolower(pathinfo($_FILES['playlist_image']['name'], PATHINFO_EXTENSION));
-
-				// Check if file is an actual image
-				$check = getimagesize($_FILES['playlist_image']['tmp_name']);
-				if ($check === false) {
-					$errorMessage = "File is not an image.";
-				} else {
-					// Generate unique filename
-					$newImageName = uniqid() . '.' . $fileExtension;
-					$targetFile = $targetDir . $newImageName;
-
-					// Try to upload file
-					if (move_uploaded_file($_FILES['playlist_image']['tmp_name'], $targetFile)) {
-						// Delete old image if it exists
-						if (!empty($imageName) && file_exists($targetDir . $imageName)) {
-							unlink($targetDir . $imageName);
-						}
-						$imageName = $newImageName;
-					} else {
-						$errorMessage = "Sorry, there was an error uploading your file.";
-					}
-				}
-			}
-
-			// Get selected songs
-			$selectedSongs = $_POST['selected_songs'] ?? [];
-
-			if (empty($selectedSongs)) {
-				$errorMessage = "Playlist must contain at least one song.";
-			} else {
-				// Calculate new duration and length
-				$totalDuration = new DateTime('00:00:00');
-				$length = count($selectedSongs);
-
-				foreach ($allSongs as $song) {
-					if (in_array($song->getSongID(), $selectedSongs)) {
-						// Add song duration to total
-						$songDuration = $song->getSongLength();
-
-						$hours = (int)$songDuration->format('H');
-						$minutes = (int)$songDuration->format('i');
-						$seconds = (int)$songDuration->format('s');
-
-						$interval = new DateInterval("PT{$hours}H{$minutes}M{$seconds}S");
-						$totalDuration->add($interval);
-					}
-				}
-
-				// Update playlist in database
-				try {
-					// First delete the old playlist
-					PlaylistController::deletePlaylist($playlistId);
-
-					// Create a new playlist with the same ID
-					$updatedPlaylist = new Playlist(
-						$playlistId,
-						$newName,
-						$selectedSongs,
-						$totalDuration->format('H:i:s'),
-						$length,
-						$imageName,
-						$playlist->getCreatorID()
-					);
-
-					PlaylistController::insertPlaylist($updatedPlaylist);
-
-					$successMessage = "Playlist updated successfully!";
-					// Reload the playlist data
-					$playlist = PlaylistController::getPlaylistById($playlistId);
-
-					// Refresh song lists
-					$playlistSongIds = $playlist->getSongIDs();
-					$playlistSongs = [];
-					$availableSongs = [];
-
-					foreach ($allSongs as $song) {
-						if (in_array($song->getSongID(), $playlistSongIds)) {
-							$playlistSongs[] = $song;
-						} else {
-							$availableSongs[] = $song;
-						}
-					}
-				} catch (Exception $e) {
-					$errorMessage = "Error updating playlist: " . $e->getMessage();
-				}
-			}
-		}
-	}
-}
-?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -165,8 +5,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>BeatStream - Edit Playlist</title>
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-	<link href="../favicon.ico" rel="icon">
-	<link href="../mainStyle.css" rel="stylesheet">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
+	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
+	<style>
+		.edit-playlist .song-item {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 6px;
+			border-radius: 8px;
+			cursor: pointer;
+		}
+
+		.edit-playlist .song-item.selected {
+			background: rgba(102, 126, 234, 0.25);
+		}
+
+		.edit-playlist .song-info {
+			flex-grow: 1;
+			min-width: 0;
+		}
+
+		.edit-playlist .song-info p {
+			margin: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	</style>
 </head>
 
 <body>
@@ -184,50 +50,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			<div class="container mt-4" style="max-width: 800px;">
 				<h1 class="mb-4">Edit Playlist</h1>
 
-				<?php if ($successMessage): ?>
-					<div class="alert alert-success alert-dismissible fade show" role="alert">
-						<?php echo $successMessage; ?>
-						<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-					</div>
-				<?php endif; ?>
+				<div id="alertContainer"></div>
 
-				<?php if ($errorMessage): ?>
-					<div class="alert alert-danger alert-dismissible fade show" role="alert">
-						<?php echo $errorMessage; ?>
-						<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-					</div>
-				<?php endif; ?>
-
-				<form method="post" enctype="multipart/form-data">
+				<form id="editPlaylistForm" class="d-none" enctype="multipart/form-data">
 					<div class="row">
 						<div class="col-md-4 text-center">
 							<div class="mb-3">
-								<?php if (!empty($playlist->getimageName())): ?>
-									<img
-										src="<?php echo "/BeatStream/images/playlist/" . htmlspecialchars($playlist->getimageName()); ?>"
-										class="img-fluid rounded shadow mb-2"
-										alt="<?php echo htmlspecialchars($playlist->getName()); ?>"
-										style="max-width: 200px; height: 200px; object-fit: cover;">
-								<?php else: ?>
-									<img src="../images/defaultPlaylist.webp" class="img-fluid rounded shadow mb-2"
-										 alt="Default Playlist Cover"
-										 style="max-width: 200px; height: 200px; object-fit: cover;">
-								<?php endif; ?>
+								<img id="playlistImage"
+									 src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultPlaylist.webp"
+									 class="img-fluid rounded shadow mb-2" alt="Playlist Cover"
+									 style="max-width: 200px; height: 200px; object-fit: cover;">
 								<label for="playlist_image" class="form-label">Change Cover Image</label>
-								<input type="file" class="form-control" id="playlist_image" name="playlist_image"
+								<input type="file" class="form-control" id="playlist_image" name="image"
 									   accept="image/*">
 							</div>
 						</div>
 						<div class="col-md-8">
 							<div class="mb-3">
 								<label for="playlist_name" class="form-label">Playlist Name</label>
-								<input type="text" class="form-control" id="playlist_name" name="playlist_name"
-									   value="<?php echo htmlspecialchars($playlist->getName()); ?>" required>
+								<input type="text" class="form-control" id="playlist_name" name="name" required>
 							</div>
 
 							<div class="mb-3">
-								<p>Current playlist: <?php echo count($playlistSongs); ?> songs ·
-									<?php echo $playlist->getDuration()->format("H") > 0 ? $playlist->getDuration()->format("H:i:s") : $playlist->getDuration()->format("i:s"); ?></p>
+								<p>Current playlist: <span id="playlistInfo"></span></p>
 							</div>
 						</div>
 					</div>
@@ -242,38 +87,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 										<input type="text" class="form-control" id="search_available"
 											   placeholder="Search available songs...">
 									</div>
-									<div class="song-list" id="available_songs">
-										<?php foreach ($availableSongs as $song): ?>
-											<div class="song-item" data-song-id="<?php echo $song->getSongID(); ?>"
-												 data-title="<?php echo strtolower(htmlspecialchars($song->getTitle())); ?>"
-												 data-artist="<?php echo strtolower(htmlspecialchars(implode(', ', $song->getArtists()))); ?>">
-												<?php if (!empty($song->getimageName())): ?>
-													<img class="song-image"
-														 src="<?php echo "/BeatStream/images/song/" . htmlspecialchars($song->getimageName()); ?>"
-														 alt="<?php echo htmlspecialchars($song->getTitle()); ?>">
-												<?php else: ?>
-													<img class="song-image" src="../images/defaultSong.webp"
-														 alt="Default Song Cover">
-												<?php endif; ?>
-												<div class="song-info">
-													<p class="song-title"><?php echo htmlspecialchars($song->getTitle()); ?></p>
-													<p class="song-artist"><?php echo htmlspecialchars(implode(', ', $song->getArtists())); ?></p>
-												</div>
-												<span
-													class="song-duration"><?php echo $song->getSongLength()->format("i:s"); ?></span>
-											</div>
-										<?php endforeach; ?>
-
-										<?php if (empty($availableSongs)): ?>
-											<p class="text-muted text-center mt-3" id="no_available_songs">No more songs
-												available</p>
-										<?php endif; ?>
-									</div>
+									<div class="song-list" id="available_songs"></div>
 								</div>
 
 								<div class="col-md-2 d-flex flex-column align-items-center justify-content-center">
-									<button type="button" id="add_song" class="btn btn-primary mb-2">&rarr;</button>
-									<button type="button" id="remove_song" class="btn btn-secondary">&larr;</button>
+									<button type="button" id="add_song" class="btn btn-primary mb-2"
+											title="Add to playlist">&rarr;
+									</button>
+									<button type="button" id="remove_song" class="btn btn-secondary mb-2"
+											title="Remove from playlist">&larr;
+									</button>
+									<button type="button" id="move_up" class="btn btn-outline-secondary mb-2"
+											title="Move up">&uarr;
+									</button>
+									<button type="button" id="move_down" class="btn btn-outline-secondary"
+											title="Move down">&darr;
+									</button>
 								</div>
 
 								<div class="col-md-5">
@@ -282,35 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 										<input type="text" class="form-control" id="search_selected"
 											   placeholder="Search selected songs...">
 									</div>
-									<div class="song-list" id="selected_songs">
-										<?php foreach ($playlistSongs as $song): ?>
-											<div class="song-item" data-song-id="<?php echo $song->getSongID(); ?>"
-												 data-title="<?php echo strtolower(htmlspecialchars($song->getTitle())); ?>"
-												 data-artist="<?php echo strtolower(htmlspecialchars(implode(', ', $song->getArtists()))); ?>">
-												<input type="hidden" name="selected_songs[]"
-													   value="<?php echo $song->getSongID(); ?>">
-												<?php if (!empty($song->getimageName())): ?>
-													<img class="song-image"
-														 src="<?php echo "/BeatStream/images/song/" . htmlspecialchars($song->getimageName()); ?>"
-														 alt="<?php echo htmlspecialchars($song->getTitle()); ?>">
-												<?php else: ?>
-													<img class="song-image" src="../images/defaultSong.webp"
-														 alt="Default Song Cover">
-												<?php endif; ?>
-												<div class="song-info">
-													<p class="song-title"><?php echo htmlspecialchars($song->getTitle()); ?></p>
-													<p class="song-artist"><?php echo htmlspecialchars(implode(', ', $song->getArtists())); ?></p>
-												</div>
-												<span
-													class="song-duration"><?php echo $song->getSongLength()->format("i:s"); ?></span>
-											</div>
-										<?php endforeach; ?>
-
-										<?php if (empty($playlistSongs)): ?>
-											<p class="text-muted text-center mt-3" id="no_selected_songs">No songs
-												selected</p>
-										<?php endif; ?>
-									</div>
+									<div class="song-list" id="selected_songs"></div>
 								</div>
 							</div>
 						</div>
@@ -318,8 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 					<div class="row mt-4 mb-5">
 						<div class="col-md-12">
-							<button type="submit" name="save_changes" class="btn btn-success">Save Changes</button>
-							<a href="../view/playlist.php?id=<?php echo $playlistId; ?>" class="btn btn-secondary">Cancel</a>
+							<button type="submit" class="btn btn-success" id="saveChanges">Save Changes</button>
+							<a href="#" class="btn btn-secondary" id="cancelLink">Cancel</a>
 						</div>
 					</div>
 				</form>
@@ -330,135 +131,235 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-	document.addEventListener('DOMContentLoaded', function () {
-		const availableSongs = document.getElementById('available_songs');
-		const selectedSongs = document.getElementById('selected_songs');
-		const addButton = document.getElementById('add_song');
-		const removeButton = document.getElementById('remove_song');
-
-		let selectedAvailableSong = null;
-		let selectedPlaylistSong = null;
-
-		// Handle selecting songs in available list
-		availableSongs.addEventListener('click', function (e) {
-			const songItem = findSongItem(e.target);
-			if (songItem) {
-				if (selectedAvailableSong) {
-					selectedAvailableSong.classList.remove('selected');
-				}
-				songItem.classList.add('selected');
-				selectedAvailableSong = songItem;
-
-				if (selectedPlaylistSong) {
-					selectedPlaylistSong.classList.remove('selected');
-					selectedPlaylistSong = null;
-				}
-			}
-		});
-
-		// Handle selecting songs in selected list
-		selectedSongs.addEventListener('click', function (e) {
-			const songItem = findSongItem(e.target);
-			if (songItem) {
-				if (selectedPlaylistSong) {
-					selectedPlaylistSong.classList.remove('selected');
-				}
-				songItem.classList.add('selected');
-				selectedPlaylistSong = songItem;
-
-				if (selectedAvailableSong) {
-					selectedAvailableSong.classList.remove('selected');
-					selectedAvailableSong = null;
-				}
-			}
-		});
-
-		// Add song to playlist
-		addButton.addEventListener('click', function () {
-			if (selectedAvailableSong) {
-				const songId = selectedAvailableSong.getAttribute('data-song-id');
-
-				// Create a copy of the song for selected list
-				const newSelectedSong = selectedAvailableSong.cloneNode(true);
-
-				// Add hidden input for form submission
-				const hiddenInput = document.createElement('input');
-				hiddenInput.type = 'hidden';
-				hiddenInput.name = 'selected_songs[]';
-				hiddenInput.value = songId;
-				newSelectedSong.prepend(hiddenInput);
-
-				// Remove selection highlight
-				newSelectedSong.classList.remove('selected');
-
-				// Add to selected songs
-				selectedSongs.appendChild(newSelectedSong);
-
-				// Remove from available songs
-				availableSongs.removeChild(selectedAvailableSong);
-
-				// Reset selection
-				selectedAvailableSong = null;
-
-				// Remove "no songs selected" message if present
-				const noSongsMsg = document.getElementById('no_selected_songs');
-				if (noSongsMsg) {
-					noSongsMsg.style.display = 'none';
-				}
-			}
-		});
-
-		// Remove song from playlist
-		removeButton.addEventListener('click', function () {
-			if (selectedPlaylistSong) {
-				const songId = selectedPlaylistSong.getAttribute('data-song-id');
-
-				// Create a copy for available list
-				const newAvailableSong = selectedPlaylistSong.cloneNode(true);
-
-				// Remove hidden input
-				const hiddenInput = newAvailableSong.querySelector('input[type="hidden"]');
-				if (hiddenInput) {
-					newAvailableSong.removeChild(hiddenInput);
-				}
-
-				// Remove selection highlight
-				newAvailableSong.classList.remove('selected');
-
-				// Add to available songs
-				availableSongs.appendChild(newAvailableSong);
-
-				// Remove from selected songs
-				selectedSongs.removeChild(selectedPlaylistSong);
-
-				// Reset selection
-				selectedPlaylistSong = null;
-
-				// Show "no songs selected" message if playlist is empty
-				if (selectedSongs.querySelectorAll('.song-item').length === 0) {
-					const noSongsMsg = document.getElementById('no_selected_songs');
-					if (noSongsMsg) {
-						noSongsMsg.style.display = 'block';
-					} else {
-						const newMsg = document.createElement('p');
-						newMsg.id = 'no_selected_songs';
-						newMsg.className = 'text-muted text-center mt-3';
-						newMsg.textContent = 'No songs selected';
-						selectedSongs.appendChild(newMsg);
-					}
-				}
-			}
-		});
-
-		// Helper function to find the song item element
-		function findSongItem(element) {
-			while (element && !element.classList.contains('song-item')) {
-				element = element.parentElement;
-			}
-			return element;
+	(async () => {
+		const playlistID = Number.parseInt(Api.pageParam('id') ?? '', 10);
+		if (!Number.isInteger(playlistID) || playlistID <= 0) {
+			location.replace(`${Api.ROOT}/discover/playlists.php`);
+			return;
 		}
-	});
+		const viewUrl = `${Api.ROOT}/view/playlist.php?id=${playlistID}`;
+
+		const user = await Api.requireAccess();
+
+		const form = document.getElementById('editPlaylistForm');
+		const availableList = document.getElementById('available_songs');
+		const selectedList = document.getElementById('selected_songs');
+		const playlistImage = document.getElementById('playlistImage');
+		const saveButton = document.getElementById('saveChanges');
+
+		function showAlert(message, type) {
+			const alert = document.createElement('div');
+			alert.className = `alert alert-${type} alert-dismissible fade show`;
+			alert.setAttribute('role', 'alert');
+			alert.textContent = message;
+			const close = document.createElement('button');
+			close.type = 'button';
+			close.className = 'btn-close';
+			close.dataset.bsDismiss = 'alert';
+			close.setAttribute('aria-label', 'Close');
+			alert.append(close);
+			document.getElementById('alertContainer').replaceChildren(alert);
+		}
+
+		let playlist, playlistSongs, allSongs;
+		try {
+			playlist = await Api.get(`playlists/${playlistID}`);
+		} catch (error) {
+			if (error.status === 404) location.replace(`${Api.ROOT}/discover/playlists.php`);
+			else showAlert(`Unable to load the playlist: ${error.message}`, 'danger');
+			return;
+		}
+
+		// Only the creator (or an admin) may edit the playlist
+		if (playlist.creatorID !== user.userID && !user.isAdmin) {
+			location.replace(viewUrl);
+			return;
+		}
+
+		try {
+			[playlistSongs, allSongs] = await Promise.all([
+				Api.get(`playlists/${playlistID}/songs`),
+				Api.get('songs', {sortBy: 'title'})
+			]);
+		} catch (error) {
+			showAlert(`Unable to load songs: ${error.message}`, 'danger');
+			return;
+		}
+
+		const songsByID = new Map();
+		[...allSongs, ...playlistSongs].forEach(song => songsByID.set(song.songID, song));
+
+		// ---- rendering
+
+		function createSongItem(song) {
+			const item = document.createElement('div');
+			item.className = 'song-item';
+			item.dataset.songId = song.songID;
+			const artists = (song.artists ?? []).join(', ');
+			item.dataset.search = `${song.title} ${artists}`.toLowerCase();
+
+			const image = document.createElement('img');
+			image.className = 'song-image';
+			image.src = Api.imageUrl(song.imageID, 'thumbnail', 'song');
+			image.alt = song.title;
+			image.loading = 'lazy';
+
+			const info = document.createElement('div');
+			info.className = 'song-info';
+			const title = document.createElement('p');
+			title.className = 'song-title';
+			title.textContent = song.title;
+			const artist = document.createElement('p');
+			artist.className = 'song-artist';
+			artist.textContent = artists;
+			info.append(title, artist);
+
+			const duration = document.createElement('span');
+			duration.className = 'song-duration';
+			duration.textContent = Api.formatDuration(song.songLength);
+
+			item.append(image, info, duration);
+			return item;
+		}
+
+		function updateEmptyMessages() {
+			[[availableList, 'No more songs available'], [selectedList, 'No songs selected']].forEach(([list, text]) => {
+				let message = list.querySelector('.empty-message');
+				const empty = list.querySelector('.song-item') === null;
+				if (empty && message === null) {
+					message = document.createElement('p');
+					message.className = 'text-muted text-center mt-3 empty-message';
+					message.textContent = text;
+					list.append(message);
+				}
+				if (message !== null) message.classList.toggle('d-none', !empty);
+			});
+		}
+
+		function selectedSongIDs() {
+			return [...selectedList.querySelectorAll('.song-item')].map(item => Number(item.dataset.songId));
+		}
+
+		function updateInfo() {
+			const ids = selectedSongIDs();
+			const duration = ids.reduce((sum, id) => sum + (songsByID.get(id)?.songLength ?? 0), 0);
+			document.getElementById('playlistInfo').textContent = `${ids.length} songs · ${Api.formatDuration(duration)}`;
+		}
+
+		function render() {
+			document.getElementById('playlist_name').value = playlist.name;
+			playlistImage.src = Api.imageUrl(playlist.imageID, 'large', 'playlist');
+			playlistImage.alt = playlist.name;
+
+			const selectedIDs = new Set(playlist.songIDs);
+			selectedList.replaceChildren(...playlist.songIDs
+				.map(id => songsByID.get(id)).filter(Boolean).map(createSongItem));
+			availableList.replaceChildren(...allSongs
+				.filter(song => !selectedIDs.has(song.songID)).map(createSongItem));
+
+			filterList(availableList, document.getElementById('search_available').value);
+			filterList(selectedList, document.getElementById('search_selected').value);
+			updateEmptyMessages();
+			updateInfo();
+		}
+
+		// ---- selection, moving and searching
+
+		let selectedItem = null;
+
+		function select(item) {
+			if (selectedItem) selectedItem.classList.remove('selected');
+			selectedItem = item;
+			if (item) item.classList.add('selected');
+		}
+
+		[availableList, selectedList].forEach(list => list.addEventListener('click', event => {
+			const item = event.target.closest('.song-item');
+			if (item) select(item);
+		}));
+
+		function moveItem(target) {
+			if (!selectedItem || selectedItem.parentElement === target) return;
+			target.append(selectedItem);
+			selectedItem.classList.toggle('d-none', !matches(selectedItem, searchValue(target)));
+			updateEmptyMessages();
+			updateInfo();
+		}
+
+		document.getElementById('add_song').addEventListener('click', () => moveItem(selectedList));
+		document.getElementById('remove_song').addEventListener('click', () => moveItem(availableList));
+
+		function siblingItem(item, direction) {
+			let sibling = direction < 0 ? item.previousElementSibling : item.nextElementSibling;
+			while (sibling && !sibling.classList.contains('song-item')) {
+				sibling = direction < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
+			}
+			return sibling;
+		}
+
+		document.getElementById('move_up').addEventListener('click', () => {
+			if (!selectedItem || selectedItem.parentElement !== selectedList) return;
+			const previous = siblingItem(selectedItem, -1);
+			if (previous) previous.before(selectedItem);
+		});
+		document.getElementById('move_down').addEventListener('click', () => {
+			if (!selectedItem || selectedItem.parentElement !== selectedList) return;
+			const next = siblingItem(selectedItem, 1);
+			if (next) next.after(selectedItem);
+		});
+
+		function searchValue(list) {
+			return document.getElementById(list === availableList ? 'search_available' : 'search_selected').value;
+		}
+
+		function matches(item, query) {
+			return query.trim().toLowerCase().split(/\s+/).every(word => item.dataset.search.includes(word));
+		}
+
+		function filterList(list, query) {
+			list.querySelectorAll('.song-item').forEach(item => item.classList.toggle('d-none', !matches(item, query)));
+		}
+
+		document.getElementById('search_available').addEventListener('input', event => filterList(availableList, event.target.value));
+		document.getElementById('search_selected').addEventListener('input', event => filterList(selectedList, event.target.value));
+
+		// Preview of a newly chosen cover
+		form.image.addEventListener('change', () => {
+			const file = form.image.files[0];
+			playlistImage.src = file ? URL.createObjectURL(file) : Api.imageUrl(playlist.imageID, 'large', 'playlist');
+		});
+
+		// ---- saving
+
+		form.addEventListener('submit', async event => {
+			event.preventDefault();
+
+			const formData = new FormData();
+			formData.append('name', document.getElementById('playlist_name').value.trim());
+			const songIDs = selectedSongIDs();
+			if (songIDs.length) songIDs.forEach(id => formData.append('songIDs[]', id));
+			else formData.append('songIDs', ''); // empty value removes all songs
+			if (form.image.files.length) formData.append('image', form.image.files[0]);
+
+			saveButton.disabled = true;
+			try {
+				const result = await Api.patch(`playlists/${playlistID}`, formData);
+				playlist = await Api.get(`playlists/${playlistID}`);
+				form.image.value = '';
+				select(null);
+				render();
+				showAlert(result.message ?? 'Playlist updated successfully!', 'success');
+			} catch (error) {
+				showAlert(`Error updating playlist: ${error.message}`, 'danger');
+			} finally {
+				saveButton.disabled = false;
+			}
+		});
+
+		document.getElementById('cancelLink').href = viewUrl;
+		render();
+		form.classList.remove('d-none');
+	})();
 </script>
 </body>
 </html>
-

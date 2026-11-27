@@ -1,12 +1,3 @@
-<?php
-session_start();
-// If the user is logged in, redirect to the home page
-if (!isset($_SESSION['account_loggedin'])) {
-	header("location: ../");
-	exit();
-}
-?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -32,8 +23,11 @@ if (!isset($_SESSION['account_loggedin'])) {
 		<main class="main col-md ms-sm-auto px-0 py-0">
 
 			<div class="container mt-5 text-center">
-				<h1>Welcome, <?php echo $_SESSION['username']; ?>!</h1>
+				<h1>Welcome, <span id="welcomeUsername"></span>!</h1>
 				<p>You have successfully logged in.</p>
+				<div id="noAccessInfo" class="alert alert-warning d-none">
+					Your account has not been granted access yet. Please wait until an admin has approved it.
+				</div>
 			</div>
 
 			<div>
@@ -46,5 +40,16 @@ if (!isset($_SESSION['account_loggedin'])) {
 		</main>
 	</div>
 </div>
+<script>
+	Api.me().then(user => {
+		// Not logged in: back to the home page
+		if (user === null) {
+			location.replace(`${Api.ROOT}/`);
+			return;
+		}
+		document.getElementById('welcomeUsername').textContent = user.username;
+		document.getElementById('noAccessInfo').classList.toggle('d-none', user.hasAccess);
+	}).catch(error => console.error(error));
+</script>
 </body>
 </html>

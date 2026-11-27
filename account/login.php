@@ -1,63 +1,3 @@
-<?php
-session_start();
-// If the user is logged in, redirect to the home page
-if (isset($_SESSION['account_loggedin'])) {
-	header("Location: {$GLOBALS['PROJECT_ROOT']}/");
-	exit();
-}
-?>
-
-<?php
-
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/UserController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/Utils.php");
-
-$isValid = true;
-$credentialsCorrect = true;
-
-if (isset($_POST['submit'])) {
-	$email = $_POST['emailInput'] ?? '';
-	$password = $_POST['userPasswordInput'] ?? '';
-
-	if (empty($email) || empty($password)) {
-		$isValid = false;
-		return;
-	}
-
-	$mysqli = DBConn::getConn();
-
-	$stmt = $mysqli->prepare("SELECT userPassword, salt, username, userID,isAdmin, hasAccess, thumbnailName FROM user WHERE email = ?");
-	if (!$stmt) {
-		throw new RuntimeException('Prepare failed: ' . $mysqli->error);
-	}
-
-	$stmt->bind_param('s', $email);
-	$stmt->execute();
-
-	$user = $stmt->get_result()->fetch_assoc();
-	$stmt->close();
-
-	if ($user && Utils::hashPassword($password, $user['salt']) === $user['userPassword']) {
-		session_regenerate_id(true);
-
-		$_SESSION += [
-			'account_loggedin' => true,
-			'email' => $email,
-			'username' => $user['username'],
-			'userID' => $user['userID'],
-			'hasAccess' => (bool)$user['hasAccess'],
-			'isAdmin' => (bool)$user['isAdmin'],
-			'imageName' => $user['thumbnailName'],
-		];
-
-		header('Location: ' . $GLOBALS['PROJECT_ROOT'] . '/account/loginSuccess.php');
-		exit();
-	}
-
-	$credentialsCorrect = false;
-}
-?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -70,7 +10,7 @@ if (isset($_POST['submit'])) {
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
 </head>
 
-<body>
+<body style="margin-left: 0">
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 <div class="container-fluid">
@@ -90,24 +30,20 @@ if (isset($_POST['submit'])) {
 			<div class="container mt-5">
 				<h1>Log in</h1>
 
-				<?php
-				if (!$credentialsCorrect) {
-					echo '<div class="alert alert-danger" role="alert">Invalid credentials, please try again.</div>';
-				}
-				?>
+				<div id="loginError" class="alert alert-danger d-none" role="alert"></div>
 
-				<form action="login.php" method="post" id="addUserForm">
+				<form id="loginForm">
 					<div class="form-group">
 						<label for="email">E-Mail:</label>
-						<input type="text" id="email" name="emailInput" class="form-control" placeholder="Enter email"
-							   required>
+						<input type="email" id="email" name="email" class="form-control" placeholder="Enter email"
+							   autocomplete="email" required>
 					</div>
 					<div class="form-group">
 						<label for="userPassword">Password:</label>
-						<input type="password" id="userPassword" name="userPasswordInput" class="form-control"
-							   placeholder="Enter password" required>
+						<input type="password" id="userPassword" name="password" class="form-control"
+							   placeholder="Enter password" autocomplete="current-password" required>
 					</div>
-					<input type="submit" class="btn btn-primary mt-3" value="Log in" name="submit">
+					<input type="submit" class="btn btn-primary mt-3" value="Log in" id="loginSubmit">
 				</form>
 			</div>
 
@@ -116,5 +52,42 @@ if (isset($_POST['submit'])) {
 		</main>
 	</div>
 </div>
+<script>
+	/** Only same-origin relative paths are allowed as redirect target (no "//host" or "/\host"). */
+	function redirectTarget() {
+		const redirect = Api.pageParam('redirect');
+		if (redirect && /^\/(?![\/\\])/.test(redirect)) return redirect;
+		return null;
+	}
+
+	// Already logged in: nothing to do here
+	Api.me().then(user => {
+		if (user !== null) location.replace(redirectTarget() ?? `${Api.ROOT}/`);
+	}).catch(error => console.error(error));
+
+	const loginForm = document.getElementById('loginForm');
+	const loginError = document.getElementById('loginError');
+	const loginSubmit = document.getElementById('loginSubmit');
+
+	loginForm.addEventListener('submit', async event => {
+		event.preventDefault();
+		loginError.classList.add('d-none');
+		loginSubmit.disabled = true;
+
+		try {
+			await Api.post('auth/login', {
+				email: loginForm.email.value.trim(),
+				password: loginForm.password.value
+			});
+			location.href = redirectTarget() ?? `${Api.ROOT}/account/loginSuccess.php`;
+		} catch (error) {
+			loginError.textContent = error.status === 401
+				? 'Invalid credentials, please try again.'
+				: error.message;
+			loginError.classList.remove('d-none');
+			loginSubmit.disabled = false;
+		}
+	});
+</script>
 </body>
 </html>

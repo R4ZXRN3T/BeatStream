@@ -1,82 +1,3 @@
-<?php
-session_start();
-// If the user is logged in, redirect to the home page
-if (isset($_SESSION['account_loggedin'])) {
-	header("Location: {$GLOBALS['PROJECT_ROOT']}/");
-	exit();
-}
-?>
-
-<?php
-include($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/UserController.php");
-
-$isValid = true;
-$signupOkay = true;
-$errorMessage = "";
-
-$isValid = !empty($_POST['usernameInput'])
-	&& !empty($_POST['emailInput'])
-	&& !empty($_POST['userPasswordInput']);
-
-if ($isValid) {
-	$uploadOk = true;
-	$targetFile = null;
-	$largeFileName = "";
-	$thumbnailFileName = "";
-
-	if (UserController::usernameExists($_POST['usernameInput'])) {
-		$errorMessage = "Username already exists.";
-		$signupOkay = false;
-		$uploadOk = false;
-	} elseif (UserController::emailExists($_POST['emailInput'])) {
-		$errorMessage = "Email already exists.";
-		$signupOkay = false;
-		$uploadOk = false;
-	}
-
-	if (!empty($_FILES["imageToUpload"]["name"]) && $_FILES["imageToUpload"]["error"] == UPLOAD_ERR_OK && $uploadOk) {
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
-		$uploadResult = Converter::uploadImage($_FILES["imageToUpload"], ImageType::USER);
-		if ($uploadResult['success']) {
-			$largeFileName = $uploadResult['large_filename'];
-			$thumbnailFileName = $uploadResult['thumbnail_filename'];
-		} else {
-			$errorMessage = $uploadResult['error'];
-			$signupOkay = false;
-		}
-	}
-
-	if ($signupOkay) {
-		UserController::insertUser(new User(
-			0,
-			$_POST["usernameInput"],
-			$_POST["emailInput"],
-			$_POST["userPasswordInput"],
-			"",
-			FALSE,
-			FALSE,
-			FALSE,
-			$largeFileName,
-			$thumbnailFileName
-		));
-		session_regenerate_id(true);
-		$stmt = DBConn::getConn()->prepare("SELECT userID FROM user WHERE email = ?");
-		$stmt->bind_param("s", $_POST['emailInput']);
-		$stmt->execute();
-		$_SESSION += [
-			'account_loggedin' => true,
-			'userID' => $stmt->get_result()->fetch_assoc()['userID'],
-			'email' => $_POST['emailInput'],
-			'username' => $_POST['usernameInput'],
-			'imageName' => $thumbnailFileName,
-			'isAdmin' => false,
-		];
-		header("Location: {$GLOBALS['PROJECT_ROOT']}/account/loginSuccess.php");
-		exit();
-	}
-}
-?>
-
 <!Doctype html>
 <html lang="en">
 
@@ -89,7 +10,7 @@ if ($isValid) {
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
 </head>
 
-<body>
+<body style="margin-left: 0">
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 <div class="container-fluid">
@@ -110,35 +31,37 @@ if ($isValid) {
 			<div class="container mt-5">
 				<h1>Sign Up</h1>
 
-				<?php
-				if (!$signupOkay) {
-					echo '<div class="alert alert-danger" role="alert">' . $errorMessage . '</div>';
-				}
-				?>
+				<div id="signupError" class="alert alert-danger d-none" role="alert"></div>
 
-				<form action="signup.php" method="post" id="addUserForm" enctype="multipart/form-data">
+				<div id="signupSuccess" class="alert alert-success d-none" role="alert">
+					<h4 class="alert-heading">Welcome to BeatStream!</h4>
+					<p class="mb-2">Your account has been created. An admin has to grant you access before you can
+						start listening, please wait until that has happened.</p>
+					<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/login.php" class="btn btn-primary">Go to login</a>
+				</div>
+
+				<form id="signupForm" enctype="multipart/form-data">
 					<div class="form-group">
 						<label for="username">Username:</label>
-						<input type="text" id="username" name="usernameInput" class="form-control"
-							   placeholder="Enter username"
-							   required>
+						<input type="text" id="username" name="username" class="form-control"
+							   placeholder="Enter username" autocomplete="username" required>
 					</div>
 					<div class="form-group">
 						<label for="email">E-Mail:</label>
-						<input type="text" id="email" name="emailInput" class="form-control" placeholder="Enter email"
-							   required>
+						<input type="email" id="email" name="email" class="form-control" placeholder="Enter email"
+							   autocomplete="email" required>
 					</div>
 					<div class="form-group">
 						<label for="userPassword">Password:</label>
-						<input type="password" id="userPassword" name="userPasswordInput" class="form-control"
-							   placeholder="Enter password" required>
+						<input type="password" id="userPassword" name="password" class="form-control"
+							   placeholder="Enter password" autocomplete="new-password" required>
 					</div>
 					<div class="form-group">
-						<label for="imageName">Profile Picture:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
-						<input type="file" id="imageUpload" name="imageToUpload" class="form-control" accept="Image/*"
+						<label for="imageUpload">Profile Picture:&nbsp;&nbsp;&nbsp;&nbsp;(not required)</label>
+						<input type="file" id="imageUpload" name="image" class="form-control" accept="image/*"
 							   placeholder="Upload a profile picture!">
 					</div>
-					<input type="submit" class="btn btn-primary mt-3" value="Join BeatStream" name="submit">
+					<input type="submit" class="btn btn-primary mt-3" value="Join BeatStream" id="signupSubmit">
 				</form>
 			</div>
 
@@ -146,5 +69,34 @@ if ($isValid) {
 		</main>
 	</div>
 </div>
+<script>
+	// Already logged in: nothing to do here
+	Api.me().then(user => {
+		if (user !== null) location.replace(`${Api.ROOT}/`);
+	}).catch(error => console.error(error));
+
+	const signupForm = document.getElementById('signupForm');
+	const signupError = document.getElementById('signupError');
+	const signupSubmit = document.getElementById('signupSubmit');
+
+	signupForm.addEventListener('submit', async event => {
+		event.preventDefault();
+		signupError.classList.add('d-none');
+		signupSubmit.disabled = true;
+
+		const formData = new FormData(signupForm);
+		if (!signupForm.image.files.length) formData.delete('image');
+
+		try {
+			await Api.post('auth/signup', formData);
+			signupForm.classList.add('d-none');
+			document.getElementById('signupSuccess').classList.remove('d-none');
+		} catch (error) {
+			signupError.textContent = error.message;
+			signupError.classList.remove('d-none');
+			signupSubmit.disabled = false;
+		}
+	});
+</script>
 </body>
 </html>

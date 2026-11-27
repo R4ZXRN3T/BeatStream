@@ -1,16 +1,3 @@
-<?php
-include("dbConnection.php");
-session_start();
-$isAdmin = false;
-if (isset($_SESSION['account_loggedin']) && $_SESSION['account_loggedin'] === true) {
-	$stmt = DBConn::getConn()->prepare("SELECT isAdmin FROM user WHERE userID = ?;");
-	$stmt->bind_param("i", $_SESSION['userID']);
-	$stmt->execute();
-	$isAdmin = $stmt->get_result()->fetch_assoc()['isAdmin'] ?? false;
-	$stmt->close();
-	$_SESSION['isAdmin'] = $isAdmin;
-}
-?>
 <!Doctype html>
 <html lang="en">
 <head>
@@ -24,61 +11,7 @@ if (isset($_SESSION['account_loggedin']) && $_SESSION['account_loggedin'] === tr
 
 <body>
 
-<?php
-
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AlbumController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/PlaylistController.php");
-require_once($GLOBALS['PROJECT_ROOT_DIR'] . "/controller/UserController.php");
-
-$userList = UserController::getUserList();
-$usernames = [];
-foreach ($userList as $user) {
-	$usernames[$user->getUserID()] = $user->getUsername();
-}
-
-$recommendedSongs = SongController::getRandomSongs();
-$recommendedAlbums = AlbumController::getRandomAlbums();
-$recommendedPlaylists = PlaylistController::getRandomPlaylists();
-
-$songQueueData = array_map(function ($song) {
-	return [
-		'songID' => $song->getSongID(),
-		'title' => $song->getTitle(),
-		'artists' => implode(", ", $song->getArtists()),
-		'artistIDs' => $song->getArtistIDs(),
-		'flacFilename' => $song->getFlacFileName(),
-		'opusFilename' => $song->getOpusFileName(),
-		'imageName' => $song->getImageName(),
-		'thumbnailName' => $song->getThumbnailName(),
-	];
-}, $recommendedSongs);
-
-$timeOfDay = "Day";
-
-$currentHour = date('H');
-switch ($currentHour) {
-	case ($currentHour >= 5 && $currentHour < 12):
-		$timeOfDay = "Morning";
-		break;
-	case 12:
-		$timeOfDay = "Noon";
-		break;
-	case ($currentHour > 12 && $currentHour < 18):
-		$timeOfDay = "Afternoon";
-		break;
-	case ($currentHour >= 18 && $currentHour < 21):
-		$timeOfDay = "Evening";
-		break;
-	case ($currentHour >= 21 || $currentHour < 5):
-		$timeOfDay = "Night";
-		break;
-	default:
-		$timeOfDay = "Day";
-		break;
-}
-
-include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 
 <div class="container-fluid">
 	<div class="row">
@@ -90,28 +23,14 @@ include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 		<!-- Main Content -->
 		<main class="main col-md">
 			<div class="container" style="max-width: 1700px;">
-				<h1 class="text-start mb-4"
-					style="font-weight: bold;"><?php echo "Good " . $timeOfDay . "!"; ?></h1>
+				<h1 class="text-start mb-4" id="greeting" style="font-weight: bold;">Good Day!</h1>
 
 				<div class="row">
 					<!-- Songs Section -->
 					<div class="col-md-8">
 						<section class="mb-5">
 							<h2 class="text-start mb-4 recommended-header">Recommended Songs:</h2>
-							<?php
-							$songListOptions = [
-								'layout' => 'grid',
-								'showIndex' => false,
-								'showDuration' => true,
-								'showArtistLinks' => true,
-								'containerClass' => 'col-12 col-md-6',
-								'emptyMessage' => 'No recommended songs available.'
-							];
-
-							$songs = $recommendedSongs;
-							$options = $songListOptions;
-							include('components/song-list.php');
-							?>
+							<div id="homepage-song-list" class="row g-3"></div>
 						</section>
 					</div>
 
@@ -119,29 +38,12 @@ include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 					<div class="col-md-4">
 						<section class="mb-5 g-4 a-p-column">
 							<h2 class="text-start mb-4 recommended-header">Recommended Albums:</h2>
-							<?php
-							$albumList = $recommendedAlbums;
-							$options = [
-								'containerClass' => 'col-12',
-								'emptyMessage' => 'No recommended albums available.',
-								'compact' => false
-							];
-							include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/album-list.php");
-							?>
+							<div id="homepage-album-list" class="row g-3"></div>
 						</section>
 
 						<section class="mb-5 g-4 a-p-column">
 							<h2 class="text-start mb-4 recommended-header">Recommended Playlists:</h2>
-							<?php
-							$playlistList = $recommendedPlaylists;
-							$options = [
-								'containerClass' => 'col-12',
-								'showCreator' => true,
-								'emptyMessage' => 'No recommended playlists available.',
-								'compact' => false,
-							];
-							include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/playlist-list.php");
-							?>
+							<div id="homepage-playlist-list" class="row g-3"></div>
 						</section>
 					</div>
 				</div>
@@ -152,5 +54,66 @@ include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
+<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/song-card-template.html"); ?>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
+<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/collection-card-templates.html"); ?>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
+<script>
+	function timeOfDay(hour) {
+		if (hour >= 5 && hour < 12) return 'Morning';
+		if (hour === 12) return 'Noon';
+		if (hour > 12 && hour < 18) return 'Afternoon';
+		if (hour >= 18 && hour < 21) return 'Evening';
+		return 'Night';
+	}
+
+	document.getElementById('greeting').textContent = `Good ${timeOfDay(new Date().getHours())}!`;
+
+	(async () => {
+		await Api.requireAccess();
+
+		loadSongs('songs/random', {
+			containerId: 'homepage-song-list',
+			containerClass: 'col-12 col-md-6',
+			showIndex: false,
+			showDuration: true,
+			showArtistLinks: true,
+			emptyMessage: 'No recommended songs available.'
+		}).catch(error => {
+			console.error(error);
+			document.getElementById('homepage-song-list').innerHTML =
+				'<p class="text-center">Unable to load recommended songs.</p>';
+		});
+
+		loadCollectionCards(
+			'album',
+			'albums/random',
+			{
+				containerId: 'homepage-album-list',
+				containerClass: 'col-12',
+				emptyMessage: 'No recommended albums available.'
+			}
+		).catch(error => {
+			console.error(error);
+			document.getElementById('homepage-album-list').innerHTML =
+				'<p class="text-center">Unable to load recommended albums.</p>';
+		});
+
+		loadCollectionCards(
+			'playlist',
+			'playlists/random',
+			{
+				containerId: 'homepage-playlist-list',
+				containerClass: 'col-12',
+				showCreator: true,
+				emptyMessage: 'No recommended playlists available.'
+			}
+		).catch(error => {
+			console.error(error);
+			document.getElementById('homepage-playlist-list').innerHTML =
+				'<p class="text-center">Unable to load recommended playlists.</p>';
+		});
+	})();
+</script>
 </body>
 </html>
