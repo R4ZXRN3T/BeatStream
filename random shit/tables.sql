@@ -1,55 +1,77 @@
+CREATE TABLE lyrics
+(
+	lyricsID INT PRIMARY KEY,
+	content  MEDIUMTEXT NOT NULL
+);
+
+CREATE TABLE description
+(
+	descriptionID INT PRIMARY KEY,
+	content       MEDIUMTEXT NOT NULL
+);
+
 CREATE TABLE song
 (
-	songID            INT PRIMARY KEY,
-	title             VARCHAR(255) NOT NULL,
-	genre             VARCHAR(255),
-	releaseDate       DATE,
-	songLength        INT,
-	flacFileName      VARCHAR(255),
-	opusFileName      VARCHAR(255),
-	imageName         VARCHAR(255),
-	thumbnailName     VARCHAR(255),
-	originalImageName VARCHAR(255)
+	songID      INT PRIMARY KEY,
+	title       VARCHAR(255) NOT NULL,
+	genre       VARCHAR(255),
+	releaseDate DATE,
+	songLength  INT,
+	audioID     INT,
+	imageID     INT,
+	ISRC        VARCHAR(255),
+	lyricsID    INT,
+	playcount   BIGINT,
+
+	FOREIGN KEY (imageID) REFERENCES image (imageID),
+	FOREIGN KEY (audioID) REFERENCES audio (audioID),
+	FOREIGN KEY (lyricsID) REFERENCES lyrics (lyricsID)
 );
 
 CREATE TABLE album
 (
-	albumID           INT PRIMARY KEY,
-	title             VARCHAR(255),
-	length            INT,
-	duration          INT,
-	releaseDate       DATE,
-	isSingle          BOOLEAN NOT NULL DEFAULT FALSE,
-	imageName         VARCHAR(255),
-	thumbnailName     VARCHAR(255),
-	originalImageName VARCHAR(255)
+	albumID       INT PRIMARY KEY,
+	title         VARCHAR(255),
+	length        INT,
+	duration      INT,
+	releaseDate   DATE,
+	descriptionID INT,
+	isSingle      BOOLEAN NOT NULL DEFAULT FALSE,
+	labelID       INT,
+	catalogNumber VARCHAR(255),
+	imageID       INT,
+
+	FOREIGN KEY (labelID) REFERENCES label (labelID),
+	FOREIGN KEY (imageID) REFERENCES image (imageID),
+	FOREIGN KEY (descriptionID) REFERENCES description (descriptionID)
+
 );
 
 CREATE TABLE user
 (
-	userID        INT PRIMARY KEY,
-	username      VARCHAR(255) NOT NULL UNIQUE,
-	email         VARCHAR(255) NOT NULL UNIQUE,
-	userPassword  VARCHAR(255) NOT NULL,
-	salt          VARCHAR(255) NOT NULL,
-	hasAccess     BOOLEAN      NOT NULL DEFAULT FALSE,
-	isAdmin       BOOLEAN      NOT NULL DEFAULT FALSE,
-	isArtist      BOOLEAN      NOT NULL DEFAULT FALSE,
-	imageName     VARCHAR(255),
-	thumbnailName VARCHAR(255)
+	userID       INT PRIMARY KEY,
+	username     VARCHAR(255) NOT NULL UNIQUE,
+	email        VARCHAR(255) NOT NULL UNIQUE,
+	userPassword VARCHAR(255) NOT NULL,
+	hasAccess    BOOLEAN      NOT NULL DEFAULT FALSE,
+	isAdmin      BOOLEAN      NOT NULL DEFAULT FALSE,
+	isArtist     BOOLEAN      NOT NULL DEFAULT FALSE,
+	imageID      INT,
+
+	FOREIGN KEY (imageID) REFERENCES image (imageID)
 );
 
 CREATE TABLE playlist
 (
-	playlistID    INT PRIMARY KEY,
-	name          VARCHAR(255),
-	length        INT,
-	duration      INT,
-	imageName     VARCHAR(255),
-	thumbnailName VARCHAR(255),
+	playlistID INT PRIMARY KEY,
+	name       VARCHAR(255),
+	length     INT,
+	duration   INT,
+	imageID    INT,
 
-	creatorID     INT,
+	creatorID  INT,
 
+	FOREIGN KEY (imageID) REFERENCES image (imageID),
 	FOREIGN KEY (creatorID) REFERENCES user (userID)
 );
 
@@ -58,12 +80,14 @@ CREATE TABLE artist
 	artistID      INT PRIMARY KEY,
 	name          VARCHAR(255) NOT NULL,
 	activeSince   DATE,
-	imageName     VARCHAR(255),
-	thumbnailName VARCHAR(255),
+	descriptionID INT,
 
+	imageID       INT,
 	userID        INT,
 
-	FOREIGN KEY (userID) REFERENCES user (userID)
+	FOREIGN KEY (imageID) REFERENCES image (imageID),
+	FOREIGN KEY (userID) REFERENCES user (userID),
+	FOREIGN KEY (descriptionID) REFERENCES description (descriptionID)
 );
 
 CREATE TABLE releases_song
@@ -134,3 +158,23 @@ CREATE TABLE image
 	originalImageName VARCHAR(255),
 	jpegImageName     VARCHAR(255)
 );
+
+CREATE TABLE audio
+(
+	audioID      INT PRIMARY KEY,
+	bitDepth     INT,
+	sampleRate   INT,
+	flacFilename VARCHAR(255),
+	opusFilename VARCHAR(255)
+);
+
+CREATE TABLE label
+(
+	labelID       INT PRIMARY KEY,
+	name          VARCHAR(255),
+	descriptionID INT,
+	imageID       INT,
+
+	FOREIGN KEY (imageID) REFERENCES image (imageID),
+	FOREIGN KEY (descriptionID) REFERENCES description (descriptionID)
+)
