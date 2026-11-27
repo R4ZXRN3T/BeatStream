@@ -4,7 +4,7 @@ $GLOBALS['PROJECT_ROOT_DIR'] = $_SERVER['DOCUMENT_ROOT'] . $GLOBALS['PROJECT_ROO
 $GLOBALS['REQUIRES_ACCESS'] = false;
 $GLOBALS['ADMIN_REQUIRES_ACCESS'] = true;
 
-function includeComponent($componentPath, $variables = [])
+function includeComponent($componentPath, $variables = []): void
 {
 	$fullPath = $GLOBALS['PROJECT_ROOT_DIR'] . '/components/' . $componentPath;
 	if (file_exists($fullPath)) {
@@ -17,13 +17,32 @@ function includeComponent($componentPath, $variables = [])
 
 enum ControllerType: string
 {
+	case DATABASE = 'Database.php';
+	case BASE_CONTROLLER = 'BaseController.php';
+	case TEXT_CONTROLLER = 'TextController.php';
+	case DESCRIPTION_CONTROLLER = 'DescriptionController.php';
+	case LYRICS_CONTROLLER = 'LyricsController.php';
+	case IMAGE_CONTROLLER = 'ImageController.php';
+	case AUDIO_CONTROLLER = 'AudioController.php';
 	case SONG_CONTROLLER = 'SongController.php';
 	case ARTIST_CONTROLLER = 'ArtistController.php';
-	case USER_CONTROLLER = 'UserController.php';
-	case PLAYLIST_CONTROLLER = 'PlaylistController.php';
 	case ALBUM_CONTROLLER = 'AlbumController.php';
+	case PLAYLIST_CONTROLLER = 'PlaylistController.php';
+	case LABEL_CONTROLLER = 'LabelController.php';
+	case USER_CONTROLLER = 'UserController.php';
 	case API_CONTROLLER = 'ApiController.php';
-	case IMAGE_CONTROLLER = 'ImageController.php';
+}
+
+enum ObjectType: string
+{
+	case SONG = 'Song.php';
+	case ARTIST = 'Artist.php';
+	case ALBUM = 'Album.php';
+	case PLAYLIST = 'Playlist.php';
+	case LABEL = 'Label.php';
+	case USER = 'User.php';
+	case IMAGE = 'Image.php';
+	case AUDIO = 'Audio.php';
 }
 
 function includeController(ControllerType $controller)
@@ -36,18 +55,12 @@ function includeController(ControllerType $controller)
 	}
 }
 
-function requireAccess()
+function includeObject(ObjectType $object)
 {
-	require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/api/validate_access.php';
-}
-
-function requireAdminAccess($redirect = null)
-{
-	$redirect = $redirect ?? null;
-	require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/api/validate_admin_access.php';
-}
-
-function includeConverter()
-{
-	require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/converter.php';
+	$fullPath = $GLOBALS['PROJECT_ROOT_DIR'] . '/objects/' . $object->value;
+	if (file_exists($fullPath)) {
+		require_once $fullPath;
+	} else {
+		echo "Object not found: " . htmlspecialchars($object->value);
+	}
 }

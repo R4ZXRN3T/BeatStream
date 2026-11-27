@@ -1,6 +1,6 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/Database.php";
+includeController(ControllerType::DATABASE);
 
 /**
  * Long texts (lyrics, descriptions) live in their own tables so that listing songs, albums, etc. stays light.

@@ -11,7 +11,7 @@
 </head>
 
 <body style="margin-left: 0">
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">

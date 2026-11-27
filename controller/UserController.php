@@ -1,8 +1,8 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/User.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeObject(ObjectType::USER);
 
 class UserController extends BaseController
 {
@@ -189,8 +189,8 @@ class UserController extends BaseController
 	 */
 	public static function deleteUser(int $userID): void
 	{
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/PlaylistController.php";
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
+		includeController(ControllerType::PLAYLIST_CONTROLLER);
+		includeController(ControllerType::ARTIST_CONTROLLER);
 
 		Database::transaction(function () use ($userID) {
 			$row = Database::fetchOne("SELECT imageID FROM user WHERE userID = ?", [$userID]);

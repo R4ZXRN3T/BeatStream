@@ -10,12 +10,12 @@
 </head>
 <body>
 
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
-		<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php"); ?>
+		<?php includeComponent('sidebar.php'); ?>
 
 		<!-- Main Content -->
 		<main class="main col-md">
@@ -67,13 +67,13 @@
 						<p id="search-no-results-text">Try a different search term or filter.</p>
 					</div>
 
-					<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/collection-card-templates.html"); ?>
+					<?php includeComponent('collection-card-templates.html'); ?>
 
 					<!-- Songs Results -->
 					<div class="results-section d-none" id="search-songs-section">
 						<h3>Songs</h3>
 						<div class="result-count" id="search-songs-count"></div>
-						<?php include('../components/song-card-template.html'); ?>
+						<?php includeComponent('song-card-template.html'); ?>
 					</div>
 
 					<!-- Artists Results -->
@@ -103,7 +103,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
+<?php includeComponent('player.php'); ?>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>

@@ -1,6 +1,6 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/TextController.php";
+includeController(ControllerType::TEXT_CONTROLLER);
 
 /**
  * Descriptions of albums, artists and labels.

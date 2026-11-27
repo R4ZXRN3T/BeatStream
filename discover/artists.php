@@ -10,14 +10,13 @@
 </head>
 
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		$activePage = 'discover';
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php', ['activePage' => 'discover']);
 		?>
 
 		<div class="tab">
@@ -51,14 +50,14 @@
 
 			<!-- Artist List -->
 			<div class="container mt-4">
-				<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/collection-card-templates.html"); ?>
+				<?php includeComponent('collection-card-templates.html'); ?>
 				<div id="discover-artist-list" class="row g-3"></div>
 			</div>
 		</main>
 	</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
+<?php includeComponent('player.php'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/discover/discover.js"></script>
 <script>

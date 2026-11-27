@@ -1,6 +1,6 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/Database.php";
+includeController(ControllerType::DATABASE);
 
 /**
  * Shared listing logic for all entity controllers.

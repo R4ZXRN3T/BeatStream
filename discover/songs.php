@@ -10,14 +10,13 @@
 </head>
 
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		$activePage = 'discover';
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php', ['activePage' => 'discover']);
 		?>
 
 		<div class="tab">
@@ -56,13 +55,13 @@
 			<div class="container mt-4">
 				<!-- The template file already provides the #song-list row; a second .row.g-3 would
 				     stack its negative top margin and pull the cards into the sort dropdown. -->
-				<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/song-card-template.html"); ?>
+				<?php includeComponent('song-card-template.html'); ?>
 			</div>
 		</main>
 	</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
+<?php includeComponent('player.php'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/discover/discover.js"></script>

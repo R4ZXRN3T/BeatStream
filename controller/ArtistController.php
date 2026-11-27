@@ -1,9 +1,9 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DescriptionController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Artist.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeController(ControllerType::DESCRIPTION_CONTROLLER);
+includeObject(ObjectType::ARTIST);
 
 class ArtistController extends BaseController
 {
@@ -101,8 +101,8 @@ class ArtistController extends BaseController
 	 */
 	public static function deleteArtist(int $artistID): void
 	{
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AlbumController.php";
+		includeController(ControllerType::SONG_CONTROLLER);
+		includeController(ControllerType::ALBUM_CONTROLLER);
 
 		Database::transaction(function () use ($artistID) {
 			$row = Database::fetchOne("SELECT imageID, userID, descriptionID FROM artist WHERE artistID = ?", [$artistID]);

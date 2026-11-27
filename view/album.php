@@ -10,13 +10,13 @@
 </head>
 
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php');
 		?>
 
 		<main class="main col-md ms-sm-auto px-0 py-0 justify-content-center">
@@ -52,7 +52,7 @@
 
 				<!-- Song List -->
 				<div class="container" style="max-width: 800px; margin-top: 50px;">
-					<?php include('../components/song-card-template.html'); ?>
+					<?php includeComponent('song-card-template.html'); ?>
 				</div>
 			</div>
 		</main>
@@ -60,7 +60,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/player.php"); ?>
+<?php includeComponent('player.php'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/addMenuContent.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script>

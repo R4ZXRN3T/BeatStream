@@ -8,12 +8,12 @@
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 </head>
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php');
 		?>
 		<!-- Main Content -->
 		<main class="main col-md" style="min-height: 80vh; padding: 2rem;">

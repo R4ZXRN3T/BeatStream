@@ -9,12 +9,10 @@ require __DIR__ . '/routes.php';
 spl_autoload_register(function (string $class): void {
 	// Enums that live next to their class
 	$class = ['ImageSize' => 'Image', 'AudioFormat' => 'Audio'][$class] ?? $class;
-	foreach (['controller', 'objects'] as $directory) {
-		$path = $GLOBALS['PROJECT_ROOT_DIR'] . "/$directory/$class.php";
-		if (is_file($path)) {
-			require_once $path;
-			return;
-		}
+	if ($controller = ControllerType::tryFrom("$class.php")) {
+		includeController($controller);
+	} elseif ($object = ObjectType::tryFrom("$class.php")) {
+		includeObject($object);
 	}
 });
 

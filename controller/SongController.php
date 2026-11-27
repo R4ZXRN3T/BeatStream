@@ -1,13 +1,13 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AlbumController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/PlaylistController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AudioController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/LyricsController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Song.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::ARTIST_CONTROLLER);
+includeController(ControllerType::ALBUM_CONTROLLER);
+includeController(ControllerType::PLAYLIST_CONTROLLER);
+includeController(ControllerType::AUDIO_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeController(ControllerType::LYRICS_CONTROLLER);
+includeObject(ObjectType::SONG);
 
 class SongController extends BaseController
 {

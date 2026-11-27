@@ -27,10 +27,12 @@ if (PHP_SAPI !== 'cli') {
 	exit(1);
 }
 
+// globals.php (includeController() etc.) is not auto-prepended on the CLI.
+if (!function_exists('includeController')) require_once dirname(__DIR__) . '/globals.php';
 if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' || !is_dir($GLOBALS['PROJECT_ROOT_DIR'] . '/controller')) {
 	$GLOBALS['PROJECT_ROOT_DIR'] = dirname(__DIR__);
 }
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/Database.php';
+includeController(ControllerType::DATABASE);
 
 /** Media directory (relative to the project root) => [table, column]. */
 const MEDIA_DIRECTORIES = [

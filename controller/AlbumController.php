@@ -1,10 +1,10 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DescriptionController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Album.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::ARTIST_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeController(ControllerType::DESCRIPTION_CONTROLLER);
+includeObject(ObjectType::ALBUM);
 
 class AlbumController extends BaseController
 {

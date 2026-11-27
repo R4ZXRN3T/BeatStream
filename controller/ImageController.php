@@ -1,7 +1,7 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/Database.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Image.php";
+includeController(ControllerType::DATABASE);
+includeObject(ObjectType::IMAGE);
 
 class ImageController
 {

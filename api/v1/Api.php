@@ -1,7 +1,7 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/UserController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ApiController.php";
+includeController(ControllerType::USER_CONTROLLER);
+includeController(ControllerType::API_CONTROLLER);
 
 /**
  * Thrown by endpoints and helpers, turned into a JSON error response by the router.

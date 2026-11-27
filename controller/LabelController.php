@@ -1,9 +1,9 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DescriptionController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Label.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeController(ControllerType::DESCRIPTION_CONTROLLER);
+includeObject(ObjectType::LABEL);
 
 class LabelController extends BaseController
 {

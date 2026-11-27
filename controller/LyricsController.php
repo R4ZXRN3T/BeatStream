@@ -1,6 +1,6 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/TextController.php";
+includeController(ControllerType::TEXT_CONTROLLER);
 
 /**
  * Song lyrics, plain text or LRC (timestamps like "[01:23.45]" are kept as imported).

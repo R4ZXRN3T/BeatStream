@@ -1,8 +1,8 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Playlist.php";
+includeController(ControllerType::BASE_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeObject(ObjectType::PLAYLIST);
 
 class PlaylistController extends BaseController
 {

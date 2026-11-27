@@ -24,14 +24,16 @@ if (PHP_SAPI !== 'cli') {
 	exit(1);
 }
 
+// globals.php (includeController() etc.) is not auto-prepended on the CLI.
+if (!function_exists('includeController')) require_once __DIR__ . '/globals.php';
 if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' || !is_dir($GLOBALS['PROJECT_ROOT_DIR'] . '/controller')) {
 	$GLOBALS['PROJECT_ROOT_DIR'] = __DIR__;
 }
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/Database.php';
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/SongController.php';
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/AlbumController.php';
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/ImageController.php';
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/AudioController.php';
+includeController(ControllerType::DATABASE);
+includeController(ControllerType::SONG_CONTROLLER);
+includeController(ControllerType::ALBUM_CONTROLLER);
+includeController(ControllerType::IMAGE_CONTROLLER);
+includeController(ControllerType::AUDIO_CONTROLLER);
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/tools/cleanup_media.php';
 
 $apply = false;

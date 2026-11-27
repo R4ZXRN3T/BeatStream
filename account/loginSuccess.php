@@ -11,13 +11,13 @@
 </head>
 
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php');
 		?>
 		<!-- Main Content -->
 		<main class="main col-md ms-sm-auto px-0 py-0">

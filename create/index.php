@@ -12,14 +12,13 @@
 
 <body>
 
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		$activePage = 'create';
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php', ['activePage' => 'create']);
 		?>
 
 		<!-- Main Content -->

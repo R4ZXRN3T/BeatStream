@@ -8,12 +8,12 @@
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 </head>
 <body>
-<?php include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/topBar.php"); ?>
+<?php includeComponent('topBar.php'); ?>
 <div class="container-fluid">
 	<div class="row">
 		<!-- Sidebar -->
 		<?php
-		include($GLOBALS['PROJECT_ROOT_DIR'] . "/components/sidebar.php");
+		includeComponent('sidebar.php');
 		?>
 		<main class="main col-md" style="min-height: 80vh; margin-left: 150px; padding: 2rem;">
 			<div class="container mt-5">
@@ -89,7 +89,7 @@
 							<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/playlist.php" class="btn btn-primary d-none"
 							   id="createPlaylistTop">Create New Playlist</a>
 						</div>
-						<?php include($GLOBALS['PROJECT_ROOT_DIR'] . '/components/collection-card-templates.html'); ?>
+						<?php includeComponent('collection-card-templates.html'); ?>
 						<div id="profilePlaylistList" class="row g-3"></div>
 						<div class="text-center mt-3 d-none" id="createPlaylistBottom">
 							<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/playlist.php" class="btn btn-primary">Create

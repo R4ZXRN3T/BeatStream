@@ -1,7 +1,7 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/Database.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Audio.php";
+includeController(ControllerType::DATABASE);
+includeObject(ObjectType::AUDIO);
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
 
 class AudioController
