@@ -1,45 +1,47 @@
 <?php
 
-class Album
+class Album implements JsonSerializable
 {
-	private int $albumID;
-	private string $name;
-	private array $songIDs;
-	private array $artists;
-	private array $artistIDs;
-	private string $imageName;
-	private string $thumbnailName;
-	private string $originalImageName;
-	private int $length;
-	private int $duration;
-	private DateTime $releaseDate;
-	private bool $isSingle;
+	private ?DateTime $releaseDate;
 
-	public function __construct(int $albumID, string $name, array $songIDs, array $artists, array $artistIds, string $imageName, string $thumbnailName, int $length, int $duration, string $releaseDate, bool $isSingle = false, string $originalImageName = "")
+	/**
+	 * @param int[] $songIDs in track order
+	 * @param string[] $artists display names, same order as $artistIDs
+	 * @param int[] $artistIDs
+	 */
+	public function __construct(
+		private int     $albumID,
+		private string  $title,
+		private array   $songIDs,
+		private array   $artists,
+		private array   $artistIDs,
+		private int     $length,
+		private int     $duration,
+		?string         $releaseDate,
+		private ?int    $descriptionID = null,
+		private bool    $isSingle = false,
+		private ?int    $labelID = null,
+		private ?string $labelName = null,
+		private ?string $catalogNumber = null,
+		private ?int    $imageID = null
+	)
 	{
-		$this->albumID = $albumID;
-		$this->name = $name;
-		$this->songIDs = $songIDs;
-		$this->artists = $artists;
-		$this->artistIDs = $artistIds;
-		$this->imageName = $imageName;
-		$this->thumbnailName = $thumbnailName;
-		$this->originalImageName = $originalImageName;
-		$this->length = $length;
-		$this->duration = $duration;
-		try {
-			$this->releaseDate = new DateTime($releaseDate);
-		} catch (Exception) {
-			$this->releaseDate = new DateTime();
-		}
-		$this->isSingle = $isSingle;
+		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
 	}
 
-	// Getter Methods
-
-	public function getName(): string
+	public function getAlbumID(): int
 	{
-		return $this->name;
+		return $this->albumID;
+	}
+
+	public function getTitle(): string
+	{
+		return $this->title;
+	}
+
+	public function getSongIDs(): array
+	{
+		return $this->songIDs;
 	}
 
 	public function getArtists(): array
@@ -47,29 +49,9 @@ class Album
 		return $this->artists;
 	}
 
-	public function setArtists(array $artists): void
-	{
-		$this->artists = $artists;
-	}
-
 	public function getArtistIDs(): array
 	{
 		return $this->artistIDs;
-	}
-
-	public function setArtistIDs(array $artistIDs): void
-	{
-		$this->artistIDs = $artistIDs;
-	}
-
-	public function getImageName(): string
-	{
-		return $this->imageName;
-	}
-
-	public function getThumbnailName(): string
-	{
-		return $this->thumbnailName;
 	}
 
 	public function getLength(): int
@@ -84,48 +66,23 @@ class Album
 
 	public function getFormattedDuration(): string
 	{
-		$seconds = intval($this->duration / 1000);
-		$minutes = intval($seconds / 60);
-		$hours = floor($minutes / 60);
+		$seconds = intdiv($this->duration, 1000);
+		$hours = intdiv($seconds, 3600);
+		$minutes = intdiv($seconds % 3600, 60);
 		$remainingSeconds = $seconds % 60;
-		$remainingMinutes = $minutes % 60;
 
-		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $remainingMinutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
+		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $minutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
 	}
 
-	public function getAlbumID(): int
-	{
-		return $this->albumID;
-	}
-
-	public function getSongIDs(): array
-	{
-		return $this->songIDs;
-	}
-
-	public function setSongIDs(array $songIDs): void
-	{
-		$this->songIDs = $songIDs;
-	}
-
-	public function addSongID($songID): void
-	{
-		if (!in_array($songID, $this->songIDs)) {
-			$this->songIDs[] = $songID;
-		}
-	}
-
-	public function getReleaseDate(): DateTime
+	public function getReleaseDate(): ?DateTime
 	{
 		return $this->releaseDate;
 	}
 
-	public function setReleaseDate(string $releaseDate): void
+	/** ID of the description text (see DescriptionController), null if there is none. */
+	public function getDescriptionID(): ?int
 	{
-		try {
-			$this->releaseDate = new DateTime($releaseDate);
-		} catch (Exception) {
-		}
+		return $this->descriptionID;
 	}
 
 	public function isSingle(): bool
@@ -133,31 +90,43 @@ class Album
 		return $this->isSingle;
 	}
 
-	public function setIsSingle(bool $isSingle): void
+	public function getLabelID(): ?int
 	{
-		$this->isSingle = $isSingle;
+		return $this->labelID;
 	}
 
-	public function getOriginalImageName(): string
+	public function getLabelName(): ?string
 	{
-		return $this->originalImageName;
+		return $this->labelName;
 	}
 
-	public function json_encode(): array
+	public function getCatalogNumber(): ?string
+	{
+		return $this->catalogNumber;
+	}
+
+	public function getImageID(): ?int
+	{
+		return $this->imageID;
+	}
+
+	public function jsonSerialize(): array
 	{
 		return [
 			'albumID' => $this->albumID,
-			'name' => $this->name,
+			'title' => $this->title,
 			'songIDs' => $this->songIDs,
 			'artists' => $this->artists,
 			'artistIDs' => $this->artistIDs,
-			'imageName' => $this->imageName,
-			'thumbnailName' => $this->thumbnailName,
-			'originalImageName' => $this->originalImageName,
 			'length' => $this->length,
 			'duration' => $this->duration,
-			'releaseDate' => $this->releaseDate->format('Y-m-d'),
-			'isSingle' => $this->isSingle
+			'releaseDate' => $this->releaseDate?->format('Y-m-d'),
+			'descriptionID' => $this->descriptionID,
+			'isSingle' => $this->isSingle,
+			'labelID' => $this->labelID,
+			'labelName' => $this->labelName,
+			'catalogNumber' => $this->catalogNumber,
+			'imageID' => $this->imageID,
 		];
 	}
 }

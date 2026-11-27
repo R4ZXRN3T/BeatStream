@@ -1,41 +1,30 @@
 <?php
 
-class Song
+class Song implements JsonSerializable
 {
-	private int $songID;
-	private string $title;
-	private array $artists;
-	private array $artistIDs;
-	private string $genre;
-	private DateTime $releaseDate;
-	private int $songLength;
-	private string $flacFileName;
-	private string $opusFileName;
-	private string $imageName;
-	private string $thumbnailName;
-	private string $originalImageName;
+	private ?DateTime $releaseDate;
 
-	function __construct(int $songID, string $title, array $artists, array $artistIDs, string $genre, string $releaseDate, int $songLength, string $flacFileName, $opusFileName, string $imageName, string $thumbnailName, string $originalImageName = "")
+	/**
+	 * @param string[] $artists display names, same order as $artistIDs
+	 * @param int[] $artistIDs
+	 */
+	public function __construct(
+		private int     $songID,
+		private string  $title,
+		private array   $artists,
+		private array   $artistIDs,
+		private ?string $genre,
+		?string         $releaseDate,
+		private int     $songLength,
+		private ?int    $audioID,
+		private ?int    $imageID,
+		private ?string $isrc = null,
+		private ?int    $lyricsID = null,
+		private int     $playcount = 0
+	)
 	{
-		$this->songID = $songID;
-		$this->title = $title;
-		$this->artists = $artists;
-		$this->artistIDs = $artistIDs;
-		$this->genre = $genre;
-		try {
-			$this->releaseDate = new DateTime($releaseDate);
-		} catch (Exception) {
-			$this->releaseDate = new DateTime();
-		}
-		$this->songLength = $songLength;
-		$this->flacFileName = $flacFileName;
-		$this->opusFileName = $opusFileName;
-		$this->imageName = $imageName;
-		$this->thumbnailName = $thumbnailName;
-		$this->originalImageName = $originalImageName;
+		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
 	}
-
-	// getter methods
 
 	public function getSongID(): int
 	{
@@ -52,27 +41,17 @@ class Song
 		return $this->artists;
 	}
 
-	public function setArtists(array $artists): void
-	{
-		$this->artists = $artists;
-	}
-
 	public function getArtistIDs(): array
 	{
 		return $this->artistIDs;
 	}
 
-	public function setArtistIDs(array $artistIDs): void
-	{
-		$this->artistIDs = $artistIDs;
-	}
-
-	public function getGenre(): string
+	public function getGenre(): ?string
 	{
 		return $this->genre;
 	}
 
-	public function getReleaseDate(): DateTime
+	public function getReleaseDate(): ?DateTime
 	{
 		return $this->releaseDate;
 	}
@@ -84,41 +63,41 @@ class Song
 
 	public function getFormattedDuration(): string
 	{
-		$seconds = intval($this->songLength / 1000);
-		$minutes = intval($seconds / 60);
-		$hours = floor($minutes / 60);
+		$seconds = intdiv($this->songLength, 1000);
+		$hours = intdiv($seconds, 3600);
+		$minutes = intdiv($seconds % 3600, 60);
 		$remainingSeconds = $seconds % 60;
-		$remainingMinutes = $minutes % 60;
 
-		return $hours >= 1 ? sprintf("%dh %02d min %02 sec", $hours, $remainingMinutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
+		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $minutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
 	}
 
-	public function getFlacFileName(): string
+	public function getAudioID(): ?int
 	{
-		return $this->flacFileName;
+		return $this->audioID;
 	}
 
-	public function getOpusFileName(): string
+	public function getImageID(): ?int
 	{
-		return $this->opusFileName;
+		return $this->imageID;
 	}
 
-	public function getImageName(): string
+	public function getIsrc(): ?string
 	{
-		return $this->imageName;
+		return $this->isrc;
 	}
 
-	public function getThumbnailName(): string
+	/** ID of the lyrics text (see LyricsController), null if the song has none. */
+	public function getLyricsID(): ?int
 	{
-		return $this->thumbnailName;
+		return $this->lyricsID;
 	}
 
-	public function getOriginalImageName(): string
+	public function getPlaycount(): int
 	{
-		return $this->originalImageName;
+		return $this->playcount;
 	}
 
-	public function json_encode(): array
+	public function jsonSerialize(): array
 	{
 		return [
 			'songID' => $this->songID,
@@ -126,13 +105,13 @@ class Song
 			'artists' => $this->artists,
 			'artistIDs' => $this->artistIDs,
 			'genre' => $this->genre,
-			'releaseDate' => $this->releaseDate->format('Y-m-d'),
+			'releaseDate' => $this->releaseDate?->format('Y-m-d'),
 			'songLength' => $this->songLength,
-			'flacFileName' => $this->flacFileName,
-			'opusFileName' => $this->opusFileName,
-			'imageName' => $this->imageName,
-			'thumbnailName' => $this->thumbnailName,
-			'originalImageName' => $this->originalImageName
+			'audioID' => $this->audioID,
+			'imageID' => $this->imageID,
+			'isrc' => $this->isrc,
+			'lyricsID' => $this->lyricsID,
+			'playcount' => $this->playcount,
 		];
 	}
 }

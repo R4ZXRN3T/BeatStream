@@ -1,43 +1,26 @@
 <?php
 
-class Playlist
+class Playlist implements JsonSerializable
 {
-	private int $playlistID;
-	private string $name;
-	private array $songIDs;
-	private int $duration;
-	private int $length;
-	private string $imageName;
-	private string $thumbnailName;
-	private int $creatorID;
-	private string $creatorName;
-
-	public function __construct(int $playlistID, string $name, array $songIDs, int $duration, int $length, string $imageName, string $thumbnailName, int $creatorID, string $creatorName)
+	/**
+	 * @param int[] $songIDs in playlist order
+	 */
+	public function __construct(
+		private int     $playlistID,
+		private string  $name,
+		private array   $songIDs,
+		private int     $length,
+		private int     $duration,
+		private ?int    $imageID,
+		private ?int    $creatorID,
+		private ?string $creatorName
+	)
 	{
-		$this->playlistID = $playlistID;
-		$this->imageName = $imageName;
-		$this->thumbnailName = $thumbnailName;
-		$this->name = $name;
-		$this->songIDs = $songIDs;
-		$this->duration = $duration;
-		$this->length = $length;
-		$this->creatorID = $creatorID;
-		$this->creatorName = $creatorName;
 	}
 
 	public function getPlaylistID(): int
 	{
 		return $this->playlistID;
-	}
-
-	public function getImageName(): string
-	{
-		return $this->imageName;
-	}
-
-	public function getThumbnailName(): string
-	{
-		return $this->thumbnailName;
 	}
 
 	public function getName(): string
@@ -50,9 +33,9 @@ class Playlist
 		return $this->songIDs;
 	}
 
-	public function setSongIDs(array $songIDs): void
+	public function getLength(): int
 	{
-		$this->songIDs = $songIDs;
+		return $this->length;
 	}
 
 	public function getDuration(): int
@@ -62,47 +45,40 @@ class Playlist
 
 	public function getFormattedDuration(): string
 	{
-		$seconds = intval($this->duration / 1000);
-		$minutes = intval($seconds / 60);
+		$seconds = intdiv($this->duration, 1000);
+		$hours = intdiv($seconds, 3600);
+		$minutes = intdiv($seconds % 3600, 60);
 		$remainingSeconds = $seconds % 60;
 
-		return sprintf("%d:%02d", $minutes, $remainingSeconds);
+		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $minutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
 	}
 
-	public function getLength(): int
+	public function getImageID(): ?int
 	{
-		return $this->length;
+		return $this->imageID;
 	}
 
-	public function getCreatorID(): int
+	public function getCreatorID(): ?int
 	{
 		return $this->creatorID;
 	}
 
-	public function getCreatorName(): string
+	public function getCreatorName(): ?string
 	{
 		return $this->creatorName;
 	}
 
-	public function addSongID($songID): void
-	{
-		if (!in_array($songID, $this->songIDs)) {
-			$this->songIDs[] = $songID;
-		}
-	}
-
-	public function json_encode(): array
+	public function jsonSerialize(): array
 	{
 		return [
 			'playlistID' => $this->playlistID,
 			'name' => $this->name,
 			'songIDs' => $this->songIDs,
-			'duration' => $this->duration,
 			'length' => $this->length,
-			'imageName' => $this->imageName,
-			'thumbnailName' => $this->thumbnailName,
+			'duration' => $this->duration,
+			'imageID' => $this->imageID,
 			'creatorID' => $this->creatorID,
-			'creatorName' => $this->creatorName
+			'creatorName' => $this->creatorName,
 		];
 	}
 }

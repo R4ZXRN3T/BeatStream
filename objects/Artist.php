@@ -1,26 +1,19 @@
 <?php
 
-class Artist
+class Artist implements JsonSerializable
 {
-	private int $artistID;
-	private string $name;
-	private string $imageName;
-	private string $thumbnailName;
-	private DateTime $activeSince;
-	private int $userID;
+	private ?DateTime $activeSince;
 
-	public function __construct(int $artistID, string $name, string $imageName, string $thumbnailName, string $activeSince, int $userID)
+	public function __construct(
+		private int    $artistID,
+		private string $name,
+		?string        $activeSince,
+		private ?int   $descriptionID,
+		private ?int   $imageID,
+		private ?int   $userID
+	)
 	{
-		$this->artistID = $artistID;
-		$this->name = $name;
-		$this->imageName = $imageName;
-		$this->thumbnailName = $thumbnailName;
-		try {
-			$this->activeSince = new DateTime($activeSince);
-		} catch (Exception) {
-			$this->activeSince = new DateTime();
-		}
-		$this->userID = $userID;
+		$this->activeSince = $activeSince ? new DateTime($activeSince) : null;
 	}
 
 	public function getArtistID(): int
@@ -33,35 +26,36 @@ class Artist
 		return $this->name;
 	}
 
-	public function getImageName(): string
-	{
-		return $this->imageName;
-	}
-
-	public function getThumbnailName(): string
-	{
-		return $this->thumbnailName;
-	}
-
-	public function getActiveSince(): DateTime
+	public function getActiveSince(): ?DateTime
 	{
 		return $this->activeSince;
 	}
 
-	public function getUserID(): int
+	/** ID of the description text (see DescriptionController), null if there is none. */
+	public function getDescriptionID(): ?int
+	{
+		return $this->descriptionID;
+	}
+
+	public function getImageID(): ?int
+	{
+		return $this->imageID;
+	}
+
+	public function getUserID(): ?int
 	{
 		return $this->userID;
 	}
 
-	public function json_encode(): array
+	public function jsonSerialize(): array
 	{
 		return [
 			'artistID' => $this->artistID,
 			'name' => $this->name,
-			'imageName' => $this->imageName,
-			'thumbnailName' => $this->thumbnailName,
-			'activeSince' => $this->activeSince->format('Y-m-d'),
-			'userID' => $this->userID
+			'activeSince' => $this->activeSince?->format('Y-m-d'),
+			'descriptionID' => $this->descriptionID,
+			'imageID' => $this->imageID,
+			'userID' => $this->userID,
 		];
 	}
 }

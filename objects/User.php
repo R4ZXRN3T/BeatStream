@@ -1,33 +1,24 @@
 <?php
 
-class User
+class User implements JsonSerializable
 {
-	private int $userID;
-	private string $username;
-	private string $email;
-	private string $userPassword;
-	private string $salt;
-	private bool $hasAccess;
-	private bool $isAdmin;
-	private bool $isArtist;
-	private string $imageName;
-	private string $thumbnailName;
-
-	public function __construct(int $userID, string $username, string $email, string $userPassword, string $salt, bool $hasAccess, bool $isAdmin, bool $isArtist, string $imageName, string $thumbnailName)
+	/**
+	 * @param string $userPassword the password hash when loaded from the database,
+	 *                             the plain password when passed to UserController::insertUser()
+	 */
+	public function __construct(
+		private int    $userID,
+		private string $username,
+		private string $email,
+		private string $userPassword,
+		private bool   $hasAccess,
+		private bool   $isAdmin,
+		private bool   $isArtist,
+		private ?int   $imageID
+	)
 	{
-		$this->userID = $userID;
-		$this->username = $username;
-		$this->email = $email;
-		$this->userPassword = $userPassword;
-		$this->salt = $salt;
-		$this->hasAccess = $hasAccess;
-		$this->isAdmin = $isAdmin;
-		$this->isArtist = $isArtist;
-		$this->imageName = $imageName;
-		$this->thumbnailName = $thumbnailName;
 	}
 
-	// Getter methods
 	public function getUserID(): int
 	{
 		return $this->userID;
@@ -48,11 +39,9 @@ class User
 		return $this->userPassword;
 	}
 
-	// Setter methods
-
-	public function getSalt(): string
+	public function hasAccess(): bool
 	{
-		return $this->salt;
+		return $this->hasAccess;
 	}
 
 	public function isAdmin(): bool
@@ -65,39 +54,31 @@ class User
 		return $this->isArtist;
 	}
 
-	public function getImageName(): string
+	public function getImageID(): ?int
 	{
-		return $this->imageName;
+		return $this->imageID;
 	}
 
-	public function getThumbnailName(): string
+	public function jsonSerialize(): array
 	{
-		return $this->thumbnailName;
+		return $this->toArray();
 	}
 
-	public function isHasAccess(): bool
+	/**
+	 * The password hash is never serialized. The email is only included when $includePrivate is true
+	 * (the user themselves or an admin).
+	 */
+	public function toArray(bool $includePrivate = false): array
 	{
-		return $this->hasAccess;
-	}
-
-	public function setHasAccess(bool $hasAccess): void
-	{
-		$this->hasAccess = $hasAccess;
-	}
-
-	public function json_encode(): array
-	{
-		return [
+		$data = [
 			'userID' => $this->userID,
 			'username' => $this->username,
-			'email' => $this->email,
-			'userPassword' => $this->userPassword,
-			'salt' => $this->salt,
 			'hasAccess' => $this->hasAccess,
 			'isAdmin' => $this->isAdmin,
 			'isArtist' => $this->isArtist,
-			'imageName' => $this->imageName,
-			'thumbnailName' => $this->thumbnailName
+			'imageID' => $this->imageID,
 		];
+		if ($includePrivate) $data['email'] = $this->email;
+		return $data;
 	}
 }
