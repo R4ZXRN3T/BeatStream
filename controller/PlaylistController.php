@@ -1,271 +1,187 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/Objects/Playlist.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Playlist.php";
 
-class PlaylistController
+class PlaylistController extends BaseController
 {
-	public static function insertPlaylist(Playlist $playlist): void
+	protected const TABLE = "playlist";
+	protected const ID = "playlistID";
+	public const DEFAULT_SORT = "name";
+	public const SORT_COLUMNS = [
+		"playlistid" => "playlist.playlistID",
+		"name" => "playlist.name",
+		"length" => "playlist.length",
+		"duration" => "playlist.duration",
+		"creatorid" => "playlist.creatorID",
+		"creatorname" => "sort_user.username",
+	];
+	protected const SORT_JOINS = "LEFT JOIN user sort_user ON sort_user.userID = playlist.creatorID";
+
+	public static function getPlaylistByID(int $playlistID): ?Playlist
 	{
-		do {
-			$newPlaylistID = rand();
-		} while (PlaylistController::IdExists($newPlaylistID));
-
-		$stmt = DBConn::getConn()->prepare("INSERT INTO playlist(playlistID, name, length, duration, imageName, thumbnailName, creatorID) VALUES (?, ?, ?, ?, ?, ?, ?)");
-
-		$imageName = $playlist->getImageName();
-		$thumbnailName = $playlist->getThumbnailName();
-		$name = $playlist->getName();
-		$length = $playlist->getLength();
-		$duration = $playlist->getDuration();
-		$creatorID = $playlist->getCreatorID();
-
-		$stmt->bind_param("isssiis", $newPlaylistID, $name, $length, $duration, $imageName, $thumbnailName, $creatorID);
-		$stmt->execute();
-		$stmt->close();
-
-		for ($i = 0; $i < count($playlist->getSongIDs()); $i++) {
-			$stmt = DBConn::getConn()->prepare("INSERT INTO in_playlist (playlistID, songID, songIndex) VALUES (?, ?, ?)");
-			$stmt->bind_param("iii", $newPlaylistID, $playlist->getSongIDs()[$i], $i);
-			$stmt->execute();
-			$stmt->close();
-		}
+		return self::getByID($playlistID);
 	}
 
-	public static function IdExists(int $playlistID): bool
+	/** @return Playlist[] */
+	public static function getUserPlaylists(int $userID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
-		$stmt = DBConn::getConn()->prepare("SELECT DISTINCT playlistID FROM playlist WHERE playlistID = ? LIMIT 1");
-		$stmt->bind_param("i", $playlistID);
-		$stmt->execute();
-		return $stmt->get_result()->num_rows > 0;
+		return self::hydrate(self::selectIDs("playlist.creatorID = ?", [$userID], $sortBy, $sortOrder, $limit, $offset));
 	}
 
-	public static function getPlaylistList(string $sortBy = "playlist.name ASC"): array
+	/** @return Playlist[] */
+	public static function hydrate(array $ids): array
 	{
-		$stmt = DBConn::getConn()->prepare("
-			SELECT playlist.playlistID, playlist.imageName, playlist.thumbnailName, playlist.name, playlist.length,
-			       playlist.duration, playlist.creatorID, user.username, song.songID, in_playlist.songIndex
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if ($ids === []) return [];
+		$placeholders = Database::placeholders(count($ids));
+
+		$rows = self::indexBy(Database::fetchAll("
+			SELECT playlist.*, user.username AS creatorName
 			FROM playlist
-			LEFT JOIN in_playlist ON playlist.playlistID = in_playlist.playlistID
-			LEFT JOIN song ON song.songID = in_playlist.songID
-			LEFT JOIN user ON playlist.creatorID = user.userID
-			ORDER BY $sortBy, in_playlist.songIndex;
-		");
+			LEFT JOIN user ON user.userID = playlist.creatorID
+			WHERE playlist.playlistID IN ($placeholders)", $ids), "playlistID");
+		$songs = self::groupBy(Database::fetchAll("
+			SELECT playlistID, songID FROM in_playlist
+			WHERE playlistID IN ($placeholders)
+			ORDER BY songIndex", $ids), "playlistID");
 
-		$stmt->execute();
-		$result = $stmt->get_result();
+		$playlists = [];
+		foreach ($ids as $id) {
+			if (!isset($rows[$id])) continue;
+			$row = $rows[$id];
+			$playlists[] = new Playlist(
+				(int)$row["playlistID"],
+				$row["name"] ?? "",
+				array_map('intval', array_column($songs[$id] ?? [], "songID")),
+				(int)$row["length"],
+				(int)$row["duration"],
+				self::nullableInt($row["imageID"]),
+				self::nullableInt($row["creatorID"]),
+				$row["creatorName"]
+			);
+		}
+		return $playlists;
+	}
 
-		$playlistList = [];
-		while ($row = $result->fetch_assoc()) {
-			$alreadyExists = false;
+	/**
+	 * Length and duration are calculated from the songs.
+	 * @return int the new playlistID
+	 */
+	public static function insertPlaylist(Playlist $playlist): int
+	{
+		if ($playlist->getCreatorID() !== null) self::assertIDsExist("user", "userID", [$playlist->getCreatorID()], "user");
+		self::assertIDsExist("song", "songID", $playlist->getSongIDs(), "song");
+		if ($playlist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$playlist->getImageID()], "image");
 
-			// Start with empty songs if there is no song for this playlist
-			$songIds = $row["songID"] ? [$row["songID"]] : [];
+		return Database::transaction(function () use ($playlist) {
+			$playlistID = Database::generateID("playlist", "playlistID");
+			Database::execute(
+				"INSERT INTO playlist (playlistID, name, length, duration, imageID, creatorID) VALUES (?, ?, 0, 0, ?, ?)",
+				[$playlistID, $playlist->getName(), $playlist->getImageID(), $playlist->getCreatorID()]
+			);
 
-			$newPlaylist = new Playlist($row["playlistID"], $row["name"], $songIds, $row["duration"], $row["length"],
-				$row["imageName"], $row["thumbnailName"], $row["creatorID"], $row["username"] ?? "Unknown");
-
-			for ($i = 0; $i < count($playlistList); $i++) {
-				if ($playlistList[$i]->getPlaylistID() == $newPlaylist->getPlaylistID()) {
-					$alreadyExists = true;
-					if ($row["songID"]) $playlistList[$i]->setSongIDs(array_merge($playlistList[$i]->getSongIDs(), $newPlaylist->getSongIDs()));
-					break;
-				}
+			foreach (array_values(array_unique($playlist->getSongIDs())) as $index => $songID) {
+				Database::execute("INSERT INTO in_playlist (songID, playlistID, songIndex) VALUES (?, ?, ?)", [$songID, $playlistID, $index]);
 			}
 
-			if (!$alreadyExists) $playlistList[] = $newPlaylist;
-		}
-
-		$stmt->close();
-		return $playlistList;
+			self::recalculate([$playlistID]);
+			return $playlistID;
+		});
 	}
 
+	/**
+	 * Recomputes length (number of songs) and duration (sum of song lengths in ms).
+	 * @param int[] $playlistIDs
+	 */
+	public static function recalculate(array $playlistIDs): void
+	{
+		foreach (array_unique($playlistIDs) as $playlistID) {
+			Database::execute("
+				UPDATE playlist SET
+					length = (SELECT COUNT(*) FROM in_playlist WHERE in_playlist.playlistID = ?),
+					duration = (SELECT COALESCE(SUM(song.songLength), 0) FROM in_playlist JOIN song ON song.songID = in_playlist.songID WHERE in_playlist.playlistID = ?)
+				WHERE playlistID = ?", [$playlistID, $playlistID, $playlistID]);
+		}
+	}
+
+	/**
+	 * Updates name and image and replaces the songs (in the given order). Length and duration are recalculated,
+	 * the previous image is deleted if nothing references it anymore. The creator can't be changed.
+	 */
+	public static function updatePlaylist(Playlist $playlist): void
+	{
+		$playlistID = $playlist->getPlaylistID();
+		self::assertIDsExist("playlist", "playlistID", [$playlistID], "playlist");
+		self::assertIDsExist("song", "songID", $playlist->getSongIDs(), "song");
+		if ($playlist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$playlist->getImageID()], "image");
+
+		Database::transaction(function () use ($playlist, $playlistID) {
+			$oldImageID = self::nullableInt(Database::fetchOne("SELECT imageID FROM playlist WHERE playlistID = ?", [$playlistID])["imageID"]);
+
+			Database::execute("UPDATE playlist SET name = ?, imageID = ? WHERE playlistID = ?", [$playlist->getName(), $playlist->getImageID(), $playlistID]);
+
+			Database::execute("DELETE FROM in_playlist WHERE playlistID = ?", [$playlistID]);
+			foreach (array_values(array_unique($playlist->getSongIDs())) as $index => $songID) {
+				Database::execute("INSERT INTO in_playlist (songID, playlistID, songIndex) VALUES (?, ?, ?)", [$songID, $playlistID, $index]);
+			}
+
+			self::recalculate([$playlistID]);
+			if ($oldImageID !== $playlist->getImageID()) ImageController::deleteIfUnused($oldImageID);
+		});
+	}
+
+	/**
+	 * Appends the song to the end of the playlist.
+	 * @return bool false if the song already is in the playlist
+	 */
+	public static function addSong(int $playlistID, int $songID): bool
+	{
+		self::assertIDsExist("playlist", "playlistID", [$playlistID], "playlist");
+		self::assertIDsExist("song", "songID", [$songID], "song");
+
+		return Database::transaction(function () use ($playlistID, $songID) {
+			if (Database::fetchOne("SELECT 1 FROM in_playlist WHERE playlistID = ? AND songID = ?", [$playlistID, $songID]) !== null) return false;
+
+			$nextIndex = (int)Database::fetchOne("SELECT COALESCE(MAX(songIndex) + 1, 0) AS nextIndex FROM in_playlist WHERE playlistID = ?", [$playlistID])["nextIndex"];
+			Database::execute("INSERT INTO in_playlist (songID, playlistID, songIndex) VALUES (?, ?, ?)", [$songID, $playlistID, $nextIndex]);
+			self::recalculate([$playlistID]);
+			return true;
+		});
+	}
+
+	/**
+	 * @return bool false if the song was not in the playlist
+	 */
+	public static function removeSong(int $playlistID, int $songID): bool
+	{
+		return Database::transaction(function () use ($playlistID, $songID) {
+			$removed = Database::execute("DELETE FROM in_playlist WHERE playlistID = ? AND songID = ?", [$playlistID, $songID]) > 0;
+			if ($removed) self::recalculate([$playlistID]);
+			return $removed;
+		});
+	}
 
 	public static function deletePlaylist(int $playlistID): void
 	{
-		$conn = DBConn::getConn();
-		$deleteImage = $conn->prepare("SELECT imageName, thumbnailName FROM playlist WHERE playlistID = ?");
-		$deleteImage->bind_param("i", $playlistID);
-		$deleteImage->execute();
-		$result = $deleteImage->get_result()->fetch_assoc();
-		if ($result) {
-			try {
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/playlist/large/" . $result['imageName']);
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/playlist/thumbnail/" . $result['thumbnailName']);
-			} catch (Exception) {
-			}
-		}
-		$deleteImage->close();
+		Database::transaction(function () use ($playlistID) {
+			$row = Database::fetchOne("SELECT imageID FROM playlist WHERE playlistID = ?", [$playlistID]);
+			if ($row === null) return;
 
-		$queries = [
-			"DELETE FROM in_playlist WHERE in_playlist.playlistID=?",
-			"DELETE FROM playlist WHERE playlist.playlistID=?"
+			Database::execute("DELETE FROM in_playlist WHERE playlistID = ?", [$playlistID]);
+			Database::execute("DELETE FROM playlist WHERE playlistID = ?", [$playlistID]);
+
+			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+		});
+	}
+
+	protected static function searchCondition(string $word): array
+	{
+		return [
+			"playlist.name LIKE ? OR playlist.playlistID = ?
+			OR playlist.creatorID IN (SELECT userID FROM user WHERE user.username LIKE ?)",
+			[self::like($word), (int)$word, self::like($word)],
 		];
-
-		foreach ($queries as $sql) {
-			$stmt = $conn->prepare($sql);
-			$stmt->bind_param("i", $playlistID);
-			$stmt->execute();
-			$stmt->close();
-		}
-	}
-
-	public static function getPlaylistById(int $playlistID): ?Playlist
-	{
-		$stmt = DBConn::getConn()->prepare("SELECT playlist.playlistID, playlist.imageName, playlist.thumbnailName, playlist.name, length, duration, creatorID, user.username, song.songID, songIndex
-		FROM playlist
-		LEFT JOIN in_playlist ON playlist.playlistID = in_playlist.playlistID
-		LEFT JOIN song ON song.songID = in_playlist.songID
-		LEFT JOIN user ON playlist.creatorID = user.userID
-		WHERE playlist.playlistID = ?
-		ORDER BY in_playlist.songIndex;");
-
-		$stmt->bind_param("i", $playlistID);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$playlist = null;
-		while ($row = $result->fetch_assoc()) {
-			if ($playlist === null) {
-				$playlist = new Playlist($row["playlistID"], $row["name"], $row["songID"] ? array($row["songID"]) : array(), $row["duration"], $row["length"], $row['imageName'], $row["thumbnailName"], $row["creatorID"], $row["username"] ?? "Unknown");
-			} else {
-				if ($row["songID"]) {
-					$playlist->setSongIDs(array_merge($playlist->getSongIDs(), array($row["songID"])));
-				}
-			}
-		}
-
-		$stmt->close();
-
-		return $playlist;
-	}
-
-	public static function searchPlaylist(string $query): array
-	{
-		$stmt = DBConn::getConn()->prepare("
-			SELECT DISTINCT playlist.playlistID
-			FROM playlist
-			LEFT JOIN user ON playlist.creatorID = user.userID
-			WHERE playlist.name LIKE CONCAT('%', ?, '%') OR user.username LIKE CONCAT('%', ?, '%')
-		");
-
-		$stmt->bind_param("ss", $query, $query);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$playlistIDs = [];
-		while ($row = $result->fetch_assoc()) {
-			$playlistIDs[] = $row["playlistID"];
-		}
-		$stmt->close();
-
-		$stmt = DBConn::getConn()->prepare("
-			SELECT playlist.playlistID, playlist.imageName, playlist.thumbnailName, playlist.name, playlist.length,
-			       playlist.duration, playlist.creatorID, user.username, song.songID, in_playlist.songIndex
-			FROM playlist
-			LEFT JOIN in_playlist ON playlist.playlistID = in_playlist.playlistID
-			LEFT JOIN song ON song.songID = in_playlist.songID
-			LEFT JOIN user ON playlist.creatorID = user.userID
-			WHERE playlist.playlistID IN (?)
-			ORDER BY in_playlist.songIndex;
-		");
-
-		$str = str_repeat('?,', count($playlistIDs) - 1) . '?';
-		$stmt->bind_param("s", $str);
-
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$playlistList = [];
-		while ($row = $result->fetch_assoc()) {
-			$alreadyExists = false;
-
-			// Start with empty songs if there is no song for this playlist
-			$songIds = $row["songID"] ? [$row["songID"]] : [];
-
-			$newPlaylist = new Playlist($row["playlistID"], $row["name"], $songIds, $row["duration"], $row["length"],
-				$row["imageName"], $row["thumbnailName"], $row["creatorID"], $row["username"] ?? "Unknown");
-
-			for ($i = 0; $i < count($playlistList); $i++) {
-				if ($playlistList[$i]->getPlaylistID() == $newPlaylist->getPlaylistID()) {
-					$alreadyExists = true;
-					if ($row["songID"]) $playlistList[$i]->setSongIDs(array_merge($playlistList[$i]->getSongIDs(), $newPlaylist->getSongIDs()));
-					break;
-				}
-			}
-
-			if (!$alreadyExists) $playlistList[] = $newPlaylist;
-		}
-
-		$stmt->close();
-		return $playlistList;
-	}
-
-	public static function getRandomPlaylists(int $count = 3): array
-	{
-		$stmt = DBConn::getConn()->prepare("
-			SELECT DISTINCT playlist.playlistID
-			FROM playlist
-			ORDER BY RAND()
-			LIMIT ?;
-		");
-
-		$stmt->bind_param("i", $count);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$playlistIDs = [];
-		while ($row = $result->fetch_assoc()) {
-			$playlistIDs[] = $row["playlistID"];
-		}
-		$stmt->close();
-
-		$placeholders = str_repeat('?,', count($playlistIDs) - 1) . '?';
-		$orderByCase = "CASE playlist.playlistID ";
-		for ($i = 0; $i < count($playlistIDs); $i++) {
-			$orderByCase .= "WHEN ? THEN $i ";
-		}
-		$orderByCase .= "END";
-
-		$stmt = DBConn::getConn()->prepare("
-			SELECT playlist.playlistID, playlist.imageName, playlist.thumbnailName, playlist.name, playlist.length,
-			       playlist.duration, playlist.creatorID, user.username, song.songID, in_playlist.songIndex
-			FROM playlist
-			LEFT JOIN in_playlist ON playlist.playlistID = in_playlist.playlistID
-			LEFT JOIN song ON song.songID = in_playlist.songID
-			LEFT JOIN user ON playlist.creatorID = user.userID
-			WHERE playlist.playlistID IN ($placeholders)
-			ORDER BY $orderByCase, in_playlist.songIndex;
-		");
-
-		$allParams = array_merge($playlistIDs, $playlistIDs);
-		$stmt->bind_param(str_repeat('i', count($allParams)), ...$allParams);
-
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$playlistList = [];
-		while ($row = $result->fetch_assoc()) {
-			$alreadyExists = false;
-
-			// Start with empty songs if there is no song for this playlist
-			$songIds = $row["songID"] ? [$row["songID"]] : [];
-
-			$newPlaylist = new Playlist($row["playlistID"], $row["name"], $songIds, $row["duration"], $row["length"],
-				$row["imageName"], $row["thumbnailName"], $row["creatorID"], $row["username"] ?? "Unknown");
-
-			for ($i = 0; $i < count($playlistList); $i++) {
-				if ($playlistList[$i]->getPlaylistID() == $newPlaylist->getPlaylistID()) {
-					$alreadyExists = true;
-					if ($row["songID"]) $playlistList[$i]->setSongIDs(array_merge($playlistList[$i]->getSongIDs(), $newPlaylist->getSongIDs()));
-					break;
-				}
-			}
-
-			if (!$alreadyExists) $playlistList[] = $newPlaylist;
-		}
-
-		$stmt->close();
-		return $playlistList;
 	}
 }

@@ -1,143 +1,128 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/Objects/Artist.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DescriptionController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Artist.php";
 
-class ArtistController
+class ArtistController extends BaseController
 {
+	protected const TABLE = "artist";
+	protected const ID = "artistID";
+	public const DEFAULT_SORT = "name";
+	public const SORT_COLUMNS = [
+		"artistid" => "artist.artistID",
+		"name" => "artist.name",
+		"activesince" => "artist.activeSince",
+		"userid" => "artist.userID",
+	];
 
-	public static function getArtistList(string $sortBy = "artist.name ASC"): array
+	/** @return Artist[] */
+	public static function hydrate(array $ids): array
 	{
-		$stmt = DBConn::getConn()->prepare("SELECT * FROM artist ORDER BY " . $sortBy . ";");
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if ($ids === []) return [];
 
-		$stmt->execute();
-		$result = $stmt->get_result();
+		$rows = self::indexBy(Database::fetchAll(
+			"SELECT * FROM artist WHERE artistID IN (" . Database::placeholders(count($ids)) . ")", $ids
+		), "artistID");
 
-		$artistList = array();
-		while ($row = $result->fetch_assoc()) {
-			$artistList[] = new Artist($row["artistID"], $row["name"], $row["imageName"], $row["thumbnailName"], $row["activeSince"], $row["userID"]);
+		$artists = [];
+		foreach ($ids as $id) {
+			if (!isset($rows[$id])) continue;
+			$row = $rows[$id];
+			$artists[] = new Artist(
+				(int)$row["artistID"],
+				$row["name"],
+				$row["activeSince"],
+				self::nullableInt($row["descriptionID"]),
+				self::nullableInt($row["imageID"]),
+				self::nullableInt($row["userID"])
+			);
 		}
-
-		$stmt->close();
-
-		return $artistList;
-	}
-
-	public static function insertArtist(Artist $artist): void
-	{
-		// Generate unique artist ID
-		do {
-			$newArtistID = rand();
-		} while (self::IdExists($newArtistID));
-
-		if (!UserController::IdExists($artist->getUserID())) return;
-
-		$stmt = DBConn::getConn()->prepare("INSERT INTO artist (artistID, name, activeSince, userID, imageName, thumbnailName) VALUES (?, ?, ?, ?, ?, ?)");
-
-		// Store values in variables to avoid reference errors
-		$artistName = $artist->getName();
-		$imageName = $artist->getImageName();
-		$thumbnailName = $artist->getThumbnailName();
-		$activeSinceStr = $artist->getActiveSince()->format("Y-m-d");
-		$userID = $artist->getUserID();
-
-		$stmt->bind_param("ississ", $newArtistID, $artistName, $activeSinceStr, $userID, $imageName, $thumbnailName);
-		$stmt->execute();
-		$stmt->close();
-
-		$stmt = DBConn::getConn()->prepare("UPDATE user SET isArtist = TRUE WHERE userID = ?");
-		$stmt->bind_param("i", $userID);
-		$stmt->execute();
-		$stmt->close();
-	}
-
-	public static function IdExists(int $artistID): bool
-	{
-		$stmt = DBConn::getConn()->prepare("SELECT DISTINCT artistID FROM artist WHERE artistID = ? LIMIT 1");
-		$stmt->bind_param("i", $artistID);
-		$stmt->execute();
-		return $stmt->get_result()->num_rows > 0;
-	}
-
-	public static function deleteArtist(int $artistID): void
-	{
-		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
-
-		$conn = DBConn::getConn();
-
-		// Get image name for deletion
-		$deleteImage = $conn->prepare("SELECT imageName, thumbnailName FROM artist WHERE artistID = ?");
-		$deleteImage->bind_param("i", $artistID);
-		$deleteImage->execute();
-		$result = $deleteImage->get_result();
-		if ($row = $result->fetch_assoc()) {
-			try {
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/artist/large/" . $row['imageName']);
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/artist/thumbnail/" . $row['thumbnailName']);
-			} catch (Exception) {
-			}
-		}
-		$deleteImage->close();
-
-		// Delete associated songs
-		$stmt = $conn->prepare("SELECT songID FROM releases_song WHERE artistID = ?");
-		$stmt->bind_param("i", $artistID);
-		$stmt->execute();
-		$result = $stmt->get_result();
-		while ($row = $result->fetch_assoc()) {
-			SongController::deleteSong($row['songID']);
-		}
-		$stmt->close();
-
-		// Delete releases_song, albums, etc.
-		$queries = [
-			"DELETE FROM in_album WHERE albumID IN (SELECT albumID FROM releases_album WHERE artistID = ?)",
-			"DELETE FROM releases_album WHERE artistID = ?",
-			"DELETE FROM album WHERE albumID IN (SELECT albumID FROM releases_album WHERE artistID = ?)",
-			"UPDATE user SET isArtist = FALSE WHERE userID = (SELECT userID FROM artist WHERE artistID = ?)",
-			"DELETE FROM artist WHERE artistID = ?"
-		];
-		foreach ($queries as $sql) {
-			$stmt = $conn->prepare($sql);
-			$stmt->bind_param("i", $artistID);
-			$stmt->execute();
-			$stmt->close();
-		}
+		return $artists;
 	}
 
 	public static function getArtistByID(int $artistID): ?Artist
 	{
-		$stmt = DBConn::getConn()->prepare("SELECT * FROM artist WHERE artistID = ? LIMIT 1");
-		$stmt->bind_param("i", $artistID);
-		$stmt->execute();
-		$result = $stmt->get_result();
+		return self::getByID($artistID);
+	}
 
-		if ($row = $result->fetch_assoc()) {
-			$artist = new Artist($row["artistID"], $row["name"], $row["imageName"], $row["thumbnailName"], $row["activeSince"], $row["userID"]);
-			$stmt->close();
-			return $artist;
-		} else {
-			$stmt->close();
-			return null;
+	/**
+	 * The artist's descriptionID is ignored, $description is stored as a new description row instead.
+	 * @return int the new artistID
+	 * @throws InvalidArgumentException if the linked user does not exist or already has an artist profile
+	 */
+	public static function insertArtist(Artist $artist, ?string $description = null): int
+	{
+		$userID = $artist->getUserID();
+		if ($userID !== null) {
+			self::assertIDsExist("user", "userID", [$userID], "user");
+			if (self::getArtistByUserID($userID) !== null) throw new InvalidArgumentException("User $userID already has an artist profile");
+		}
+		if ($artist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$artist->getImageID()], "image");
+
+		return Database::transaction(function () use ($artist, $userID, $description) {
+			$artistID = Database::generateID("artist", "artistID");
+			$descriptionID = DescriptionController::insertText($description);
+			Database::execute(
+				"INSERT INTO artist (artistID, name, activeSince, descriptionID, imageID, userID) VALUES (?, ?, ?, ?, ?, ?)",
+				[$artistID, $artist->getName(), $artist->getActiveSince()?->format("Y-m-d"), $descriptionID, $artist->getImageID(), $userID]
+			);
+			if ($userID !== null) Database::execute("UPDATE user SET isArtist = TRUE WHERE userID = ?", [$userID]);
+			return $artistID;
+		});
+	}
+
+	public static function getArtistByUserID(int $userID): ?Artist
+	{
+		$artistID = Database::fetchOne("SELECT artistID FROM artist WHERE userID = ? LIMIT 1", [$userID])["artistID"] ?? null;
+		return $artistID === null ? null : self::getByID((int)$artistID);
+	}
+
+	/**
+	 * Moves activeSince back to $releaseDate for every artist that has no earlier date yet.
+	 * @param int[] $artistIDs
+	 */
+	public static function updateActiveSince(array $artistIDs, ?string $releaseDate): void
+	{
+		if ($releaseDate === null) return;
+		foreach (array_unique($artistIDs) as $artistID) {
+			Database::execute(
+				"UPDATE artist SET activeSince = ? WHERE artistID = ? AND (activeSince IS NULL OR activeSince > ?)",
+				[$releaseDate, $artistID, $releaseDate]
+			);
 		}
 	}
 
-	public static function searchArtist(string $query): array
+	/**
+	 * Deletes the artist. Songs and albums on which they are the only credited artist are deleted,
+	 * on collaborations only their credit is removed.
+	 */
+	public static function deleteArtist(int $artistID): void
 	{
-		$stmt = DBConn::getConn()->prepare("
-			SELECT * FROM artist
-			WHERE name LIKE CONCAT('%', ?, '%')
-			ORDER BY name
-		");
-		$stmt->bind_param("s", $query);
-		$stmt->execute();
-		$result = $stmt->get_result();
+		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/SongController.php";
+		require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/AlbumController.php";
 
-		$artistList = [];
-		while ($row = $result->fetch_assoc()) {
-			$artistList[] = new Artist($row["artistID"], $row["name"], $row["imageName"], $row["thumbnailName"], $row["activeSince"], $row["userID"]);
-		}
-		$stmt->close();
-		return $artistList;
+		Database::transaction(function () use ($artistID) {
+			$row = Database::fetchOne("SELECT imageID, userID, descriptionID FROM artist WHERE artistID = ?", [$artistID]);
+			if ($row === null) return;
+
+			foreach (AlbumController::getSoleArtistAlbumIDs($artistID) as $albumID) AlbumController::deleteAlbum($albumID);
+			foreach (SongController::getSoleArtistSongIDs($artistID) as $songID) SongController::deleteSong($songID);
+
+			Database::execute("DELETE FROM releases_song WHERE artistID = ?", [$artistID]);
+			Database::execute("DELETE FROM releases_album WHERE artistID = ?", [$artistID]);
+			Database::execute("DELETE FROM artist WHERE artistID = ?", [$artistID]);
+			DescriptionController::deleteText(self::nullableInt($row["descriptionID"]));
+
+			if ($row["userID"] !== null) Database::execute("UPDATE user SET isArtist = FALSE WHERE userID = ?", [(int)$row["userID"]]);
+			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+		});
+	}
+
+	protected static function searchCondition(string $word): array
+	{
+		return ["artist.name LIKE ? OR artist.artistID = ?", [self::like($word), (int)$word]];
 	}
 }

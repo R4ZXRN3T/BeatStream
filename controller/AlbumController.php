@@ -1,390 +1,235 @@
 <?php
 
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/Objects/Album.php";
-require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/BaseController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ArtistController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/ImageController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/controller/DescriptionController.php";
+require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/objects/Album.php";
 
-class AlbumController
+class AlbumController extends BaseController
 {
-	public static function insertAlbum(Album $album): void
-	{
-		do {
-			$newAlbumID = rand();
-		} while (AlbumController::IdExists($newAlbumID));
-
-		$name = $album->getName();
-		$imageName = $album->getImageName();
-		$thumbnailName = $album->getThumbnailName();
-		$originalImageName = $album->getOriginalImageName();
-		$length = $album->getLength();
-		$duration = $album->getDuration();
-		$releaseDate = $album->getReleaseDate()->format("Y-m-d");
-		$isSingle = (int)$album->isSingle();
-
-		$sqlAlbum = "INSERT INTO album (albumID, title, length, duration, releaseDate, isSingle, imageName, thumbnailName, originalImageName) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-		$stmt = DBConn::getConn()->prepare($sqlAlbum);
-
-		$stmt->bind_param("isiisisss", $newAlbumID, $name, $length, $duration, $releaseDate, $isSingle, $imageName, $thumbnailName, $originalImageName);
-		$stmt->execute();
-		$stmt->close();
-
-		$artistsInAlbum = $album->getArtistIDs();
-
-		for ($j = 0; $j < count($artistsInAlbum); $j++) {
-			$stmt = DBConn::getConn()->prepare("SELECT activeSince FROM artist WHERE artistID = ?");
-			$stmt->bind_param("i", $artistsInAlbum[$j]);
-			$stmt->execute();
-			$result = $stmt->get_result();
-			$row = $result->fetch_assoc();
-			$stmt->close();
-			if ($row["activeSince"] == NULL) {
-				$stmt = DBConn::getConn()->prepare("UPDATE artist SET activeSince = ? WHERE artistID = ?");
-				$stmt->bind_param("si", $releaseDate, $artistsInSong[$j]);
-				$stmt->execute();
-				$stmt->close();
-			} elseif (strtotime($releaseDate) < strtotime($row["activeSince"])) {
-				$stmt = DBConn::getConn()->prepare("UPDATE artist SET activeSince = ? WHERE artistID = ?");
-				$stmt->bind_param("si", $releaseDate, $artistsInSong[$j]);
-				$stmt->execute();
-				$stmt->close();
-			}
-
-			$stmt = DBConn::getConn()->prepare("INSERT INTO releases_album (artistID, albumID, artistIndex) VALUES (?, ?, ?)");
-			$stmt->bind_param("iii", $artistsInAlbum[$j], $newAlbumID, $j);
-			$stmt->execute();
-			$stmt->close();
-		}
-		for ($i = 0; $i < count($album->getSongIDs()); $i++) {
-			$stmt = DBConn::getConn()->prepare("INSERT INTO in_album (songID, albumID, songIndex) VALUES (?, ?, ?)");
-			$stmt->bind_param("iii", $album->getSongIDs()[$i], $newAlbumID, $i);
-			$stmt->execute();
-			$stmt->close();
-		}
-	}
-
-	public static function IdExists(int $albumID): bool
-	{
-		$stmt = DBConn::getConn()->prepare("SELECT DISTINCT albumID FROM album WHERE albumID = ? LIMIT 1");
-		$stmt->bind_param("i", $albumID);
-		$stmt->execute();
-		return $stmt->get_result()->num_rows > 0;
-	}
-
-	public static function getAlbumList(string $sortBy = "album.title ASC"): array
-	{
-		$stmt = DBConn::getConn()->prepare("SELECT album.albumID, title, name, album.imageName, album.thumbnailName, album.originalImageName, length, duration, album.releaseDate, artist.artistID, album.isSingle
-		FROM album, artist, releases_album
-		WHERE releases_album.artistID = artist.artistID
-		AND album.albumID = releases_album.albumID
-		ORDER BY " . $sortBy . ", releases_album.artistIndex;");
-
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumList = array();
-		while ($row = $result->fetch_assoc()) {
-			$newAlbum = new Album($row["albumID"], $row["title"], array(), array($row["name"]), array($row['artistID']), $row["imageName"], $row["thumbnailName"], $row["length"], $row["duration"], $row["releaseDate"], (bool)$row["isSingle"], $row["originalImageName"] ?? "");
-			$alreadyExists = false;
-
-			for ($i = 0; $i < count($albumList); $i++) {
-				if ($albumList[$i]->getAlbumID() == $newAlbum->getAlbumID()) {
-					$alreadyExists = true;
-					$albumList[$i]->setArtists(array_merge($albumList[$i]->getArtists(), $newAlbum->getArtists()));
-					$albumList[$i]->setArtistIDs(array_merge($albumList[$i]->getArtistIDs(), $newAlbum->getArtistIDs()));
-				}
-			}
-			if (!$alreadyExists) $albumList[] = $newAlbum;
-		}
-		$stmt->close();
-		self::fetchAlbumSongs($albumList);
-
-		return $albumList;
-	}
-
-	/**
-	 * @param array $albumList
-	 * @return void
-	 */
-	private static function fetchAlbumSongs(array $albumList): void
-	{
-		$stmt = DBConn::getConn()->prepare("SELECT album.albumID, in_album.songID, in_album.songIndex
-                                   FROM in_album, album
-                                   WHERE in_album.albumId = album.albumID
-                                   ORDER BY album.albumID, in_album.songIndex");
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumSongs = [];
-		while ($row = $result->fetch_assoc()) {
-			$albumID = $row['albumID'];
-			if (!isset($albumSongs[$albumID])) {
-				$albumSongs[$albumID] = [];
-			}
-			$albumSongs[$albumID][] = $row['songID'];
-		}
-
-		foreach ($albumSongs as $albumID => $songs) {
-			for ($i = 0; $i < count($albumList); $i++) {
-				if ($albumList[$i]->getAlbumID() == $albumID) {
-					$albumList[$i]->setSongIDs($songs);
-					break;
-				}
-			}
-		}
-		$stmt->close();
-	}
-
-	public static function getArtistAlbums(int $artistID, string $sortBy = "album.releaseDate DESC"): array
-	{
-		$stmt = DBConn::getConn()->prepare("
-			SELECT album.albumID
-			FROM album, releases_album, artist
-			WHERE releases_album.artistID = artist.artistID
-			AND album.albumID = releases_album.albumID
-			AND artist.artistID = ?
-			ORDER BY " . $sortBy . ", releases_album.artistIndex;
-		");
-
-		$stmt->bind_param("i", $artistID);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumIDs = [];
-		while ($row = $result->fetch_assoc()) {
-			$albumIDs[] = $row['albumID'];
-		}
-
-		if (empty($albumIDs)) {
-			return [];
-		}
-
-		$stmt = DBConn::getConn()->prepare("
-			SELECT album.albumID, title, name, album.imageName, album.thumbnailName, album.originalImageName, length, duration, album.releaseDate, artist.artistID, album.isSingle
-			FROM album, artist, releases_album
-			WHERE album.albumID = releases_album.albumID
-			AND releases_album.artistID = artist.artistID
-			AND album.albumID IN (" . implode(',', $albumIDs) . ")
-			ORDER BY " . $sortBy . ", releases_album.artistIndex;
-		");
-
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumList = array();
-		while ($row = $result->fetch_assoc()) {
-			$newAlbum = new Album($row["albumID"], $row["title"], array(), array($row["name"]), array($row['artistID']), $row["imageName"], $row["thumbnailName"], $row["length"], $row["duration"], $row["releaseDate"], (bool)$row["isSingle"], $row["originalImageName"] ?? "");
-			$alreadyExists = false;
-
-			for ($i = 0; $i < count($albumList); $i++) {
-				if ($albumList[$i]->getAlbumID() == $newAlbum->getAlbumID()) {
-					$alreadyExists = true;
-					$albumList[$i]->setArtists(array_merge($albumList[$i]->getArtists(), $newAlbum->getArtists()));
-					$albumList[$i]->setArtistIDs(array_merge($albumList[$i]->getArtistIDs(), $newAlbum->getArtistIDs()));
-				}
-			}
-			if (!$alreadyExists) $albumList[] = $newAlbum;
-		}
-
-		$stmt->close();
-		self::fetchAlbumSongs($albumList);
-
-		return $albumList;
-	}
+	protected const TABLE = "album";
+	protected const ID = "albumID";
+	public const DEFAULT_SORT = "title";
+	public const SORT_COLUMNS = [
+		"albumid" => "album.albumID",
+		"title" => "album.title",
+		"artistname" => "sort_artist.name",
+		"releasedate" => "album.releaseDate",
+		"issingle" => "album.isSingle",
+		"length" => "album.length",
+		"duration" => "album.duration",
+		"labelname" => "sort_label.name",
+		"catalognumber" => "album.catalogNumber",
+	];
+	protected const SORT_JOINS = "
+		LEFT JOIN releases_album sort_ra ON sort_ra.albumID = album.albumID AND sort_ra.artistIndex = 0
+		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_ra.artistID
+		LEFT JOIN label sort_label ON sort_label.labelID = album.labelID";
+	protected const RANDOM_WHERE = "album.isSingle = 0";
 
 	public static function getAlbumByID(int $albumID): ?Album
 	{
-		// Get album basic info and artists
-		$stmt = DBConn::getConn()->prepare("
-			SELECT album.albumID, title, name, album.imageName, album.thumbnailName, album.originalImageName, length, duration, album.releaseDate, artist.artistID, album.isSingle
-			FROM album, artist, releases_album
-			WHERE releases_album.artistID = artist.artistID
-			AND album.albumID = releases_album.albumID
-			AND album.albumID = ?
-			ORDER BY releases_album.artistIndex
-    	");
-
-		$stmt->bind_param("i", $albumID);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		if ($result->num_rows === 0) {
-			$stmt->close();
-			return null;
-		}
-
-		$artists = array();
-		$artistIDs = array();
-		$albumData = null;
-
-		while ($row = $result->fetch_assoc()) {
-			if (!$albumData) {
-				$albumData = $row;
-			}
-			$artists[] = $row["name"];
-			$artistIDs[] = $row['artistID'];
-		}
-		$stmt->close();
-
-		// Get song IDs for this album
-		$stmt = DBConn::getConn()->prepare("
-			SELECT songID
-			FROM in_album
-			WHERE albumID = ?
-			ORDER BY songIndex
-		");
-
-		$stmt->bind_param("i", $albumID);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$songIDs = array();
-		while ($row = $result->fetch_assoc()) {
-			$songIDs[] = $row['songID'];
-		}
-		$stmt->close();
-
-		return new Album($albumData["albumID"], $albumData["title"], $songIDs, $artists, $artistIDs, $albumData["imageName"], $albumData["thumbnailName"], $albumData["length"], $albumData["duration"], $albumData["releaseDate"], (bool)$albumData["isSingle"], $albumData["originalImageName"] ?? "");
+		return self::getByID($albumID);
 	}
 
-	public static function getRandomAlbums(int $limit = 3): array
+	/** @return Album[] */
+	public static function getArtistAlbums(int $artistID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
 	{
-		// First get random album IDs
-		$stmt = DBConn::getConn()->prepare("
-			SELECT DISTINCT album.albumID
-			FROM album
-			WHERE isSingle = 0
-			ORDER BY RAND()
-			LIMIT ?
-		");
-		$stmt->bind_param("i", $limit);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumIDs = [];
-		while ($row = $result->fetch_assoc()) {
-			$albumIDs[] = $row['albumID'];
-		}
-		$stmt->close();
-
-		if (empty($albumIDs)) {
-			return [];
-		}
-
-		// Then get all data for those albums
-		$placeholders = str_repeat('?,', count($albumIDs) - 1) . '?';
-		$stmt = DBConn::getConn()->prepare("
-			SELECT album.albumID, title, name, album.imageName, album.thumbnailName, album.originalImageName, length, duration, album.releaseDate, artist.artistID, album.isSingle
-			FROM album, artist, releases_album
-			WHERE releases_album.artistID = artist.artistID
-			AND album.albumID = releases_album.albumID
-			AND album.albumID IN ($placeholders)
-			ORDER BY album.albumID, releases_album.artistIndex;
-		");
-		$stmt->bind_param(str_repeat('i', count($albumIDs)), ...$albumIDs);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumList = array();
-		while ($row = $result->fetch_assoc()) {
-			$newAlbum = new Album($row["albumID"], $row["title"], array(), array($row["name"]), array($row['artistID']), $row["imageName"], $row["thumbnailName"], $row["length"], $row["duration"], $row["releaseDate"], (bool)$row["isSingle"], $row["originalImageName"] ?? "");
-			$alreadyExists = false;
-
-			for ($i = 0; $i < count($albumList); $i++) {
-				if ($albumList[$i]->getAlbumID() == $newAlbum->getAlbumID()) {
-					$alreadyExists = true;
-					$albumList[$i]->setArtists(array_merge($albumList[$i]->getArtists(), $newAlbum->getArtists()));
-					$albumList[$i]->setArtistIDs(array_merge($albumList[$i]->getArtistIDs(), $newAlbum->getArtistIDs()));
-				}
-			}
-			if (!$alreadyExists) $albumList[] = $newAlbum;
-		}
-		$stmt->close();
-
-		self::fetchAlbumSongs($albumList);
-
-		return $albumList;
+		return self::hydrate(self::selectIDs(
+			"album.albumID IN (SELECT albumID FROM releases_album WHERE artistID = ?)", [$artistID],
+			$sortBy, $sortOrder, $limit, $offset
+		));
 	}
 
+	/** @return Album[] */
+	public static function hydrate(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if ($ids === []) return [];
+		$placeholders = Database::placeholders(count($ids));
+
+		$rows = self::indexBy(Database::fetchAll("
+			SELECT album.*, label.name AS labelName
+			FROM album
+			LEFT JOIN label ON label.labelID = album.labelID
+			WHERE album.albumID IN ($placeholders)", $ids), "albumID");
+		$artists = self::groupBy(Database::fetchAll("
+			SELECT releases_album.albumID, artist.artistID, artist.name
+			FROM releases_album
+			JOIN artist ON artist.artistID = releases_album.artistID
+			WHERE releases_album.albumID IN ($placeholders)
+			ORDER BY releases_album.artistIndex", $ids), "albumID");
+		$songs = self::groupBy(Database::fetchAll("
+			SELECT albumID, songID FROM in_album
+			WHERE albumID IN ($placeholders)
+			ORDER BY songIndex", $ids), "albumID");
+
+		$albums = [];
+		foreach ($ids as $id) {
+			if (!isset($rows[$id])) continue;
+			$row = $rows[$id];
+			$albumArtists = $artists[$id] ?? [];
+
+			$albums[] = new Album(
+				(int)$row["albumID"],
+				$row["title"] ?? "",
+				array_map('intval', array_column($songs[$id] ?? [], "songID")),
+				array_column($albumArtists, "name"),
+				array_map('intval', array_column($albumArtists, "artistID")),
+				(int)$row["length"],
+				(int)$row["duration"],
+				$row["releaseDate"],
+				self::nullableInt($row["descriptionID"]),
+				(bool)$row["isSingle"],
+				self::nullableInt($row["labelID"]),
+				$row["labelName"],
+				$row["catalogNumber"],
+				self::nullableInt($row["imageID"])
+			);
+		}
+		return $albums;
+	}
+
+	/** @return Album[] */
+	public static function getLabelAlbums(int $labelID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
+	{
+		return self::hydrate(self::selectIDs("album.labelID = ?", [$labelID], $sortBy, $sortOrder, $limit, $offset));
+	}
+
+	/**
+	 * All albums containing the song, earliest release first.
+	 * @return Album[]
+	 */
+	public static function getSongAlbums(int $songID): array
+	{
+		return self::hydrate(Database::fetchIDs("
+			SELECT in_album.albumID
+			FROM in_album
+			JOIN album ON album.albumID = in_album.albumID
+			WHERE in_album.songID = ?
+			ORDER BY album.releaseDate, album.albumID", [$songID]));
+	}
+
+	/**
+	 * The earliest released album containing the song.
+	 * @return array{album: Album, index: int}|null index is the song's position on the album
+	 */
+	public static function getSongAlbum(int $songID): ?array
+	{
+		$row = Database::fetchOne("
+			SELECT in_album.albumID, in_album.songIndex
+			FROM in_album
+			JOIN album ON album.albumID = in_album.albumID
+			WHERE in_album.songID = ?
+			ORDER BY album.releaseDate, album.albumID
+			LIMIT 1", [$songID]);
+		if ($row === null) return null;
+
+		$album = self::getByID((int)$row["albumID"]);
+		return $album === null ? null : ["album" => $album, "index" => (int)$row["songIndex"]];
+	}
+
+	/**
+	 * Inserts the album with its artist credits and track list. Length and duration are calculated from the songs.
+	 * The album's descriptionID is ignored, $description is stored as a new description row instead.
+	 * @return int the new albumID
+	 */
+	public static function insertAlbum(Album $album, ?string $description = null): int
+	{
+		if ($album->getArtistIDs() === []) throw new InvalidArgumentException("An album needs at least one artist");
+		self::assertIDsExist("artist", "artistID", $album->getArtistIDs(), "artist");
+		self::assertIDsExist("song", "songID", $album->getSongIDs(), "song");
+		if ($album->getLabelID() !== null) self::assertIDsExist("label", "labelID", [$album->getLabelID()], "label");
+		if ($album->getImageID() !== null) self::assertIDsExist("image", "imageID", [$album->getImageID()], "image");
+
+		return Database::transaction(function () use ($album, $description) {
+			$albumID = Database::generateID("album", "albumID");
+			$descriptionID = DescriptionController::insertText($description);
+			$releaseDate = $album->getReleaseDate()?->format("Y-m-d");
+
+			Database::execute(
+				"INSERT INTO album (albumID, title, length, duration, releaseDate, descriptionID, isSingle, labelID, catalogNumber, imageID)
+				VALUES (?, ?, 0, 0, ?, ?, ?, ?, ?, ?)",
+				[
+					$albumID, $album->getTitle(), $releaseDate, $descriptionID, $album->isSingle(),
+					$album->getLabelID(), $album->getCatalogNumber(), $album->getImageID()
+				]
+			);
+
+			foreach (array_values(array_unique($album->getArtistIDs())) as $index => $artistID) {
+				Database::execute("INSERT INTO releases_album (artistID, albumID, artistIndex) VALUES (?, ?, ?)", [$artistID, $albumID, $index]);
+			}
+			foreach (array_values(array_unique($album->getSongIDs())) as $index => $songID) {
+				Database::execute("INSERT INTO in_album (songID, albumID, songIndex) VALUES (?, ?, ?)", [$songID, $albumID, $index]);
+			}
+
+			self::recalculate([$albumID]);
+			ArtistController::updateActiveSince($album->getArtistIDs(), $releaseDate);
+
+			return $albumID;
+		});
+	}
+
+	/**
+	 * Recomputes length (number of songs) and duration (sum of song lengths in ms).
+	 * @param int[] $albumIDs
+	 */
+	public static function recalculate(array $albumIDs): void
+	{
+		foreach (array_unique($albumIDs) as $albumID) {
+			Database::execute("
+				UPDATE album SET
+					length = (SELECT COUNT(*) FROM in_album WHERE in_album.albumID = ?),
+					duration = (SELECT COALESCE(SUM(song.songLength), 0) FROM in_album JOIN song ON song.songID = in_album.songID WHERE in_album.albumID = ?)
+				WHERE albumID = ?", [$albumID, $albumID, $albumID]);
+		}
+	}
+
+	/**
+	 * Deletes the album, its description and its image (if unused elsewhere). The songs themselves are kept.
+	 */
 	public static function deleteAlbum(int $albumID): void
 	{
-		$conn = DBConn::getConn();
-		$deleteImage = $conn->prepare("SELECT imageName, thumbnailName FROM album WHERE albumID = ?");
-		$deleteImage->bind_param("i", $albumID);
-		$deleteImage->execute();
+		Database::transaction(function () use ($albumID) {
+			$row = Database::fetchOne("SELECT imageID, descriptionID FROM album WHERE albumID = ?", [$albumID]);
+			if ($row === null) return;
 
-		$result = $deleteImage->get_result()->fetch_assoc();
-		if ($result) {
-			try {
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/album/large/" . $result['imageName']);
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/album/thumbnail/" . $result['thumbnailName']);
-				unlink($GLOBALS['PROJECT_ROOT_DIR'] . "/images/album/original/" . $result['originalImageName']);
-			} catch (Exception) {
-			}
-		}
-		$deleteImage->close();
+			Database::execute("DELETE FROM in_album WHERE albumID = ?", [$albumID]);
+			Database::execute("DELETE FROM releases_album WHERE albumID = ?", [$albumID]);
+			Database::execute("DELETE FROM album WHERE albumID = ?", [$albumID]);
+			DescriptionController::deleteText(self::nullableInt($row["descriptionID"]));
 
-		$queries = [
-			"DELETE FROM in_album WHERE in_album.albumID=?",
-			"DELETE FROM releases_album WHERE releases_album.albumID=?",
-			"DELETE FROM album WHERE album.albumID=?"
-		];
-
-		foreach ($queries as $sql) {
-			$stmt = $conn->prepare($sql);
-			$stmt->bind_param("i", $albumID);
-			$stmt->execute();
-			$stmt->close();
-		}
+			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+		});
 	}
 
-	public static function searchAlbum(string $query): array
+	/**
+	 * Albums on which the given artist is the only credited artist.
+	 * @return int[]
+	 */
+	public static function getSoleArtistAlbumIDs(int $artistID): array
 	{
-		$words = preg_split('/\s+/', trim($query));
-		if (empty($words)) return [];
+		return Database::fetchIDs("
+			SELECT albumID FROM releases_album
+			WHERE artistID = ?
+			AND albumID NOT IN (SELECT albumID FROM releases_album WHERE artistID <> ?)", [$artistID, $artistID]);
+	}
 
-		// Build dynamic WHERE clause
-		$where = [];
-		$params = [];
-		$types = '';
-		foreach ($words as $word) {
-			$where[] = "(album.title LIKE CONCAT('%', ?, '%') OR artist.name LIKE CONCAT('%', ?, '%'))";
-			$params[] = $word;
-			$params[] = $word;
-			$types .= 'ss';
-		}
-		$whereClause = implode(' AND ', $where);
-
-		$sql = "
-			SELECT album.albumID, title, artist.name, album.imageName, album.thumbnailName, album.originalImageName, length, duration, album.releaseDate, artist.artistID, album.isSingle
-    		FROM album
-    		JOIN releases_album ON album.albumID = releases_album.albumID
-    		JOIN artist ON artist.artistID = releases_album.artistID
-    		WHERE $whereClause
-    		ORDER BY album.title, releases_album.artistIndex;
-		";
-
-		$stmt = DBConn::getConn()->prepare($sql);
-		$stmt->bind_param($types, ...$params);
-		$stmt->execute();
-		$result = $stmt->get_result();
-
-		$albumList = array();
-		while ($row = $result->fetch_assoc()) {
-			$newAlbum = new Album($row["albumID"], $row["title"], array(), array($row["name"]), array($row['artistID']), $row["imageName"], $row["thumbnailName"], $row["length"], $row["duration"], $row["releaseDate"], (bool)$row["isSingle"], $row["originalImageName"] ?? "");
-			$alreadyExists = false;
-
-			for ($i = 0; $i < count($albumList); $i++) {
-				if ($albumList[$i]->getAlbumID() == $newAlbum->getAlbumID()) {
-					$alreadyExists = true;
-					$albumList[$i]->setArtists(array_merge($albumList[$i]->getArtists(), $newAlbum->getArtists()));
-					$albumList[$i]->setArtistIDs(array_merge($albumList[$i]->getArtistIDs(), $newAlbum->getArtistIDs()));
-				}
-			}
-			if (!$alreadyExists) $albumList[] = $newAlbum;
-		}
-		$stmt->close();
-
-		self::fetchAlbumSongs($albumList);
-
-		return $albumList;
+	protected static function searchCondition(string $word): array
+	{
+		return [
+			"album.title LIKE ? OR album.catalogNumber = ? OR album.albumID = ?
+			OR album.albumID IN (
+				SELECT releases_album.albumID FROM releases_album
+				JOIN artist ON artist.artistID = releases_album.artistID
+				WHERE artist.name LIKE ?)
+			OR album.albumID IN (
+				SELECT in_album.albumID FROM in_album
+				JOIN song ON song.songID = in_album.songID
+				WHERE song.title LIKE ?)
+			OR album.labelID IN (SELECT labelID FROM label WHERE label.name LIKE ?)",
+			[self::like($word), $word, (int)$word, self::like($word), self::like($word), self::like($word)],
+		];
 	}
 }
