@@ -64,20 +64,20 @@ All list, search and `.../songs` / `.../albums` endpoints accept:
 Sort keys: `songID`, `title` (default), `artistName` (first credited artist), `genre`, `releaseDate`, `length`,
 `playcount`, `isrc`. Search matches title, artist names, exact ISRC and exact ID.
 
-| Field         | Type              | Description                                |
-|---------------|-------------------|--------------------------------------------|
-| `songID`      | ID                |                                            |
-| `title`       | string            |                                            |
-| `artists`     | array of strings  | Credited artist names, same order as below |
-| `artistIDs`   | array of IDs      |                                            |
-| `genre`       | string \| null    |                                            |
-| `releaseDate` | date \| null      |                                            |
-| `songLength`  | integer           | Milliseconds                               |
-| `audioID`     | ID \| null        | See [Audio](#audio)                        |
-| `imageID`     | ID \| null        | See [Images](#images)                      |
-| `isrc`        | string \| null    |                                            |
-| `lyricsID`    | ID \| null        | See [Lyrics](#lyrics-and-descriptions)     |
-| `playcount`   | integer           | Incremented by `POST /songs/{id}/play`     |
+| Field         | Type             | Description                                |
+|---------------|------------------|--------------------------------------------|
+| `songID`      | ID               |                                            |
+| `title`       | string           |                                            |
+| `artists`     | array of strings | Credited artist names, same order as below |
+| `artistIDs`   | array of IDs     |                                            |
+| `genre`       | string \| null   |                                            |
+| `releaseDate` | date \| null     |                                            |
+| `songLength`  | integer          | Milliseconds                               |
+| `audioID`     | ID \| null       | See [Audio](#audio)                        |
+| `imageID`     | ID \| null       | See [Images](#images)                      |
+| `isrc`        | string \| null   |                                            |
+| `lyricsID`    | ID \| null       | See [Lyrics](#lyrics-and-descriptions)     |
+| `playcount`   | integer          | Incremented by `POST /songs/{id}/play`     |
 
 ### Album
 
@@ -85,66 +85,66 @@ Sort keys: `albumID`, `title` (default), `artistName`, `releaseDate`, `isSingle`
 `labelName`, `catalogNumber`. Search matches title, artist names, song titles, label name, exact catalog number
 and exact ID.
 
-| Field           | Type              | Description                                  |
-|-----------------|-------------------|----------------------------------------------|
-| `albumID`       | ID                |                                              |
-| `title`         | string            |                                              |
-| `songIDs`       | array of IDs      | Track order                                  |
-| `artists`       | array of strings  |                                              |
-| `artistIDs`     | array of IDs      |                                              |
-| `length`        | integer           | Number of songs (calculated)                 |
-| `duration`      | integer           | Total milliseconds (calculated)              |
-| `releaseDate`   | date \| null      |                                              |
-| `descriptionID` | ID \| null        | See [Descriptions](#lyrics-and-descriptions) |
-| `isSingle`      | boolean           |                                              |
-| `labelID`       | ID \| null        |                                              |
-| `labelName`     | string \| null    |                                              |
-| `catalogNumber` | string \| null    |                                              |
-| `imageID`       | ID \| null        |                                              |
+| Field           | Type             | Description                                  |
+|-----------------|------------------|----------------------------------------------|
+| `albumID`       | ID               |                                              |
+| `title`         | string           |                                              |
+| `songIDs`       | array of IDs     | Track order                                  |
+| `artists`       | array of strings |                                              |
+| `artistIDs`     | array of IDs     |                                              |
+| `length`        | integer          | Number of songs (calculated)                 |
+| `duration`      | integer          | Total milliseconds (calculated)              |
+| `releaseDate`   | date \| null     |                                              |
+| `descriptionID` | ID \| null       | See [Descriptions](#lyrics-and-descriptions) |
+| `isSingle`      | boolean          |                                              |
+| `labelID`       | ID \| null       |                                              |
+| `labelName`     | string \| null   |                                              |
+| `catalogNumber` | string \| null   |                                              |
+| `imageID`       | ID \| null       |                                              |
 
 ### Artist
 
 Sort keys: `artistID`, `name` (default), `activeSince`, `userID`. Search matches name and exact ID.
 
-| Field           | Type            | Description                                      |
-|-----------------|-----------------|--------------------------------------------------|
-| `artistID`      | ID              |                                                  |
-| `name`          | string          |                                                  |
-| `activeSince`   | date \| null    | Moved back automatically to the earliest release |
-| `descriptionID` | ID \| null      | See [Descriptions](#lyrics-and-descriptions)     |
-| `imageID`       | ID \| null      |                                                  |
-| `userID`        | ID \| null      | Linked user account                              |
+| Field           | Type         | Description                                      |
+|-----------------|--------------|--------------------------------------------------|
+| `artistID`      | ID           |                                                  |
+| `name`          | string       |                                                  |
+| `activeSince`   | date \| null | Moved back automatically to the earliest release |
+| `descriptionID` | ID \| null   | See [Descriptions](#lyrics-and-descriptions)     |
+| `imageID`       | ID \| null   |                                                  |
+| `userID`        | ID \| null   | Linked user account                              |
 
 ### Playlist
 
 Sort keys: `playlistID`, `name` (default), `length`, `duration`, `creatorID`, `creatorName`.
 Search matches name, creator username and exact ID.
 
-| Field         | Type              | Description                     |
-|---------------|-------------------|---------------------------------|
-| `playlistID`  | ID                |                                 |
-| `name`        | string            |                                 |
-| `songIDs`     | array of IDs      | Playlist order                  |
-| `length`      | integer           | Number of songs (calculated)    |
-| `duration`    | integer           | Total milliseconds (calculated) |
-| `imageID`     | ID \| null        |                                 |
-| `creatorID`   | ID \| null        |                                 |
-| `creatorName` | string \| null    |                                 |
+| Field         | Type           | Description                     |
+|---------------|----------------|---------------------------------|
+| `playlistID`  | ID             |                                 |
+| `name`        | string         |                                 |
+| `songIDs`     | array of IDs   | Playlist order                  |
+| `length`      | integer        | Number of songs (calculated)    |
+| `duration`    | integer        | Total milliseconds (calculated) |
+| `imageID`     | ID \| null     |                                 |
+| `creatorID`   | ID \| null     |                                 |
+| `creatorName` | string \| null |                                 |
 
 ### User
 
 Sort keys: `userID`, `username` (default), `email` (admins only), `hasAccess`, `isAdmin`, `isArtist`.
 Search matches username and exact ID, for admins also email.
 
-| Field       | Type            | Description                                          |
-|-------------|-----------------|------------------------------------------------------|
-| `userID`    | ID              |                                                      |
-| `username`  | string          |                                                      |
-| `hasAccess` | boolean         |                                                      |
-| `isAdmin`   | boolean         |                                                      |
-| `isArtist`  | boolean         | Set automatically when an artist profile is linked   |
-| `imageID`   | ID \| null      |                                                      |
-| `email`     | string          | Only included for the user themselves and for admins |
+| Field       | Type       | Description                                          |
+|-------------|------------|------------------------------------------------------|
+| `userID`    | ID         |                                                      |
+| `username`  | string     |                                                      |
+| `hasAccess` | boolean    |                                                      |
+| `isAdmin`   | boolean    |                                                      |
+| `isArtist`  | boolean    | Set automatically when an artist profile is linked   |
+| `imageID`   | ID \| null |                                                      |
+| `email`     | string     | Only included for the user themselves and for admins |
 
 The password hash is never returned.
 
@@ -152,12 +152,12 @@ The password hash is never returned.
 
 Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 
-| Field           | Type            | Description                                  |
-|-----------------|-----------------|----------------------------------------------|
-| `labelID`       | ID              |                                              |
-| `name`          | string          |                                              |
-| `descriptionID` | ID \| null      | See [Descriptions](#lyrics-and-descriptions) |
-| `imageID`       | ID \| null      |                                              |
+| Field           | Type       | Description                                  |
+|-----------------|------------|----------------------------------------------|
+| `labelID`       | ID         |                                              |
+| `name`          | string     |                                              |
+| `descriptionID` | ID \| null | See [Descriptions](#lyrics-and-descriptions) |
+| `imageID`       | ID \| null |                                              |
 
 ## Endpoints
 

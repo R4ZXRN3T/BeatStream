@@ -108,15 +108,6 @@ abstract class BaseController
 	}
 
 	/**
-	 * Normalizes a list of IDs to unique strings, preserving order.
-	 * @return string[]
-	 */
-	protected static function uniqueIDs(array $ids): array
-	{
-		return array_values(array_unique(array_map(fn($id) => Database::normalizeID((string)$id), $ids)));
-	}
-
-	/**
 	 * Keys rows by an ID column.
 	 * Note: PHP turns all-digit keys like "123456" into ints, so only look rows up by key, never compare keys strictly.
 	 */
@@ -162,5 +153,14 @@ abstract class BaseController
 		$found = Database::fetchIDs("SELECT `$column` FROM `$table` WHERE `$column` IN (" . Database::placeholders(count($ids)) . ")", $ids);
 		$missing = array_diff($ids, $found);
 		if ($missing !== []) throw new InvalidArgumentException("Unknown $label ID(s): " . implode(", ", $missing));
+	}
+
+	/**
+	 * Normalizes a list of IDs to unique strings, preserving order.
+	 * @return string[]
+	 */
+	protected static function uniqueIDs(array $ids): array
+	{
+		return array_values(array_unique(array_map(fn($id) => Database::normalizeID((string)$id), $ids)));
 	}
 }

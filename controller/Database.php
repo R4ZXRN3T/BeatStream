@@ -111,6 +111,11 @@ final class Database
 		return $id;
 	}
 
+	public static function fetchOne(string $sql, array $params = []): ?array
+	{
+		return self::fetchAll($sql, $params)[0] ?? null;
+	}
+
 	/**
 	 * Whether $value has the format of an ID (does not check that it exists). Uppercase is accepted
 	 * since the database compares IDs case-insensitively, see normalizeID().
@@ -126,11 +131,6 @@ final class Database
 	public static function normalizeID(string $id): string
 	{
 		return strtolower($id);
-	}
-
-	public static function fetchOne(string $sql, array $params = []): ?array
-	{
-		return self::fetchAll($sql, $params)[0] ?? null;
 	}
 
 	/**
