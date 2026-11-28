@@ -28,11 +28,11 @@
 
 			<!-- Right: Controls -->
 			<div class="flex-shrink-0 d-flex align-items-center ms-auto">
-				<button id="audioFormatToggle" class="btn btn-secondary me-2" title="Toggle Audio Format"
-						style="background-color: transparent; border: none;">
-					<img id="audioFormatImage" class="codec-image"
-						 src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/opus_logo.webp" alt="opus">
-				</button>
+				<label class="audio-label" for="audioFormatSelector">Audio Format: </label>
+				<select class="audio-select" id="audioFormatSelector">
+					<option value="flac">FLAC</option>
+					<option value="opus">Opus</option>
+				</select>
 
 				<button id="darkModeToggle" class="btn btn-secondary me-2" title="Toggle Dark Mode"
 						style="background-color: transparent; border: none;">

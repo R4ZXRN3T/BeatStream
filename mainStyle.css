@@ -94,6 +94,8 @@ body {
 
 .navbar {
 	z-index: 1100;
+	/* The sidebar and body are offset by --navbar-height, so the navbar must be exactly that tall (border-box) */
+	min-height: var(--navbar-height);
 	box-shadow: #000000 0 0 15px;
 	border-bottom: #495057 2px solid
 }
@@ -117,6 +119,21 @@ body {
 	padding: 0.35rem 0.6rem;
 	font-size: 0.95rem;
 	border-radius: 999px;
+}
+
+.audio-label {
+	color: white;
+}
+
+.audio-select {
+	border-color: #495057;
+	border-style: none;
+	border-bottom-style: solid;
+	font-weight: 600;
+	background: none;
+	color: white;
+	margin-left: 10px;
+	margin-right: 10px;
 }
 
 /* =========================
@@ -666,6 +683,16 @@ h2.recommended-header {
 	#playPauseBtn {
 		width: 42px !important;
 		height: 42px !important;
+	}
+}
+
+@media (max-height: 680px) {
+	#coverPanel {
+		display: none;
+	}
+
+	#playerCoverLarge {
+		display: none;
 	}
 }
 
