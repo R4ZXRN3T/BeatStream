@@ -51,11 +51,13 @@
 <script>
 	(async () => {
 		await Api.requireAccess();
+		/** @type {HTMLFormElement & {image: HTMLInputElement}} */
 		const form = document.getElementById('createPlaylistForm');
 		const errorBox = document.getElementById('playlistError');
 		const submit = document.getElementById('playlistSubmit');
 		const songFields = document.getElementById('songFields');
 
+		/** @type {Song[]} */
 		let songs = [];
 		try {
 			songs = await Api.get('songs', {sortBy: 'title'});
@@ -75,6 +77,7 @@
 			const field = document.createElement('div');
 			field.className = 'song-field d-flex mb-2';
 
+			/** @type {HTMLSelectElement} */
 			const select = document.createElement('select');
 			select.name = 'songIDs[]';
 			select.className = 'form-control me-2';
@@ -111,6 +114,7 @@
 
 			submit.disabled = true;
 			try {
+				/** @type {CreateResult} */
 				const result = await Api.post('playlists', formData);
 				location.href = `${Api.ROOT}/view/playlist.php?id=${encodeURIComponent(result.playlistID)}`;
 			} catch (error) {

@@ -1,7 +1,7 @@
 # BeatStream API v1
 
 The API works on the schema in `random shit/tables2.sql` (database `beatstream2`) and uses the controllers in
-`controller/` and the objects in `objects/`. The previous API, its controllers and objects are archived in
+`../controller` and the objects in `objects/`. The previous API, its controllers and objects are archived in
 `legacy/` and are no longer loaded by anything.
 
 ## Conventions
@@ -13,6 +13,8 @@ The API works on the schema in `random shit/tables2.sql` (database `beatstream2`
 - **Dates** are `YYYY-MM-DD` strings, **durations** are integer milliseconds.
 - **Input** can be sent as `multipart/form-data`, `application/x-www-form-urlencoded`, JSON
   (`Content-Type: application/json`) or query parameters (for GET). File uploads require multipart.
+  PHP versions before 8.4 can't parse multipart bodies of `PATCH`/`PUT`/`DELETE` requests, so send those as `POST`
+  with the header `X-HTTP-Method-Override: PATCH` (or `PUT`/`DELETE`). The override is accepted on every PHP version.
 - **IDs** are random strings of 7 lowercase alphanumeric characters (e.g. `"ab3xz9k"`). They are case-insensitive,
   input in uppercase is accepted. Lists (`artistIDs`, `songIDs`) accept `ids[]=ab3xz9k&ids[]=qw7pl2m`, a JSON array
   or `"ab3xz9k,qw7pl2m"`.

@@ -1,12 +1,5 @@
 <?php
-// PHP only parses multipart bodies of POST requests itself, PATCH uploads need request_parse_body()
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && Api::$body === null && str_contains(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) {
-	try {
-		[$_POST, $_FILES] = request_parse_body();
-	} catch (RequestParseBodyException $e) {
-		Api::error("Invalid multipart body: " . $e->getMessage());
-	}
-}
+Api::parseMultipartBody();
 
 $auth = Api::requireAccess();
 $user = $auth["user"];
@@ -31,12 +24,16 @@ if ($emailChanged || $newPassword !== null) {
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : ($removeImage ? null : $user->getImageID());
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	UserController::updateUser($user->getUserID(), $username, $email, $imageID, $newPassword);
-} catch (Throwable $e) {
-	if ($imageFile !== null && $imageID !== $user->getImageID()) ImageController::deleteIfUnused($imageID);
-	if ($e instanceof InvalidArgumentException && str_contains($e->getMessage(), "already exists")) Api::error($e->getMessage(), 409);
+	$saved = true;
+} catch (InvalidArgumentException $e) {
+	if (str_contains($e->getMessage(), "already exists")) Api::error($e->getMessage(), 409);
 	throw $e;
+} finally {
+	if (!$saved && $imageFile !== null && $imageID !== $user->getImageID()) ImageController::deleteIfUnused($imageID);
 }
 
 $updated = UserController::getUserByID($user->getUserID());

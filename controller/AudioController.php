@@ -20,6 +20,7 @@ class AudioController
 		$audio = new Audio('', null, null, $upload['flac_filename'], $upload['opus_filename']);
 		$flacPath = self::getFilePath($audio, AudioFormat::FLAC);
 
+		$saved = false;
 		try {
 			[$bitDepth, $sampleRate] = self::probe($flacPath);
 
@@ -28,9 +29,10 @@ class AudioController
 				"INSERT INTO audio (audioID, bitDepth, sampleRate, flacFilename, opusFilename) VALUES (?, ?, ?, ?, ?)",
 				[$audioID, $bitDepth, $sampleRate, $upload['flac_filename'], $upload['opus_filename']]
 			);
-		} catch (Throwable $e) {
-			self::deleteFiles($audio);
-			throw $e;
+			$saved = true;
+		} finally {
+			// Don't leave the converted files behind if saving failed
+			if (!$saved) self::deleteFiles($audio);
 		}
 
 		return ['audioID' => $audioID, 'duration' => (int)$upload['duration']];

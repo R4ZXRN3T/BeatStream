@@ -1,6 +1,6 @@
 <?php
 
-class Song implements JsonSerializable
+readonly class Song implements JsonSerializable
 {
 	private ?DateTime $releaseDate;
 
@@ -23,7 +23,7 @@ class Song implements JsonSerializable
 		private int     $playcount = 0
 	)
 	{
-		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
+		$this->releaseDate = $releaseDate ? (date_create($releaseDate) ?: null) : null;
 	}
 
 	public function getSongID(): string

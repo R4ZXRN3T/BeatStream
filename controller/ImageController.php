@@ -47,20 +47,21 @@ class ImageController
 			throw new InvalidArgumentException("Invalid image file: " . $e->getMessage());
 		}
 
-		if (method_exists($imagick, 'autoOrient')) $imagick->autoOrient();
-		$imagick->transformImageColorspace(Imagick::COLORSPACE_SRGB);
-		$imagick->stripImage();
-
-		$baseName = bin2hex(random_bytes(12));
-		$names = [
-			'large' => $baseName . '.webp',
-			'thumbnail' => $baseName . '.webp',
-			'original' => $keepOriginal ? $baseName . '.png' : null,
-			'jpeg' => $baseName . '.jpg',
-		];
 		$written = [];
-
+		$imageID = null;
 		try {
+			if (method_exists($imagick, 'autoOrient')) $imagick->autoOrient();
+			$imagick->transformImageColorspace(Imagick::COLORSPACE_SRGB);
+			$imagick->stripImage();
+
+			$baseName = randomHex(12);
+			$names = [
+				'large' => $baseName . '.webp',
+				'thumbnail' => $baseName . '.webp',
+				'original' => $keepOriginal ? $baseName . '.png' : null,
+				'jpeg' => $baseName . '.jpg',
+			];
+
 			$written[] = self::writeResized($imagick, ImageSize::LARGE, $names['large'], self::LARGE_SIZE, 'webp', self::WEBP_QUALITY);
 			$written[] = self::writeResized($imagick, ImageSize::THUMBNAIL, $names['thumbnail'], self::THUMBNAIL_SIZE, 'webp', self::WEBP_QUALITY);
 			$written[] = self::writeResized($imagick, ImageSize::JPEG, $names['jpeg'], self::JPEG_MAX_SIZE, 'jpeg', self::JPEG_QUALITY);
@@ -77,21 +78,27 @@ class ImageController
 					[$names['large'], $names['thumbnail'], $names['original'], $names['jpeg'], $old->getImageID()]
 				);
 				Database::afterCommit(fn() => self::deleteFiles($old));
-				return $old->getImageID();
+				$imageID = $old->getImageID();
+			} else {
+				$newImageID = Database::generateID('image', 'imageID');
+				Database::execute(
+					"INSERT INTO image (imageID, pHash, sha256Hash, largeName, thumbnailName, originalImageName, jpegImageName) VALUES (?, ?, ?, ?, ?, ?, ?)",
+					[$newImageID, $pHash, $sha256, $names['large'], $names['thumbnail'], $names['original'], $names['jpeg']]
+				);
+				$imageID = $newImageID;
 			}
-
-			$imageID = Database::generateID('image', 'imageID');
-			Database::execute(
-				"INSERT INTO image (imageID, pHash, sha256Hash, largeName, thumbnailName, originalImageName, jpegImageName) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				[$imageID, $pHash, $sha256, $names['large'], $names['thumbnail'], $names['original'], $names['jpeg']]
-			);
-			return $imageID;
-		} catch (Throwable $e) {
-			foreach ($written as $path) if (is_file($path)) unlink($path);
-			throw $e;
+		} catch (ImagickException $e) {
+			throw new RuntimeException("Could not process the image: " . $e->getMessage(), 0, $e);
+		} finally {
+			// Don't leave files behind if anything failed
+			if ($imageID === null) foreach ($written as $path) if (is_file($path)) unlink($path);
 		}
+		return $imageID;
 	}
 
+	/**
+	 * @throws ImagickException
+	 */
 	private static function writeResized(Imagick $source, ImageSize $size, string $fileName, int $maxSize, string $format, ?int $quality = null): string
 	{
 		$directory = self::directory($size);
@@ -124,6 +131,7 @@ class ImageController
 
 	/**
 	 * 64 bit difference hash (dHash) as 16 hex characters. Visually similar images have a small Hamming distance.
+	 * @throws ImagickException
 	 */
 	private static function differenceHash(Imagick $source): string
 	{
@@ -131,7 +139,7 @@ class ImageController
 		$image->setImageBackgroundColor('white');
 		$image = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
 		$image->transformImageColorspace(Imagick::COLORSPACE_GRAY);
-		$image->resizeImage(9, 8, Imagick::FILTER_LANCZOS, 1, false);
+		$image->resizeImage(9, 8, Imagick::FILTER_LANCZOS, 1);
 		$pixels = $image->exportImagePixels(0, 0, 9, 8, "I", Imagick::PIXEL_CHAR);
 		$image->clear();
 

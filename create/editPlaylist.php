@@ -7,32 +7,6 @@
 	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/mainStyle.css" rel="stylesheet">
-	<style>
-		.edit-playlist .song-item {
-			display: flex;
-			align-items: center;
-			gap: 10px;
-			padding: 6px;
-			border-radius: 8px;
-			cursor: pointer;
-		}
-
-		.edit-playlist .song-item.selected {
-			background: rgba(102, 126, 234, 0.25);
-		}
-
-		.edit-playlist .song-info {
-			flex-grow: 1;
-			min-width: 0;
-		}
-
-		.edit-playlist .song-info p {
-			margin: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-	</style>
 </head>
 
 <body>
@@ -84,7 +58,7 @@
 									<h5>Available Songs</h5>
 									<div class="search-box">
 										<input type="text" class="form-control" id="search_available"
-											   placeholder="Search available songs...">
+											   placeholder="Search available songs..." aria-label="Search available songs">
 									</div>
 									<div class="song-list" id="available_songs"></div>
 								</div>
@@ -108,7 +82,7 @@
 									<h5>Selected Songs</h5>
 									<div class="search-box">
 										<input type="text" class="form-control" id="search_selected"
-											   placeholder="Search selected songs...">
+											   placeholder="Search selected songs..." aria-label="Search selected songs">
 									</div>
 									<div class="song-list" id="selected_songs"></div>
 								</div>
@@ -140,17 +114,22 @@
 
 		const user = await Api.requireAccess();
 
+		/** @type {HTMLFormElement & {image: HTMLInputElement}} */
 		const form = document.getElementById('editPlaylistForm');
 		const availableList = document.getElementById('available_songs');
 		const selectedList = document.getElementById('selected_songs');
 		const playlistImage = document.getElementById('playlistImage');
 		const saveButton = document.getElementById('saveChanges');
+		const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('playlist_name'));
+		const searchAvailable = /** @type {HTMLInputElement} */ (document.getElementById('search_available'));
+		const searchSelected = /** @type {HTMLInputElement} */ (document.getElementById('search_selected'));
 
 		function showAlert(message, type) {
 			const alert = document.createElement('div');
 			alert.className = `alert alert-${type} alert-dismissible fade show`;
 			alert.setAttribute('role', 'alert');
 			alert.textContent = message;
+			/** @type {HTMLButtonElement} */
 			const close = document.createElement('button');
 			close.type = 'button';
 			close.className = 'btn-close';
@@ -160,7 +139,12 @@
 			document.getElementById('alertContainer').replaceChildren(alert);
 		}
 
-		let playlist, playlistSongs, allSongs;
+		/** @type {Playlist} */
+		let playlist;
+		/** @type {Song[]} */
+		let playlistSongs;
+		/** @type {Song[]} */
+		let allSongs;
 		try {
 			playlist = await Api.get(`playlists/${playlistID}`);
 		} catch (error) {
@@ -190,7 +174,12 @@
 
 		// ---- rendering
 
+		/**
+		 * @param {Song} song
+		 * @returns {HTMLDivElement}
+		 */
 		function createSongItem(song) {
+			/** @type {HTMLDivElement} */
 			const item = document.createElement('div');
 			item.className = 'song-item';
 			item.dataset.songId = song.songID;
@@ -246,7 +235,7 @@
 		}
 
 		function render() {
-			document.getElementById('playlist_name').value = playlist.name;
+			nameInput.value = playlist.name;
 			playlistImage.src = Api.imageUrl(playlist.imageID, 'large', 'playlist');
 			playlistImage.alt = playlist.name;
 
@@ -256,8 +245,8 @@
 			availableList.replaceChildren(...allSongs
 				.filter(song => !selectedIDs.has(song.songID)).map(createSongItem));
 
-			filterList(availableList, document.getElementById('search_available').value);
-			filterList(selectedList, document.getElementById('search_selected').value);
+			filterList(availableList, searchAvailable.value);
+			filterList(selectedList, searchSelected.value);
 			updateEmptyMessages();
 			updateInfo();
 		}
@@ -308,7 +297,7 @@
 		});
 
 		function searchValue(list) {
-			return document.getElementById(list === availableList ? 'search_available' : 'search_selected').value;
+			return (list === availableList ? searchAvailable : searchSelected).value;
 		}
 
 		function matches(item, query) {
@@ -334,7 +323,7 @@
 			event.preventDefault();
 
 			const formData = new FormData();
-			formData.append('name', document.getElementById('playlist_name').value.trim());
+			formData.append('name', nameInput.value.trim());
 			const songIDs = selectedSongIDs();
 			if (songIDs.length) songIDs.forEach(id => formData.append('songIDs[]', id));
 			else formData.append('songIDs', ''); // empty value removes all songs
@@ -342,6 +331,7 @@
 
 			saveButton.disabled = true;
 			try {
+				/** @type {CreateResult} */
 				const result = await Api.patch(`playlists/${playlistID}`, formData);
 				playlist = await Api.get(`playlists/${playlistID}`);
 				form.image.value = '';

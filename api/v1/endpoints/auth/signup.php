@@ -11,12 +11,14 @@ if (UserController::emailExists($email)) Api::error("Email already exists.", 409
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : null;
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	// New accounts have to be granted access by an admin
 	$userID = UserController::insertUser(new User(0, $username, $email, $password, false, false, false, $imageID));
-} catch (Throwable $e) {
-	ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("User created successfully.", 201, ["userID" => $userID]);

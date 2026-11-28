@@ -92,6 +92,7 @@
 <script>
 	(async () => {
 		const user = await Api.requireAccess();
+		/** @type {HTMLFormElement & {image: HTMLInputElement}} */
 		const form = document.getElementById('createSongForm');
 		const errorBox = document.getElementById('songError');
 		const successBox = document.getElementById('songSuccess');
@@ -102,6 +103,7 @@
 			return;
 		}
 
+		/** @type {Artist[]} */
 		let artists;
 		try {
 			artists = await Api.get('artists');

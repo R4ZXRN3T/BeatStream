@@ -12,6 +12,141 @@
  *
  * Errors are thrown as ApiError with .status and .message (the API's "error" field).
  */
+
+/*
+ * Shapes of the JSON objects returned by the API (see api/v1/DOCUMENTATION.md and the jsonSerialize()/toArray()
+ * methods in objects/*.php). IDs are 7 character alphanumeric strings, dates are 'YYYY-MM-DD' strings.
+ */
+
+/**
+ * @typedef {Object} Song
+ * @property {string} songID
+ * @property {string} title
+ * @property {string[]} artists credited artist names, same order as artistIDs
+ * @property {string[]} artistIDs
+ * @property {?string} genre
+ * @property {?string} releaseDate
+ * @property {number} songLength milliseconds
+ * @property {?string} audioID
+ * @property {?string} imageID
+ * @property {?string} isrc
+ * @property {?string} lyricsID
+ * @property {number} playcount
+ */
+
+/**
+ * @typedef {Object} Album
+ * @property {string} albumID
+ * @property {string} title
+ * @property {string[]} songIDs track order
+ * @property {string[]} artists
+ * @property {string[]} artistIDs
+ * @property {number} length number of songs
+ * @property {number} duration total milliseconds
+ * @property {?string} releaseDate
+ * @property {?string} descriptionID
+ * @property {boolean} isSingle
+ * @property {?string} labelID
+ * @property {?string} labelName
+ * @property {?string} catalogNumber
+ * @property {?string} imageID
+ */
+
+/**
+ * @typedef {Object} Artist
+ * @property {string} artistID
+ * @property {string} name
+ * @property {?string} activeSince
+ * @property {?string} descriptionID
+ * @property {?string} imageID
+ * @property {?string} userID linked user account
+ */
+
+/**
+ * @typedef {Object} Playlist
+ * @property {string} playlistID
+ * @property {string} name
+ * @property {string[]} songIDs playlist order
+ * @property {number} length number of songs
+ * @property {number} duration total milliseconds
+ * @property {?string} imageID
+ * @property {?string} creatorID
+ * @property {?string} creatorName
+ */
+
+/**
+ * @typedef {Object} Label
+ * @property {string} labelID
+ * @property {string} name
+ * @property {?string} descriptionID
+ * @property {?string} imageID
+ */
+
+/**
+ * @typedef {Object} User
+ * @property {string} userID
+ * @property {string} username
+ * @property {boolean} hasAccess
+ * @property {boolean} isAdmin
+ * @property {boolean} isArtist
+ * @property {?string} imageID
+ * @property {string} [email] only included for the user themselves and for admins
+ */
+
+/**
+ * The logged-in user as returned by GET /auth/me.
+ * @typedef {User & {email: string, artistID: ?string, viaApiKey: boolean}} CurrentUser
+ */
+
+/**
+ * Entry of GET /api-keys.
+ * @typedef {Object} ApiKey
+ * @property {string} apiKey
+ * @property {boolean} canExpire
+ * @property {?string} expirationDate 'YYYY-MM-DD HH:MM:SS', null if the key can't expire
+ * @property {boolean} adminAccess
+ * @property {boolean} expired
+ */
+
+/**
+ * GET /songs/{id}/album
+ * @typedef {Object} SongAlbum
+ * @property {Album} album
+ * @property {number} index
+ */
+
+/**
+ * GET /descriptions/{id}
+ * @typedef {Object} Description
+ * @property {string} descriptionID
+ * @property {string} description
+ */
+
+/**
+ * GET /lyrics/{id}
+ * @typedef {Object} Lyrics
+ * @property {string} lyricsID
+ * @property {string} lyrics
+ * @property {boolean} synced
+ */
+
+/**
+ * Response of the create/update endpoints (POST /playlists, PATCH /playlists/{id}, POST /songs, ...).
+ * Only the IDs of the affected resource are set.
+ * @typedef {Object} CreateResult
+ * @property {boolean} [success]
+ * @property {string} [message]
+ * @property {string} [songID]
+ * @property {string} [albumID]
+ * @property {string} [artistID]
+ * @property {string} [playlistID]
+ * @property {string} [labelID]
+ * @property {string} [userID]
+ * @property {string} [audioID]
+ * @property {?string} [imageID]
+ * @property {string} [apiKey]
+ */
+
 (function (window) {
 	'use strict';
 
@@ -42,7 +177,7 @@
 			Object.entries(params).forEach(([key, value]) => {
 				if (value === undefined || value === null || value === '') return;
 				if (Array.isArray(value)) value.forEach(item => url.searchParams.append(`${key}[]`, item));
-				else url.searchParams.set(key, value);
+				else url.searchParams.set(key, String(value));
 			});
 		}
 		return url.pathname + url.search;
@@ -54,11 +189,17 @@
 	 * @param {object} [options]
 	 * @param {object} [options.params] query parameters
 	 * @param {FormData|object} [options.body] FormData is sent as multipart, plain objects as JSON
+	 * @returns {Promise<any>} the parsed JSON response (null for an empty body), see the typedefs above
 	 */
 	async function request(method, path, {params = null, body = null} = {}) {
 		const init = {method, credentials: 'same-origin', headers: {'Accept': 'application/json'}};
 		if (body instanceof FormData) {
 			init.body = body;
+			// PHP < 8.4 only parses multipart bodies of POST requests, so other methods are tunneled through POST
+			if (method !== 'POST') {
+				init.method = 'POST';
+				init.headers['X-HTTP-Method-Override'] = method;
+			}
 		} else if (body !== null && body !== undefined) {
 			init.body = JSON.stringify(body);
 			init.headers['Content-Type'] = 'application/json';
@@ -90,7 +231,10 @@
 
 	let mePromise = null;
 
-	/** The logged-in user (incl. email, artistID) or null. Cached per page load. */
+	/**
+	 * The logged-in user (incl. email, artistID) or null. Cached per page load.
+	 * @returns {Promise<?CurrentUser>}
+	 */
 	function me({refresh = false} = {}) {
 		if (mePromise === null || refresh) {
 			mePromise = request('GET', 'auth/me').catch(error => {
@@ -109,8 +253,10 @@
 	 * Resolves with the current user if they may see the page, otherwise redirects
 	 * (not logged in -> login, no access -> /blocked.php, not admin -> /admin/blocked.php)
 	 * and returns a promise that never resolves, so callers can simply `await` it.
+	 * @returns {Promise<CurrentUser>}
 	 */
 	async function requireAccess({admin = false} = {}) {
+		/** @type {?CurrentUser} */
 		let user;
 		try {
 			user = await me();
@@ -132,7 +278,7 @@
 	}
 
 	/**
-	 * @param {?number} imageID
+	 * @param {?string} imageID
 	 * @param {'thumbnail'|'large'|'jpeg'|'original'} size
 	 * @param {'song'|'album'|'playlist'|'artist'|'user'|'label'} fallback default image when imageID is empty
 	 */
@@ -213,9 +359,29 @@
 		ROOT,
 		BASE,
 		request,
+		/**
+		 * @param {string} path
+		 * @param {object} [params] query parameters
+		 * @returns {Promise<any>}
+		 */
 		get: (path, params) => request('GET', path, {params}),
+		/**
+		 * @param {string} path
+		 * @param {FormData|object} [body]
+		 * @returns {Promise<any>}
+		 */
 		post: (path, body) => request('POST', path, {body: body ?? {}}),
+		/**
+		 * @param {string} path
+		 * @param {FormData|object} [body]
+		 * @returns {Promise<any>}
+		 */
 		patch: (path, body) => request('PATCH', path, {body: body ?? {}}),
+		/**
+		 * @param {string} path
+		 * @param {FormData|object} [body]
+		 * @returns {Promise<any>}
+		 */
 		del: (path, body) => request('DELETE', path, {body: body ?? null}),
 		me,
 		requireAccess,

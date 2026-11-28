@@ -1,16 +1,26 @@
 /**
+ * Options shared by all discover lists.
+ * @typedef {Object} DiscoverListOptions
+ * @property {string} endpoint     list endpoint relative to /api/v1, e.g. 'songs'
+ * @property {string} containerId  element the items are rendered into
+ * @property {string} selectId     sort <select>
+ * @property {string} emptyMessage
+ * @property {number} [pageSize]
+ */
+
+/**
+ * Options of the song / collection lists, cardOptions are passed on to createSongCard() / renderCollectionCards().
+ * @typedef {DiscoverListOptions & {cardOptions?: Object}} DiscoverCardListOptions
+ */
+
+/**
  * Infinite scrolling list for the discover pages.
  *
  * The sort <select> uses values like "title:asc". The selected sort is kept in the page URL
  * (?sortBy=title&sortOrder=asc) so reloading or navigating back keeps it.
  *
- * @param {object} config
- * @param {string} config.endpoint     list endpoint relative to /api/v1, e.g. 'songs'
- * @param {string} config.containerId  element the items are rendered into
- * @param {string} config.selectId     sort <select>
- * @param {function(Array, boolean)} config.renderPage renders a page of items, second argument: is first page
- * @param {string} config.emptyMessage
- * @param {number} [config.pageSize]
+ * @param {DiscoverListOptions & {renderPage: function(Array, boolean): void}} config renderPage renders a page of
+ *     items, second argument: is first page
  */
 function initDiscoverList(config) {
 	const {endpoint, containerId, selectId, renderPage, emptyMessage, pageSize = 48} = config;
@@ -74,7 +84,7 @@ function initDiscoverList(config) {
 		}
 
 		// Keep loading while the end of the list is still on screen.
-		if (currentGeneration === generation && !done && sentinelVisible()) loadMore();
+		if (currentGeneration === generation && !done && sentinelVisible()) void loadMore();
 	}
 
 	function reset() {
@@ -83,7 +93,7 @@ function initDiscoverList(config) {
 		done = false;
 		loading = false;
 		container.replaceChildren();
-		loadMore();
+		void loadMore();
 	}
 
 	select.addEventListener('change', () => {
@@ -96,7 +106,7 @@ function initDiscoverList(config) {
 	});
 
 	new IntersectionObserver(entries => {
-		if (entries.some(entry => entry.isIntersecting)) loadMore();
+		if (entries.some(entry => entry.isIntersecting)) void loadMore();
 	}, {rootMargin: '400px'}).observe(sentinel);
 
 	reset();
@@ -104,6 +114,7 @@ function initDiscoverList(config) {
 
 /**
  * Discover list of song cards. All loaded songs form the player queue when a song is clicked.
+ * @param {DiscoverCardListOptions} config
  */
 function initDiscoverSongList(config) {
 	const {cardOptions = {}, ...listConfig} = config;
@@ -134,6 +145,8 @@ function initDiscoverSongList(config) {
 
 /**
  * Discover list of album / artist / playlist cards (see components/createCollectionCards.js).
+ * @param {'album'|'artist'|'playlist'} type
+ * @param {DiscoverCardListOptions} config
  */
 function initDiscoverCollectionList(type, config) {
 	const {cardOptions = {}, ...listConfig} = config;

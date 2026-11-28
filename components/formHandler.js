@@ -13,7 +13,12 @@ function apiPath(endpoint) {
 	return url.pathname.startsWith(base) ? url.pathname.slice(base.length) + url.search : endpoint;
 }
 
-/** Shows a Bootstrap toast in the given container. */
+/**
+ * Shows a Bootstrap toast in the given container.
+ * @param {string} message
+ * @param {string} [type] Bootstrap color, e.g. 'success' or 'danger'
+ * @param {string} [toastContainerId]
+ */
 export function showToast(message, type = 'success', toastContainerId = 'toast-container') {
 	const toastContainer = document.getElementById(toastContainerId);
 	if (!toastContainer) {
@@ -43,7 +48,11 @@ export function showToast(message, type = 'success', toastContainerId = 'toast-c
 	div.addEventListener('hidden.bs.toast', () => div.remove());
 }
 
-/** FormData of the form without empty list entries and empty file inputs. */
+/**
+ * FormData of the form without empty list entries and empty file inputs.
+ * @param {HTMLFormElement} form
+ * @returns {FormData}
+ */
 export function collectFormData(form) {
 	const formData = new FormData();
 	for (const [key, value] of new FormData(form)) {
@@ -54,6 +63,19 @@ export function collectFormData(form) {
 	return formData;
 }
 
+/**
+ * @param {object} options
+ * @param {string} options.selector CSS selector for the <form>
+ * @param {?string} [options.spinnerSelector] overlay element that shows while loading
+ * @param {string} [options.toastContainerId] container for the Bootstrap toasts
+ * @param {?string} [options.endpoint] API path, defaults to the form's action
+ * @param {?function(FormData, HTMLFormElement): (FormData|object|void|Promise<FormData|object|void>)} [options.prepareData]
+ *     may modify or replace the data that is sent
+ * @param {boolean} [options.resetOnSuccess] clear the form after a successful request
+ * @param {function(*): void} [options.onSuccess] called with the response after a 2xx response
+ * @param {function(*): void} [options.onError] called after a non-2xx response or a network error
+ * @returns {Promise<void>}
+ */
 export async function initForm({
 								   selector,          								// CSS selector for the <form>
 								   spinnerSelector = null,   				// optional: overlay element that shows while loading
@@ -67,6 +89,7 @@ export async function initForm({
 								   }      						// callback after non‑2xx or network error
 							   }) {
 
+	/** @type {?HTMLFormElement} */
 	const form = document.querySelector(selector);
 	if (!form) return;
 

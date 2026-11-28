@@ -13,12 +13,14 @@ if (!is_string($password) || $password === '') Api::error("Missing required para
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : null;
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	// isArtist is set automatically when an artist profile is linked to the user
 	$userID = UserController::insertUser(new User(0, $username, $email, $password, $hasAccess, $isAdmin, false, $imageID));
-} catch (Throwable $e) {
-	ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("User created successfully", 201, ["userID" => $userID, "imageID" => $imageID]);

@@ -6,7 +6,7 @@ includeController(ControllerType::API_CONTROLLER);
 /**
  * Thrown by endpoints and helpers, turned into a JSON error response by the router.
  */
-class ApiException extends Exception
+class ApiException extends RuntimeException
 {
 	public function __construct(string $message, public readonly int $status = 400)
 	{
@@ -38,9 +38,14 @@ final class Api
 
 	public static function json(mixed $data, int $status = 200): never
 	{
+		try {
+			$json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+		} catch (JsonException $e) {
+			throw new RuntimeException("Could not encode the response: " . $e->getMessage(), 0, $e);
+		}
 		http_response_code($status);
 		header('Content-Type: application/json; charset=utf-8');
-		echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+		echo $json;
 		exit();
 	}
 
@@ -224,7 +229,28 @@ final class Api
 	/** Route parameter, e.g. Api::param('id') for /songs/{id}. */
 	public static function param(string $name = 'id'): string
 	{
-		return self::$params[$name] ?? self::error("Missing route parameter: $name", 400);
+		return self::$params[$name] ?? self::error("Missing route parameter: $name");
+	}
+
+	/**
+	 * PHP only parses multipart bodies of POST requests itself. For real PATCH/PUT uploads this fills $_POST and $_FILES
+	 * with request_parse_body() on PHP 8.4+. Older versions need the request tunneled through POST with an
+	 * "X-HTTP-Method-Override" header (see Router::dispatch()), which components/api.js does automatically.
+	 */
+	public static function parseMultipartBody(): void
+	{
+		if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || self::$body !== null) return;
+		if (!str_contains(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) return;
+
+		if (function_exists('request_parse_body')) {
+			try {
+				[$_POST, $_FILES] = request_parse_body();
+			} catch (Exception $e) { // RequestParseBodyException, which doesn't exist before PHP 8.4
+				self::error("Invalid multipart body: " . $e->getMessage());
+			}
+			return;
+		}
+		self::error("This server can't parse multipart bodies of non-POST requests. Send a POST request with the header 'X-HTTP-Method-Override: " . $_SERVER['REQUEST_METHOD'] . "' instead.", 415);
 	}
 
 	/** Accepts true/false, 1/0, yes/no, on/off. */

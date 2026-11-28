@@ -38,7 +38,7 @@ class Converter
 		if (!is_dir($flacUploadDir)) mkdir($flacUploadDir, 0777, true);
 		if (!is_dir($opusUploadDir)) mkdir($opusUploadDir, 0777, true);
 
-		$uniqueId = bin2hex(random_bytes(12));
+		$uniqueId = randomHex(12);
 		$flacFileName = $uniqueId . '.flac';
 		$opusFileName = $uniqueId . '.opus';
 		$flacPath = $flacUploadDir . $flacFileName;

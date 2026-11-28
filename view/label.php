@@ -104,7 +104,7 @@
 
 		// A song can be on several releases of the label, count it once
 		const songIDs = new Set(albums.flatMap(album => album.songIDs ?? []));
-		document.getElementById('label-song-count').textContent = songIDs.size;
+		document.getElementById('label-song-count').textContent = String(songIDs.size);
 		document.getElementById('label-album-count').textContent = albums.length;
 
 		if (fullAlbums.length > 0) {

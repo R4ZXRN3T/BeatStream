@@ -1,14 +1,8 @@
 <?php
-// PHP only parses multipart bodies of POST requests itself, PATCH uploads need request_parse_body()
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && Api::$body === null && str_contains(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) {
-	try {
-		[$_POST, $_FILES] = request_parse_body();
-	} catch (RequestParseBodyException $e) {
-		Api::error("Invalid multipart body: " . $e->getMessage());
-	}
-}
+Api::parseMultipartBody();
 
 require __DIR__ . '/_owner.php';
+/** @var Playlist $playlist set by _owner.php */
 
 // Every field is optional, omitted fields keep their current value
 $name = Api::string('name') ?? $playlist->getName();
@@ -25,13 +19,15 @@ foreach ($songIDs as $songID) {
 if ($imageFile !== null) $imageID = ImageController::insertImage($imageFile);
 elseif ($imageID === null) $imageID = $removeImage ? null : $playlist->getImageID();
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	PlaylistController::updatePlaylist(new Playlist(
 		$playlist->getPlaylistID(), $name, $songIDs, 0, 0, $imageID, $playlist->getCreatorID(), null
 	));
-} catch (Throwable $e) {
-	if ($imageFile !== null && $imageID !== $playlist->getImageID()) ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved && $imageFile !== null && $imageID !== $playlist->getImageID()) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("Playlist updated successfully", 200, ["playlistID" => $playlist->getPlaylistID(), "imageID" => $imageID]);

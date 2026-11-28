@@ -4,6 +4,7 @@ includeController(ControllerType::BASE_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeObject(ObjectType::PLAYLIST);
 
+/** @extends BaseController<Playlist> */
 class PlaylistController extends BaseController
 {
 	protected const TABLE = "playlist";

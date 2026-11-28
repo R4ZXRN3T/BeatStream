@@ -5,6 +5,7 @@ includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::DESCRIPTION_CONTROLLER);
 includeObject(ObjectType::LABEL);
 
+/** @extends BaseController<Label> */
 class LabelController extends BaseController
 {
 	protected const TABLE = "label";

@@ -6,6 +6,7 @@ includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::DESCRIPTION_CONTROLLER);
 includeObject(ObjectType::ALBUM);
 
+/** @extends BaseController<Album> */
 class AlbumController extends BaseController
 {
 	protected const TABLE = "album";

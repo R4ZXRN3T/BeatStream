@@ -1,6 +1,6 @@
 <?php
 
-class Label implements JsonSerializable
+readonly class Label implements JsonSerializable
 {
 	public function __construct(
 		private string  $labelID,

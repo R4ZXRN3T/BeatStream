@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', function () {
 						queueData = null;
 					}
 					if (!Array.isArray(queueData) || !this.loadQueueFromData(queueData, songId)) {
-						this.loadSingleSong(songId);
+						void this.loadSingleSong(songId);
 					}
 				} else {
 					// Hide queue when clicking outside

@@ -96,7 +96,7 @@ function fillSongMenu(menu, songId, getInfo, closeMenu, albumId = null) {
 	addItem('Add to Playlist…', function () {
 		closeMenu();
 		ensureAddToPlaylistModal();
-		openAddToPlaylistModal(songId);
+		void openAddToPlaylistModal(songId);
 	});
 
 	addDivider();
@@ -106,17 +106,22 @@ function fillSongMenu(menu, songId, getInfo, closeMenu, albumId = null) {
 			window.location.href = `${Api.ROOT}/view/album.php?id=${encodeURIComponent(albumId)}`;
 			return;
 		}
+		/** @type {?SongAlbum} */
+		let data;
 		try {
-			const data = await Api.get(`songs/${encodeURIComponent(songId)}/album`);
-			if (!data || !data.album || !data.album.albumID) throw new Error('invalid');
-			window.location.href = `${Api.ROOT}/view/album.php?id=${encodeURIComponent(data.album.albumID)}`;
+			data = await Api.get(`songs/${encodeURIComponent(songId)}/album`);
 		} catch (error) {
 			if (error && error.status === 401) {
 				redirectToLogin();
 				return;
 			}
-			alert('Album not found for this song.');
+			data = null;
 		}
+		if (!data || !data.album || !data.album.albumID) {
+			alert('Album not found for this song.');
+			return;
+		}
+		window.location.href = `${Api.ROOT}/view/album.php?id=${encodeURIComponent(data.album.albumID)}`;
 	});
 }
 
@@ -346,6 +351,7 @@ async function openAddToPlaylistModal(songId) {
 			redirectToLogin();
 			return;
 		}
+		/** @type {Playlist[]} */
 		const list = await Api.get(`users/${encodeURIComponent(user.userID)}/playlists`);
 		select.innerHTML = '';
 		if (!Array.isArray(list) || list.length === 0) {

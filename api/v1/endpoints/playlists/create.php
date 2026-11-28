@@ -12,11 +12,13 @@ if ($imageFile === null && $imageID !== null && !ImageController::idExists($imag
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : $imageID;
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	$playlistID = PlaylistController::insertPlaylist(new Playlist(0, $name, $songIDs, 0, 0, $imageID, $creatorID, null));
-} catch (Throwable $e) {
-	if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved && $imageFile !== null) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("Playlist created successfully", 201, ["playlistID" => $playlistID, "imageID" => $imageID]);

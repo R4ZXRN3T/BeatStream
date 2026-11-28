@@ -9,10 +9,10 @@
 
 	/**
 	 * @param {object} options
-	 * @param {HTMLElement} options.container element the .artist-field rows are added to
-	 * @param {HTMLElement} options.addButton "add collaborator" button
-	 * @param {object[]} options.artists from GET /artists
-	 * @param {object} options.user from Api.me()
+	 * @param {Element} options.container element the .artist-field rows are added to
+	 * @param {Element} options.addButton "add collaborator" button
+	 * @param {Artist[]} options.artists from GET /artists
+	 * @param {CurrentUser} options.user from Api.me()
 	 * @param {function} [options.onChange] called whenever the selected artists change
 	 */
 	function initArtistFields({
@@ -69,12 +69,16 @@
 			/** The selected artist IDs without duplicates, in display order. */
 			selectedIDs() {
 				const ids = [...container.querySelectorAll('select')].map(select => select.value).filter(value => value !== '');
-				return [...new Set(ids)].map(Number);
+				return [...new Set(ids)];
 			}
 		};
 	}
 
-	/** Whether the user may create releases at all (has an artist profile or is an admin). */
+	/**
+	 * Whether the user may create releases at all (has an artist profile or is an admin).
+	 * @param {CurrentUser} user
+	 * @returns {boolean}
+	 */
 	function canCreateReleases(user) {
 		return user.isAdmin || (user.artistID !== null && user.artistID !== undefined);
 	}

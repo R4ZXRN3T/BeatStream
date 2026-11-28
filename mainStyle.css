@@ -345,6 +345,9 @@ tr:nth-child(even) {
 	--marquee-fade: 24px; /* keep in sync with FADE_WIDTH in components/marquee.js */
 	--marquee-speed: 40; /* average scroll speed in px per second, read by components/marquee.js */
 	--marquee-easing: linear; /* linear or ease-in-out for a constant speed */
+	/* Set per element by components/marquee.js, these defaults equal the var() fallbacks below. */
+	--marquee-duration: 5s;
+	--marquee-offset: 0;
 }
 
 .marquee {
@@ -559,6 +562,32 @@ tr:nth-child(even) {
 .edit-playlist .search-box input:focus {
 	border-color: #667eea;
 	box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+}
+
+/* The song items are created by the script in create/editPlaylist.php. */
+.edit-playlist .song-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.edit-playlist .song-item.selected {
+	background: rgba(102, 126, 234, 0.25);
+}
+
+.edit-playlist .song-info {
+	flex-grow: 1;
+	min-width: 0;
+}
+
+.edit-playlist .song-info p {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* =========================

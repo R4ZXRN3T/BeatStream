@@ -13,6 +13,16 @@ function apiPath(url) {
 	return url.replace(/^\/+/, '');
 }
 
+/**
+ * @param {object} options
+ * @param {string} options.selector the <select> elements to fill
+ * @param {string} options.url API list endpoint
+ * @param {string} options.valueKey record key used as option value
+ * @param {function(Object): string} options.textFormatter option text of a record
+ * @param {string} [options.placeholder] text of the empty first option
+ * @param {?object} [options.params] query parameters
+ * @returns {Promise<Object[]>}
+ */
 export async function populateSelect({
 										 selector,
 										 url,

@@ -16,7 +16,9 @@ abstract class TextController
 
 	public static function getText(string $id): ?string
 	{
-		$row = Database::fetchOne("SELECT content FROM " . static::TABLE . " WHERE " . static::ID . " = ?", [$id]);
+		$table = static::TABLE;
+		$idColumn = static::ID;
+		$row = Database::fetchOne("SELECT content FROM $table WHERE $idColumn = ?", [$id]);
 		return $row === null ? null : (string)$row["content"];
 	}
 
@@ -28,8 +30,10 @@ abstract class TextController
 	{
 		if ($content === null || trim($content) === "") return null;
 
-		$id = Database::generateID(static::TABLE, static::ID);
-		Database::execute("INSERT INTO " . static::TABLE . " (" . static::ID . ", content) VALUES (?, ?)", [$id, $content]);
+		$table = static::TABLE;
+		$idColumn = static::ID;
+		$id = Database::generateID($table, $idColumn);
+		Database::execute("INSERT INTO $table SET $idColumn = ?, content = ?", [$id, $content]);
 		return $id;
 	}
 
@@ -39,6 +43,8 @@ abstract class TextController
 	public static function deleteText(?string $id): void
 	{
 		if ($id === null) return;
-		Database::execute("DELETE FROM " . static::TABLE . " WHERE " . static::ID . " = ?", [$id]);
+		$table = static::TABLE;
+		$idColumn = static::ID;
+		Database::execute("DELETE FROM $table WHERE $idColumn = ?", [$id]);
 	}
 }
