@@ -65,6 +65,7 @@
 		if (user !== null) location.replace(redirectTarget() ?? `${Api.ROOT}/`);
 	}).catch(error => console.error(error));
 
+	/** @type {HTMLFormElement & {email: HTMLInputElement, password: HTMLInputElement}} */
 	const loginForm = document.getElementById('loginForm');
 	const loginError = document.getElementById('loginError');
 	const loginSubmit = document.getElementById('loginSubmit');

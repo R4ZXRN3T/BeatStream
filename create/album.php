@@ -97,6 +97,7 @@
 <script>
 	(async () => {
 		const user = await Api.requireAccess();
+		/** @type {HTMLFormElement & {image: HTMLInputElement, isSingle: HTMLInputElement}} */
 		const form = document.getElementById('createAlbumForm');
 		const errorBox = document.getElementById('albumError');
 		const successBox = document.getElementById('albumSuccess');
@@ -113,7 +114,10 @@
 			return;
 		}
 
-		let artists, labels;
+		/** @type {Artist[]} */
+		let artists;
+		/** @type {Label[]} */
+		let labels;
 		try {
 			[artists, labels] = await Promise.all([Api.get('artists'), Api.get('labels')]);
 		} catch (error) {
@@ -121,6 +125,7 @@
 			return;
 		}
 
+		/** @type {HTMLSelectElement} */
 		const labelSelect = document.getElementById('labelSelect');
 		labels.forEach(label => labelSelect.add(new Option(label.name, label.labelID)));
 

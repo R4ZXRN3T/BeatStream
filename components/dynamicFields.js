@@ -1,3 +1,13 @@
+/**
+ * Rows of form fields that can be added (by cloning the first row) and removed.
+ * @param {object} options
+ * @param {string} options.containerSelector element containing the rows
+ * @param {string} options.fieldSelector a single row
+ * @param {string} options.removeButtonSelector remove button inside a row
+ * @param {string} options.addButtonSelector
+ * @param {number} [options.minFields] rows that can't be removed
+ * @returns {{addField: function(): void, removeField: function(Element): void, updateRemoveButtons: function(): void}|undefined}
+ */
 export function initDynamicFields({
 									  containerSelector,
 									  fieldSelector,

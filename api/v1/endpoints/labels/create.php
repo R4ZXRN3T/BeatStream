@@ -10,11 +10,13 @@ if ($imageFile === null && $imageID !== null && !ImageController::idExists($imag
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : $imageID;
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	$labelID = LabelController::insertLabel(new Label(0, $name, null, $imageID), $description);
-} catch (Throwable $e) {
-	if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved && $imageFile !== null) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("Label created successfully", 201, ["labelID" => $labelID, "imageID" => $imageID]);

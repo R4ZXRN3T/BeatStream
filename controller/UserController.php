@@ -4,6 +4,7 @@ includeController(ControllerType::BASE_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeObject(ObjectType::USER);
 
+/** @extends BaseController<User> */
 class UserController extends BaseController
 {
 	protected const TABLE = "user";

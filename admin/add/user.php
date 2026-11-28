@@ -76,7 +76,7 @@
 	</div>
 	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 	<script type="module">
-		import {initForm} from '<?= $GLOBALS['PROJECT_ROOT'] ?>/components/formHandler.js';
+		import {initForm} from '../../components/formHandler.js';
 
 		await window.Api.requireAccess({admin: true});
 

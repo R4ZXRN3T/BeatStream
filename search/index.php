@@ -28,7 +28,7 @@
 						<div class="input-group mb-3">
 							<input type="text" class="form-control"
 								   placeholder="Search for songs, artists, albums, or playlists..."
-								   name="q" id="search-query" required>
+								   name="q" id="search-query" aria-label="Search" required>
 							<button class="btn btn-primary" type="submit">Search</button>
 						</div>
 						<div class="form-group">
@@ -136,7 +136,7 @@
 				<a class="text-decoration-none">
 					<div class="card shadow-sm border-0" style="border-radius: 10px;">
 						<div class="card-body d-flex align-items-center p-3">
-							<img class="me-3 rounded" loading="lazy" style="width: 60px; height: 60px; object-fit: cover;">
+							<img class="me-3 rounded" loading="lazy" alt="" style="width: 60px; height: 60px; object-fit: cover;">
 							<div>
 								<h5 class="card-title mb-1" style="font-size: 1.1rem; font-weight: bold;"></h5>
 							</div>

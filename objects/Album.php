@@ -1,6 +1,6 @@
 <?php
 
-class Album implements JsonSerializable
+readonly class Album implements JsonSerializable
 {
 	private ?DateTime $releaseDate;
 
@@ -26,7 +26,7 @@ class Album implements JsonSerializable
 		private ?string $imageID = null
 	)
 	{
-		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
+		$this->releaseDate = $releaseDate ? (date_create($releaseDate) ?: null) : null;
 	}
 
 	public function getAlbumID(): string

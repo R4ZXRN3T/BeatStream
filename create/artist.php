@@ -61,6 +61,7 @@
 <script>
 	(async () => {
 		const user = await Api.requireAccess();
+		/** @type {HTMLFormElement & {image: HTMLInputElement}} */
 		const form = document.getElementById('createArtistForm');
 
 		// A user can only have one artist profile

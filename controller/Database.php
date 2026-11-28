@@ -107,7 +107,12 @@ final class Database
 	{
 		$maxIndex = strlen(self::ID_ALPHABET) - 1;
 		$id = "";
-		for ($i = 0; $i < self::ID_LENGTH; $i++) $id .= self::ID_ALPHABET[random_int(0, $maxIndex)];
+		try {
+			for ($i = 0; $i < self::ID_LENGTH; $i++) $id .= self::ID_ALPHABET[random_int(0, $maxIndex)];
+		} catch (Random\RandomException $e) {
+			// Only happens if the OS provides no secure random source
+			throw new RuntimeException("No secure random source available: " . $e->getMessage(), 0, $e);
+		}
 		return $id;
 	}
 
@@ -143,24 +148,26 @@ final class Database
 		if ($outermost) self::conn()->begin_transaction();
 		self::$transactionDepth++;
 
+		// finally instead of catch + rethrow, so the exception passes through unchanged
+		$succeeded = false;
 		try {
 			$result = $callback();
+			if ($outermost) self::conn()->commit();
+			$succeeded = true;
+		} finally {
 			self::$transactionDepth--;
-			if ($outermost) {
-				self::conn()->commit();
-				$tasks = self::$afterCommit;
-				self::$afterCommit = [];
-				foreach ($tasks as $task) $task();
-			}
-			return $result;
-		} catch (Throwable $e) {
-			self::$transactionDepth--;
-			if ($outermost) {
+			if ($outermost && !$succeeded) {
 				self::conn()->rollback();
 				self::$afterCommit = [];
 			}
-			throw $e;
 		}
+
+		if ($outermost) {
+			$tasks = self::$afterCommit;
+			self::$afterCommit = [];
+			foreach ($tasks as $task) $task();
+		}
+		return $result;
 	}
 
 	/**

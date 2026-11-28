@@ -20,7 +20,7 @@ enum AudioFormat: string
 	}
 }
 
-class Audio implements JsonSerializable
+readonly class Audio implements JsonSerializable
 {
 	public function __construct(
 		private string  $audioID,

@@ -17,17 +17,21 @@ if ($imageFile === null && $imageID !== null && !ImageController::idExists($imag
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile, true) : $imageID;
 $audio = AudioController::insertAudio($audioFile);
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	$songID = SongController::insertSong(new Song(
 		0, $title, [], $artistIDs, $genre, $releaseDate, $audio['duration'], $audio['audioID'], $imageID, $isrc
 	), $lyrics);
-} catch (Throwable $e) {
-	// Don't leave the converted files behind
-	Database::transaction(function () use ($audio, $imageID, $imageFile) {
-		AudioController::deleteAudio($audio['audioID']);
-		if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
-	});
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved) {
+		// Don't leave the converted files behind
+		Database::transaction(function () use ($audio, $imageID, $imageFile) {
+			AudioController::deleteAudio($audio['audioID']);
+			if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
+		});
+	}
 }
 
 Api::success("Song created successfully", 201, ["songID" => $songID, "audioID" => $audio['audioID'], "imageID" => $imageID]);

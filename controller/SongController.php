@@ -9,6 +9,7 @@ includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::LYRICS_CONTROLLER);
 includeObject(ObjectType::SONG);
 
+/** @extends BaseController<Song> */
 class SongController extends BaseController
 {
 	protected const TABLE = "song";

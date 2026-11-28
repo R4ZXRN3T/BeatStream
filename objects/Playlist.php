@@ -1,6 +1,6 @@
 <?php
 
-class Playlist implements JsonSerializable
+readonly class Playlist implements JsonSerializable
 {
 	/**
 	 * @param string[] $songIDs in playlist order

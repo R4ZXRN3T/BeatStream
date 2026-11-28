@@ -45,7 +45,7 @@ enum ObjectType: string
 	case AUDIO = 'Audio.php';
 }
 
-function includeController(ControllerType $controller)
+function includeController(ControllerType $controller): void
 {
 	$fullPath = $GLOBALS['PROJECT_ROOT_DIR'] . '/controller/' . $controller->value;
 	if (file_exists($fullPath)) {
@@ -55,12 +55,25 @@ function includeController(ControllerType $controller)
 	}
 }
 
-function includeObject(ObjectType $object)
+function includeObject(ObjectType $object): void
 {
 	$fullPath = $GLOBALS['PROJECT_ROOT_DIR'] . '/objects/' . $object->value;
 	if (file_exists($fullPath)) {
 		require_once $fullPath;
 	} else {
 		echo "Object not found: " . htmlspecialchars($object->value);
+	}
+}
+
+/**
+ * Cryptographically secure random hex string with 2 * $bytes characters, e.g. for API keys and file names.
+ */
+function randomHex(int $bytes): string
+{
+	try {
+		return bin2hex(random_bytes($bytes));
+	} catch (Random\RandomException $e) {
+		// Only happens if the OS provides no secure random source
+		throw new RuntimeException("No secure random source available: " . $e->getMessage(), 0, $e);
 	}
 }

@@ -17,13 +17,15 @@ if ($imageFile === null && $imageID !== null && !ImageController::idExists($imag
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile, true) : $imageID;
 
+// Clean up uploaded files if saving fails
+$saved = false;
 try {
 	$albumID = AlbumController::insertAlbum(new Album(
 		0, $title, $songIDs, [], $artistIDs, 0, 0, $releaseDate, null, $isSingle, $labelID, null, $catalogNumber, $imageID
 	), $description);
-} catch (Throwable $e) {
-	if ($imageFile !== null) ImageController::deleteIfUnused($imageID);
-	throw $e;
+	$saved = true;
+} finally {
+	if (!$saved && $imageFile !== null) ImageController::deleteIfUnused($imageID);
 }
 
 Api::success("Album created successfully", 201, ["albumID" => $albumID, "imageID" => $imageID]);

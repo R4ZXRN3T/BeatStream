@@ -137,16 +137,17 @@
 		}
 	})();
 
+	/** @param {CurrentUser} user */
 	function initApiKeys(user) {
 		const section = document.getElementById('apiKeySection');
 		const toggle = document.getElementById('apiKeyToggle');
 		const list = document.getElementById('apiKeyList');
 		const message = document.getElementById('apiKeyMessage');
 		const form = document.getElementById('apiKeyForm');
-		const neverExpires = document.getElementById('apiKeyNeverExpires');
+		const neverExpires = /** @type {HTMLInputElement} */ (document.getElementById('apiKeyNeverExpires'));
 		const expiresGroup = document.getElementById('apiKeyExpiresGroup');
-		const expiresAt = document.getElementById('apiKeyExpiresAt');
-		const adminAccess = document.getElementById('apiKeyAdminAccess');
+		const expiresAt = /** @type {HTMLInputElement} */ (document.getElementById('apiKeyExpiresAt'));
+		const adminAccess = /** @type {HTMLInputElement} */ (document.getElementById('apiKeyAdminAccess'));
 		let loaded = false;
 
 		if (user.isAdmin) document.getElementById('apiKeyAdminGroup').classList.remove('d-none');
@@ -174,9 +175,11 @@
 			message.className = 'alert d-none mt-3 mb-0 small';
 		}
 
+		/** @param {?string} [revealKey] key to show unmasked after loading */
 		async function loadKeys(revealKey = null) {
 			list.innerHTML = '<li class="list-group-item text-muted small">Loading...</li>';
 			try {
+				/** @type {ApiKey[]} */
 				const keys = await Api.get('api-keys');
 				loaded = true;
 				renderKeys(keys, revealKey);
@@ -186,6 +189,10 @@
 			}
 		}
 
+		/**
+		 * @param {ApiKey[]} keys
+		 * @param {?string} revealKey
+		 */
 		function renderKeys(keys, revealKey) {
 			list.innerHTML = '';
 			if (!keys.length) {
@@ -198,6 +205,11 @@
 			keys.forEach(key => list.appendChild(createKeyItem(key, key.apiKey === revealKey)));
 		}
 
+		/**
+		 * @param {ApiKey} key
+		 * @param {boolean} revealed
+		 * @returns {HTMLLIElement}
+		 */
 		function createKeyItem(key, revealed) {
 			const masked = '•'.repeat(12) + key.apiKey.slice(-4);
 			const item = document.createElement('li');
@@ -275,6 +287,7 @@
 			const submit = form.querySelector('button[type="submit"]');
 			submit.disabled = true;
 			try {
+				/** @type {CreateResult} */
 				const result = await Api.post('api-keys', body);
 				showMessage('API key created.', 'success');
 				await loadKeys(result.apiKey);

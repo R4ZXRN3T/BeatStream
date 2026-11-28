@@ -23,7 +23,7 @@ enum ImageSize: string
 	}
 }
 
-class Image
+readonly class Image
 {
 	public function __construct(
 		private string  $imageID,

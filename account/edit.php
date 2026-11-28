@@ -65,11 +65,16 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 	(async () => {
+		/**
+		 * @type {HTMLFormElement & {username: HTMLInputElement, email: HTMLInputElement, currentPassword: HTMLInputElement,
+		 *     newPassword: HTMLInputElement, image: HTMLInputElement, removeImage: HTMLInputElement}}
+		 */
 		const form = document.getElementById('editProfileForm');
 		const successBox = document.getElementById('editSuccess');
 		const errorBox = document.getElementById('editError');
 		const submit = document.getElementById('editSubmit');
 
+		/** @param {User} user */
 		function fill(user) {
 			form.username.value = user.username;
 			form.email.value = user.email;
@@ -80,6 +85,7 @@
 			document.getElementById('currentImage').src = Api.imageUrl(user.imageID, 'thumbnail', 'user');
 		}
 
+		/** @type {User} */
 		let user = await Api.requireAccess();
 		fill(user);
 
@@ -103,6 +109,7 @@
 
 			submit.disabled = true;
 			try {
+				/** @type {{success: boolean, message: string, user: User}} */
 				const result = await Api.patch('auth/me', formData);
 				user = await Api.me({refresh: true}) ?? result.user;
 				fill(user);

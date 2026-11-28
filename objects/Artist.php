@@ -1,6 +1,6 @@
 <?php
 
-class Artist implements JsonSerializable
+readonly class Artist implements JsonSerializable
 {
 	private ?DateTime $activeSince;
 
@@ -13,7 +13,7 @@ class Artist implements JsonSerializable
 		private ?string $userID
 	)
 	{
-		$this->activeSince = $activeSince ? new DateTime($activeSince) : null;
+		$this->activeSince = $activeSince ? (date_create($activeSince) ?: null) : null;
 	}
 
 	public function getArtistID(): string

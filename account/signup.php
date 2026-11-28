@@ -75,6 +75,7 @@
 		if (user !== null) location.replace(`${Api.ROOT}/`);
 	}).catch(error => console.error(error));
 
+	/** @type {HTMLFormElement & {image: HTMLInputElement}} */
 	const signupForm = document.getElementById('signupForm');
 	const signupError = document.getElementById('signupError');
 	const signupSubmit = document.getElementById('signupSubmit');

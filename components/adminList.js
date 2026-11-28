@@ -74,9 +74,9 @@
 			} finally {
 				state.isLoading = false;
 				if (generation !== state.generation) {
-					load();
+					void load();
 				} else if (state.hasMore && document.documentElement.scrollHeight <= window.innerHeight + 200) {
-					load();
+					void load();
 				}
 			}
 		}
@@ -87,7 +87,7 @@
 			state.offset = 0;
 			state.hasMore = true;
 			window.scrollTo(0, 0);
-			load();
+			void load();
 		}
 
 		async function remove(id, button) {
@@ -102,7 +102,7 @@
 				button.closest('tr').remove();
 				state.offset = Math.max(0, state.offset - 1);
 				state.hasMore = true;
-				load();
+				void load();
 			} catch (error) {
 				console.error(error);
 				alert(error.message || config.deleteErrorMessage);
@@ -112,7 +112,7 @@
 
 		window.addEventListener('scroll', () => {
 			if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 200) {
-				load();
+				void load();
 			}
 		});
 
@@ -124,13 +124,13 @@
 
 		body.addEventListener('click', event => {
 			const button = event.target.closest(`.${config.deleteButtonClass}`);
-			if (button) remove(button.dataset[config.idAttribute], button);
+			if (button) void remove(button.dataset[config.idAttribute], button);
 
 			const descriptionButton = event.target.closest('.load-description');
-			if (descriptionButton) showDescription(descriptionButton);
+			if (descriptionButton) void showDescription(descriptionButton);
 		});
 
-		load();
+		void load();
 
 		return {load, reset};
 	}

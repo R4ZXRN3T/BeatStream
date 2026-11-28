@@ -15,6 +15,7 @@
 import {readdir, readFile, stat} from 'node:fs/promises';
 import {openAsBlob} from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import {parseFile} from 'music-metadata';
 
 // -------- options --------
@@ -35,6 +36,20 @@ Options:
 	process.exit(code);
 }
 
+/**
+ * Parsed command line options: '--name value' for the options taking a value, '--flag' -> true.
+ * @typedef {Object} CliOptions
+ * @property {string} [root]
+ * @property {string} [api]
+ * @property {string} [limit]
+ * @property {boolean} [help]
+ * @property {boolean} [h]
+ */
+
+/**
+ * @param {string[]} argv
+ * @returns {CliOptions & Object<string, string|boolean>} also 'api-key', 'dry-run', 'no-skip-existing', 'create-labels'
+ */
 function parseArgs(argv) {
 	const opts = {};
 	for (let i = 0; i < argv.length; i++) {
@@ -65,6 +80,11 @@ const key = s => normName(s).toLowerCase();
 const isUnknown = s => key(s) === '' || key(s) === 'unknown artist';
 const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
 const extOf = p => path.extname(p).slice(1).toLowerCase();
+
+/** Throws an Error with the message if condition is falsy. */
+function assert(condition, message) {
+	if (!condition) throw new Error(message);
+}
 
 function uniqueNames(names) {
 	const seen = new Set();
@@ -135,6 +155,7 @@ async function extractLyrics(audioPath, common, native) {
 		if (text) return text;
 	}
 
+	/** @type {string[]} */
 	const candidates = [
 		...Object.values(native ?? {}).flat()
 			.filter(tag => LYRICS_TAG_IDS.has(String(tag.id).toLowerCase()))
@@ -273,7 +294,7 @@ const api = new BeatStreamApi(apiUrl, apiKey);
 // Prereq: valid admin key
 try {
 	const me = await api.get('/auth/me');
-	if (!me.hasAccess || !me.isAdmin) throw new Error(`user '${me.username}' needs access and admin rights (API key must be created with adminAccess)`);
+	assert(me.hasAccess && me.isAdmin, `user '${me.username}' needs access and admin rights (API key must be created with adminAccess)`);
 	console.log(`Connected to ${apiUrl} as ${me.username}`);
 } catch (e) {
 	console.log('Prereq check failed: ' + e.message);
@@ -400,7 +421,7 @@ for (const album of albums) {
 	let albumArtistIds, labelID;
 	try {
 		albumArtistIds = artistIdsFor(album.artistNames);
-		if (!albumArtistIds.length) throw new Error('Missing album artist (unexpected)');
+		assert(albumArtistIds.length, 'Missing album artist (unexpected)');
 		labelID = album.label ? labelMap.get(key(album.label)) : undefined;
 
 		if (skipExisting) {
@@ -434,7 +455,7 @@ for (const album of albums) {
 	try {
 		const songIds = [];
 		for (const t of album.tracks) {
-			if (!t.artists.length) throw new Error(`Missing song artist tags for: ${t.title}`);
+			assert(t.artists.length, `Missing song artist tags for: ${t.title}`);
 			const artistIds = artistIdsFor(t.artists);
 
 			const existing = await findExistingSong(t, artistIds[0]);

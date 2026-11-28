@@ -13,7 +13,7 @@ class ApiController
 	public static function createApiKey(string $userID, bool $canExpire = true, ?DateTime $expiresAt = null, bool $adminAccess = false): string
 	{
 		do {
-			$apiKey = bin2hex(random_bytes(32));
+			$apiKey = randomHex(32);
 		} while (self::getApiKeyRow($apiKey) !== null);
 
 		$expires = $canExpire ? ($expiresAt ?? new DateTime(self::DEFAULT_LIFETIME))->format("Y-m-d H:i:s") : null;

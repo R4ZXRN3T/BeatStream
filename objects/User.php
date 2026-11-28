@@ -1,6 +1,6 @@
 <?php
 
-class User implements JsonSerializable
+readonly class User implements JsonSerializable
 {
 	/**
 	 * @param string $userPassword the password hash when loaded from the database,

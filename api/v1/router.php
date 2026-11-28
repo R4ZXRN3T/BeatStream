@@ -49,6 +49,9 @@ class Router
 	{
 		$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 		if ($method === 'HEAD') $method = 'GET';
+		// PHP < 8.4 only parses multipart bodies of POST requests, so clients tunnel PATCH/PUT/DELETE uploads through POST
+		$override = strtoupper($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ?? '');
+		if ($method === 'POST' && in_array($override, ['PUT', 'PATCH', 'DELETE'], true)) $method = $override;
 
 		$path = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 		$prefixPosition = strpos($path, $this->prefix);

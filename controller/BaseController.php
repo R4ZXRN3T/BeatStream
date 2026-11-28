@@ -8,6 +8,8 @@ includeController(ControllerType::DATABASE);
  * Every read works in two steps:
  *  1. select the matching primary keys (filtering, sorting, paging happen here, one row per entity)
  *  2. hydrate() those IDs into objects, preserving the order from step 1
+ *
+ * @template T of object the entity class, e.g. Song
  */
 abstract class BaseController
 {
@@ -26,9 +28,12 @@ abstract class BaseController
 
 	public static function idExists(string $id): bool
 	{
-		return Database::fetchOne("SELECT 1 FROM " . static::TABLE . " WHERE " . static::ID . " = ? LIMIT 1", [$id]) !== null;
+		$table = static::TABLE;
+		$idColumn = static::ID;
+		return Database::fetchOne("SELECT 1 FROM $table WHERE $idColumn = ? LIMIT 1", [$id]) !== null;
 	}
 
+	/** @return T|null */
 	public static function getByID(string $id): ?object
 	{
 		return static::hydrate([$id])[0] ?? null;
@@ -36,7 +41,7 @@ abstract class BaseController
 
 	/**
 	 * @param string[] $ids
-	 * @return object[] in the same order as $ids, missing IDs are skipped
+	 * @return T[] in the same order as $ids, missing IDs are skipped
 	 */
 	abstract public static function hydrate(array $ids): array;
 
@@ -47,6 +52,7 @@ abstract class BaseController
 
 	/**
 	 * Every whitespace separated word must match (AND), each word may match any searchable field (OR).
+	 * @return T[]
 	 */
 	public static function search(string $query, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
@@ -64,6 +70,7 @@ abstract class BaseController
 		return static::hydrate(self::selectIDs(implode(" AND ", $conditions), $params, $sortBy, $sortOrder, $limit, $offset));
 	}
 
+	/** @return T[] */
 	public static function getList(?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
 		return static::hydrate(self::selectIDs("1 = 1", [], $sortBy, $sortOrder, $limit, $offset));
@@ -78,7 +85,7 @@ abstract class BaseController
 		$sortColumn = static::SORT_COLUMNS[$sortKey] ?? static::SORT_COLUMNS[static::DEFAULT_SORT];
 		$direction = strtoupper($sortOrder) === "DESC" ? "DESC" : "ASC";
 
-		$sql = "SELECT $table.$id FROM $table " . static::SORT_JOINS . " WHERE $where ORDER BY $sortColumn $direction, $table.$id ASC";
+		$sql = "SELECT $table.$id FROM $table " . static::SORT_JOINS . " WHERE $where ORDER BY $sortColumn $direction, $table.$id";
 
 		if ($limit !== null) {
 			$sql .= " LIMIT ?";
@@ -98,12 +105,13 @@ abstract class BaseController
 	 */
 	abstract protected static function searchCondition(string $word): array;
 
+	/** @return T[] */
 	public static function getRandom(int $limit = 10): array
 	{
-		$ids = Database::fetchIDs(
-			"SELECT " . static::TABLE . "." . static::ID . " FROM " . static::TABLE . " WHERE " . static::RANDOM_WHERE . " ORDER BY RAND() LIMIT ?",
-			[max(0, $limit)]
-		);
+		$table = static::TABLE;
+		$id = static::ID;
+		$where = static::RANDOM_WHERE;
+		$ids = Database::fetchIDs("SELECT $table.$id FROM $table WHERE $where ORDER BY RAND() LIMIT ?", [max(0, $limit)]);
 		return static::hydrate($ids);
 	}
 
