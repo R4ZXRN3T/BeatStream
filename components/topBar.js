@@ -33,8 +33,9 @@ Api.me().then(user => {
 	if (user === null) return;
 	const account = document.getElementById('topBarAccount');
 	let accountStatus = "";
-	if (user.isAdmin) accountStatus = "Admin"
-	if (user.isArtist) accountStatus = accountStatus.concat(" Artist");
+	if (user.isAdmin && !user.isArtist) accountStatus = "Admin"
+	if (!user.isAdmin && user.isArtist) accountStatus = "Artist";
+	if (user.isAdmin && user.isArtist) accountStatus = "Admin • Artist";
 
 	account.className = 'dropdown';
 	account.innerHTML = `
