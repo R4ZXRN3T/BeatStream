@@ -137,7 +137,7 @@
 		await Api.requireAccess();
 
 		const artistID = Api.pageParam('id');
-		if (!/^\d+$/.test(artistID ?? '')) {
+		if (!Api.isValidID(artistID)) {
 			showArtistMessage('Artist not found', 'No valid artist was specified.');
 			return;
 		}

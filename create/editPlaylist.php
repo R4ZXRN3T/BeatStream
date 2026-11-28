@@ -131,8 +131,8 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 	(async () => {
-		const playlistID = Number.parseInt(Api.pageParam('id') ?? '', 10);
-		if (!Number.isInteger(playlistID) || playlistID <= 0) {
+		const playlistID = Api.pageParam('id');
+		if (!Api.isValidID(playlistID)) {
 			location.replace(`${Api.ROOT}/discover/playlists.php`);
 			return;
 		}
@@ -236,7 +236,7 @@
 		}
 
 		function selectedSongIDs() {
-			return [...selectedList.querySelectorAll('.song-item')].map(item => Number(item.dataset.songId));
+			return [...selectedList.querySelectorAll('.song-item')].map(item => item.dataset.songId);
 		}
 
 		function updateInfo() {

@@ -1,26 +1,26 @@
 CREATE TABLE lyrics
 (
-	lyricsID INT PRIMARY KEY,
+	lyricsID CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	content  MEDIUMTEXT NOT NULL
 );
 
 CREATE TABLE description
 (
-	descriptionID INT PRIMARY KEY,
+	descriptionID CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	content       MEDIUMTEXT NOT NULL
 );
 
 CREATE TABLE song
 (
-	songID      INT PRIMARY KEY,
+	songID      CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	title       VARCHAR(255) NOT NULL,
 	genre       VARCHAR(255),
 	releaseDate DATE,
 	songLength  INT,
-	audioID     INT,
-	imageID     INT,
+	audioID     CHAR(7) CHARACTER SET ascii,
+	imageID     CHAR(7) CHARACTER SET ascii,
 	ISRC        VARCHAR(255),
-	lyricsID    INT,
+	lyricsID    CHAR(7) CHARACTER SET ascii,
 	playcount   BIGINT,
 
 	FOREIGN KEY (imageID) REFERENCES image (imageID),
@@ -30,16 +30,16 @@ CREATE TABLE song
 
 CREATE TABLE album
 (
-	albumID       INT PRIMARY KEY,
+	albumID       CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	title         VARCHAR(255),
 	length        INT,
 	duration      INT,
 	releaseDate   DATE,
-	descriptionID INT,
+	descriptionID CHAR(7) CHARACTER SET ascii,
 	isSingle      BOOLEAN NOT NULL DEFAULT FALSE,
-	labelID       INT,
+	labelID       CHAR(7) CHARACTER SET ascii,
 	catalogNumber VARCHAR(255),
-	imageID       INT,
+	imageID       CHAR(7) CHARACTER SET ascii,
 
 	FOREIGN KEY (labelID) REFERENCES label (labelID),
 	FOREIGN KEY (imageID) REFERENCES image (imageID),
@@ -49,27 +49,27 @@ CREATE TABLE album
 
 CREATE TABLE user
 (
-	userID       INT PRIMARY KEY,
+	userID       CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	username     VARCHAR(255) NOT NULL UNIQUE,
 	email        VARCHAR(255) NOT NULL UNIQUE,
 	userPassword VARCHAR(255) NOT NULL,
 	hasAccess    BOOLEAN      NOT NULL DEFAULT FALSE,
 	isAdmin      BOOLEAN      NOT NULL DEFAULT FALSE,
 	isArtist     BOOLEAN      NOT NULL DEFAULT FALSE,
-	imageID      INT,
+	imageID      CHAR(7) CHARACTER SET ascii,
 
 	FOREIGN KEY (imageID) REFERENCES image (imageID)
 );
 
 CREATE TABLE playlist
 (
-	playlistID INT PRIMARY KEY,
+	playlistID CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	name       VARCHAR(255),
 	length     INT,
 	duration   INT,
-	imageID    INT,
+	imageID    CHAR(7) CHARACTER SET ascii,
 
-	creatorID  INT,
+	creatorID  CHAR(7) CHARACTER SET ascii,
 
 	FOREIGN KEY (imageID) REFERENCES image (imageID),
 	FOREIGN KEY (creatorID) REFERENCES user (userID)
@@ -77,13 +77,13 @@ CREATE TABLE playlist
 
 CREATE TABLE artist
 (
-	artistID      INT PRIMARY KEY,
+	artistID      CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	name          VARCHAR(255) NOT NULL,
 	activeSince   DATE,
-	descriptionID INT,
+	descriptionID CHAR(7) CHARACTER SET ascii,
 
-	imageID       INT,
-	userID        INT,
+	imageID       CHAR(7) CHARACTER SET ascii,
+	userID        CHAR(7) CHARACTER SET ascii,
 
 	FOREIGN KEY (imageID) REFERENCES image (imageID),
 	FOREIGN KEY (userID) REFERENCES user (userID),
@@ -92,8 +92,8 @@ CREATE TABLE artist
 
 CREATE TABLE releases_song
 (
-	artistID    INT,
-	songID      INT,
+	artistID    CHAR(7) CHARACTER SET ascii,
+	songID      CHAR(7) CHARACTER SET ascii,
 	artistIndex INT,
 
 	FOREIGN KEY (artistID) REFERENCES artist (artistID),
@@ -104,8 +104,8 @@ CREATE TABLE releases_song
 
 CREATE TABLE releases_album
 (
-	artistID    INT,
-	albumID     INT,
+	artistID    CHAR(7) CHARACTER SET ascii,
+	albumID     CHAR(7) CHARACTER SET ascii,
 	artistIndex INT,
 
 	FOREIGN KEY (artistID) REFERENCES artist (artistID),
@@ -116,8 +116,8 @@ CREATE TABLE releases_album
 
 CREATE TABLE in_album
 (
-	songID    INT,
-	albumId   INT,
+	songID    CHAR(7) CHARACTER SET ascii,
+	albumId   CHAR(7) CHARACTER SET ascii,
 	songIndex INT,
 
 	FOREIGN KEY (songID) REFERENCES song (songID),
@@ -128,8 +128,8 @@ CREATE TABLE in_album
 
 CREATE TABLE in_playlist
 (
-	songID     INT,
-	playlistID INT,
+	songID     CHAR(7) CHARACTER SET ascii,
+	playlistID CHAR(7) CHARACTER SET ascii,
 	songIndex  INT,
 
 	FOREIGN KEY (songID) REFERENCES song (songID),
@@ -141,7 +141,7 @@ CREATE TABLE in_playlist
 CREATE TABLE api_key
 (
 	apiKey         VARCHAR(255) PRIMARY KEY,
-	userID         INT,
+	userID         CHAR(7) CHARACTER SET ascii,
 	FOREIGN KEY (userID) REFERENCES user (userID),
 	canExpire      BOOLEAN   DEFAULT FALSE,
 	expirationDate TIMESTAMP DEFAULT (CURRENT_TIMESTAMP + INTERVAL 30 DAY),
@@ -150,7 +150,7 @@ CREATE TABLE api_key
 
 CREATE TABLE image
 (
-	imageID           INT PRIMARY KEY,
+	imageID           CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	pHash             VARCHAR(255) NOT NULL,
 	sha256Hash        VARCHAR(255) NOT NULL,
 	largeName         VARCHAR(255),
@@ -161,7 +161,7 @@ CREATE TABLE image
 
 CREATE TABLE audio
 (
-	audioID      INT PRIMARY KEY,
+	audioID      CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	bitDepth     INT,
 	sampleRate   INT,
 	flacFilename VARCHAR(255),
@@ -170,10 +170,10 @@ CREATE TABLE audio
 
 CREATE TABLE label
 (
-	labelID       INT PRIMARY KEY,
+	labelID       CHAR(7) CHARACTER SET ascii PRIMARY KEY,
 	name          VARCHAR(255),
-	descriptionID INT,
-	imageID       INT,
+	descriptionID CHAR(7) CHARACTER SET ascii,
+	imageID       CHAR(7) CHARACTER SET ascii,
 
 	FOREIGN KEY (imageID) REFERENCES image (imageID),
 	FOREIGN KEY (descriptionID) REFERENCES description (descriptionID)

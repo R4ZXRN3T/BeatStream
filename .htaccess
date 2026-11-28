@@ -21,12 +21,6 @@
 	</FilesMatch>
 </IfModule>
 
-#<IfModule mod_rewrite.c>
-#	RewriteEngine On
-#	RewriteCond %{HTTPS} off
-#	RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-#</IfModule>
-
 <IfModule mod_rewrite.c>
 	RewriteEngine On
 
@@ -47,5 +41,3 @@
 	RewriteCond %{REQUEST_FILENAME}.php -f
 	RewriteRule ^(.+)$ $1.php [L]
 </IfModule>
-
-#php_value auto_prepend_file 'C:/xampp/htdocs/BeatStream/globals.php'

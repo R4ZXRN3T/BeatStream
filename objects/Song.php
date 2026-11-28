@@ -6,27 +6,27 @@ class Song implements JsonSerializable
 
 	/**
 	 * @param string[] $artists display names, same order as $artistIDs
-	 * @param int[] $artistIDs
+	 * @param string[] $artistIDs
 	 */
 	public function __construct(
-		private int     $songID,
+		private string  $songID,
 		private string  $title,
 		private array   $artists,
 		private array   $artistIDs,
 		private ?string $genre,
 		?string         $releaseDate,
 		private int     $songLength,
-		private ?int    $audioID,
-		private ?int    $imageID,
+		private ?string $audioID,
+		private ?string $imageID,
 		private ?string $isrc = null,
-		private ?int    $lyricsID = null,
+		private ?string $lyricsID = null,
 		private int     $playcount = 0
 	)
 	{
 		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
 	}
 
-	public function getSongID(): int
+	public function getSongID(): string
 	{
 		return $this->songID;
 	}
@@ -71,12 +71,12 @@ class Song implements JsonSerializable
 		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $minutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
 	}
 
-	public function getAudioID(): ?int
+	public function getAudioID(): ?string
 	{
 		return $this->audioID;
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}
@@ -87,7 +87,7 @@ class Song implements JsonSerializable
 	}
 
 	/** ID of the lyrics text (see LyricsController), null if the song has none. */
-	public function getLyricsID(): ?int
+	public function getLyricsID(): ?string
 	{
 		return $this->lyricsID;
 	}

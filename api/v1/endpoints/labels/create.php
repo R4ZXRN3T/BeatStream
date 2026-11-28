@@ -4,7 +4,7 @@ Api::requireAdmin();
 $name = Api::string('name', true);
 $description = Api::string('description');
 $imageFile = Api::file('image');
-$imageID = Api::int('imageID');
+$imageID = Api::id('imageID');
 
 if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);
 

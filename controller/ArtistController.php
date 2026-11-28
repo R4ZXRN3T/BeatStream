@@ -20,7 +20,7 @@ class ArtistController extends BaseController
 	/** @return Artist[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 
 		$rows = self::indexBy(Database::fetchAll(
@@ -32,28 +32,28 @@ class ArtistController extends BaseController
 			if (!isset($rows[$id])) continue;
 			$row = $rows[$id];
 			$artists[] = new Artist(
-				(int)$row["artistID"],
+				(string)$row["artistID"],
 				$row["name"],
 				$row["activeSince"],
-				self::nullableInt($row["descriptionID"]),
-				self::nullableInt($row["imageID"]),
-				self::nullableInt($row["userID"])
+				self::nullableID($row["descriptionID"]),
+				self::nullableID($row["imageID"]),
+				self::nullableID($row["userID"])
 			);
 		}
 		return $artists;
 	}
 
-	public static function getArtistByID(int $artistID): ?Artist
+	public static function getArtistByID(string $artistID): ?Artist
 	{
 		return self::getByID($artistID);
 	}
 
 	/**
 	 * The artist's descriptionID is ignored, $description is stored as a new description row instead.
-	 * @return int the new artistID
+	 * @return string the new artistID
 	 * @throws InvalidArgumentException if the linked user does not exist or already has an artist profile
 	 */
-	public static function insertArtist(Artist $artist, ?string $description = null): int
+	public static function insertArtist(Artist $artist, ?string $description = null): string
 	{
 		$userID = $artist->getUserID();
 		if ($userID !== null) {
@@ -74,15 +74,15 @@ class ArtistController extends BaseController
 		});
 	}
 
-	public static function getArtistByUserID(int $userID): ?Artist
+	public static function getArtistByUserID(string $userID): ?Artist
 	{
 		$artistID = Database::fetchOne("SELECT artistID FROM artist WHERE userID = ? LIMIT 1", [$userID])["artistID"] ?? null;
-		return $artistID === null ? null : self::getByID((int)$artistID);
+		return $artistID === null ? null : self::getByID((string)$artistID);
 	}
 
 	/**
 	 * Moves activeSince back to $releaseDate for every artist that has no earlier date yet.
-	 * @param int[] $artistIDs
+	 * @param string[] $artistIDs
 	 */
 	public static function updateActiveSince(array $artistIDs, ?string $releaseDate): void
 	{
@@ -99,7 +99,7 @@ class ArtistController extends BaseController
 	 * Deletes the artist. Songs and albums on which they are the only credited artist are deleted,
 	 * on collaborations only their credit is removed.
 	 */
-	public static function deleteArtist(int $artistID): void
+	public static function deleteArtist(string $artistID): void
 	{
 		includeController(ControllerType::SONG_CONTROLLER);
 		includeController(ControllerType::ALBUM_CONTROLLER);
@@ -114,15 +114,15 @@ class ArtistController extends BaseController
 			Database::execute("DELETE FROM releases_song WHERE artistID = ?", [$artistID]);
 			Database::execute("DELETE FROM releases_album WHERE artistID = ?", [$artistID]);
 			Database::execute("DELETE FROM artist WHERE artistID = ?", [$artistID]);
-			DescriptionController::deleteText(self::nullableInt($row["descriptionID"]));
+			DescriptionController::deleteText(self::nullableID($row["descriptionID"]));
 
-			if ($row["userID"] !== null) Database::execute("UPDATE user SET isArtist = FALSE WHERE userID = ?", [(int)$row["userID"]]);
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			if ($row["userID"] !== null) Database::execute("UPDATE user SET isArtist = FALSE WHERE userID = ?", [(string)$row["userID"]]);
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	protected static function searchCondition(string $word): array
 	{
-		return ["artist.name LIKE ? OR artist.artistID = ?", [self::like($word), (int)$word]];
+		return ["artist.name LIKE ? OR artist.artistID = ?", [self::like($word), $word]];
 	}
 }

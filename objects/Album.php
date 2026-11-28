@@ -5,12 +5,12 @@ class Album implements JsonSerializable
 	private ?DateTime $releaseDate;
 
 	/**
-	 * @param int[] $songIDs in track order
+	 * @param string[] $songIDs in track order
 	 * @param string[] $artists display names, same order as $artistIDs
-	 * @param int[] $artistIDs
+	 * @param string[] $artistIDs
 	 */
 	public function __construct(
-		private int     $albumID,
+		private string  $albumID,
 		private string  $title,
 		private array   $songIDs,
 		private array   $artists,
@@ -18,18 +18,18 @@ class Album implements JsonSerializable
 		private int     $length,
 		private int     $duration,
 		?string         $releaseDate,
-		private ?int    $descriptionID = null,
+		private ?string $descriptionID = null,
 		private bool    $isSingle = false,
-		private ?int    $labelID = null,
+		private ?string $labelID = null,
 		private ?string $labelName = null,
 		private ?string $catalogNumber = null,
-		private ?int    $imageID = null
+		private ?string $imageID = null
 	)
 	{
 		$this->releaseDate = $releaseDate ? new DateTime($releaseDate) : null;
 	}
 
-	public function getAlbumID(): int
+	public function getAlbumID(): string
 	{
 		return $this->albumID;
 	}
@@ -80,7 +80,7 @@ class Album implements JsonSerializable
 	}
 
 	/** ID of the description text (see DescriptionController), null if there is none. */
-	public function getDescriptionID(): ?int
+	public function getDescriptionID(): ?string
 	{
 		return $this->descriptionID;
 	}
@@ -90,7 +90,7 @@ class Album implements JsonSerializable
 		return $this->isSingle;
 	}
 
-	public function getLabelID(): ?int
+	public function getLabelID(): ?string
 	{
 		return $this->labelID;
 	}
@@ -105,7 +105,7 @@ class Album implements JsonSerializable
 		return $this->catalogNumber;
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}

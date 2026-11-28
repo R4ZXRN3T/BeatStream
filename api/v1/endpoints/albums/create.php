@@ -2,15 +2,15 @@
 $auth = Api::requireAccess();
 
 $title = Api::string('title', true);
-$artistIDs = Api::intList('artistIDs', true);
-$songIDs = Api::intList('songIDs');
+$artistIDs = Api::idList('artistIDs', true);
+$songIDs = Api::idList('songIDs');
 $releaseDate = Api::date('releaseDate', true);
 $isSingle = Api::bool('isSingle', false);
 $description = Api::string('description');
-$labelID = Api::int('labelID');
+$labelID = Api::id('labelID');
 $catalogNumber = Api::string('catalogNumber');
 $imageFile = Api::file('image');
-$imageID = Api::int('imageID');
+$imageID = Api::id('imageID');
 
 Api::requireArtistOrAdmin($auth, $artistIDs);
 if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);

@@ -10,7 +10,7 @@ class ApiController
 	 * @param DateTime|null $expiresAt only used when $canExpire is true, defaults to 30 days from now
 	 * @return string the new API key (64 hex characters)
 	 */
-	public static function createApiKey(int $userID, bool $canExpire = true, ?DateTime $expiresAt = null, bool $adminAccess = false): string
+	public static function createApiKey(string $userID, bool $canExpire = true, ?DateTime $expiresAt = null, bool $adminAccess = false): string
 	{
 		do {
 			$apiKey = bin2hex(random_bytes(32));
@@ -36,7 +36,7 @@ class ApiController
 	}
 
 	/**
-	 * @return array{valid: bool, status: string, userID: ?int, adminAccess: bool}
+	 * @return array{valid: bool, status: string, userID: ?string, adminAccess: bool}
 	 */
 	public static function apiKeyStatus(string $apiKey): array
 	{
@@ -47,12 +47,12 @@ class ApiController
 		return [
 			"valid" => $valid,
 			"status" => $valid ? "valid" : "API key is expired",
-			"userID" => $row["userID"] === null ? null : (int)$row["userID"],
+			"userID" => $row["userID"] === null ? null : (string)$row["userID"],
 			"adminAccess" => (bool)$row["adminAccess"],
 		];
 	}
 
-	public static function apiKeyBelongsToUser(string $apiKey, int $userID): bool
+	public static function apiKeyBelongsToUser(string $apiKey, string $userID): bool
 	{
 		return Database::fetchOne("SELECT 1 FROM api_key WHERE apiKey = ? AND userID = ?", [$apiKey, $userID]) !== null;
 	}
@@ -60,7 +60,7 @@ class ApiController
 	/**
 	 * @return array<array{apiKey: string, canExpire: bool, expirationDate: ?string, adminAccess: bool, expired: bool}>
 	 */
-	public static function getUserApiKeys(int $userID): array
+	public static function getUserApiKeys(string $userID): array
 	{
 		$rows = Database::fetchAll(
 			"SELECT apiKey, canExpire, expirationDate, adminAccess FROM api_key WHERE userID = ? ORDER BY canExpire, expirationDate DESC",
@@ -80,7 +80,7 @@ class ApiController
 		return Database::execute("DELETE FROM api_key WHERE apiKey = ?", [$apiKey]) > 0;
 	}
 
-	public static function deleteUserApiKeys(int $userID): int
+	public static function deleteUserApiKeys(string $userID): int
 	{
 		return Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
 	}

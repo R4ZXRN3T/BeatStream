@@ -3,15 +3,15 @@
 class Label implements JsonSerializable
 {
 	public function __construct(
-		private int    $labelID,
-		private string $name,
-		private ?int   $descriptionID,
-		private ?int   $imageID
+		private string  $labelID,
+		private string  $name,
+		private ?string $descriptionID,
+		private ?string $imageID
 	)
 	{
 	}
 
-	public function getLabelID(): int
+	public function getLabelID(): string
 	{
 		return $this->labelID;
 	}
@@ -22,12 +22,12 @@ class Label implements JsonSerializable
 	}
 
 	/** ID of the description text (see DescriptionController), null if there is none. */
-	public function getDescriptionID(): ?int
+	public function getDescriptionID(): ?string
 	{
 		return $this->descriptionID;
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}

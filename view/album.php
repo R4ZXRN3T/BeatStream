@@ -129,7 +129,7 @@
 		await Api.requireAccess();
 
 		const albumID = Api.pageParam('id');
-		if (!/^\d+$/.test(albumID ?? '')) {
+		if (!Api.isValidID(albumID)) {
 			showAlbumMessage('Album not found', 'No valid album was specified.');
 			return;
 		}
@@ -153,7 +153,7 @@
 			emptyMessage: 'No songs available in this album.',
 			albumView: true,
 			// Songs played from here use the album cover and know their album
-			queueAlbum: {albumID: Number(albumID), title: album.title, imageID: album.imageID ?? null}
+			queueAlbum: {albumID, title: album.title, imageID: album.imageID ?? null}
 		}).catch(error => {
 			console.error('Unable to load album songs:', error);
 			document.getElementById('song-list').innerHTML =

@@ -89,10 +89,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
 		/**
 		 * Converts a song (API song or toQueueSong() format) to the queue format.
-		 * Returns null for entries without the new fields (e.g. old localStorage data with file names).
+		 * Returns null for entries without the new fields (e.g. old localStorage data with file names or numeric IDs).
 		 */
 		normalizeQueueSong(song) {
-			if (!song || typeof song !== 'object' || song.songID === undefined || song.songID === null) return null;
+			if (!song || typeof song !== 'object' || !Api.isValidID(song.songID)) return null;
 			if (!('audioID' in song)) return null;
 			const artists = Array.isArray(song.artists) ? song.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name ?? '')).join(', ') : String(song.artists ?? '');
 			let artistIDs = Array.isArray(song.artistIDs) ? song.artistIDs : [];

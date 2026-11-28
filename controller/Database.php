@@ -10,16 +10,24 @@ require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
  */
 final class Database
 {
+	/**
+	 * Length of every generated primary key. IDs only use lowercase letters because the ID columns are
+	 * case-insensitive, so 36^7 ≈ 78.4 billion possible IDs.
+	 */
+	public const ID_LENGTH = 7;
+	private const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+
 	private static int $transactionDepth = 0;
 	/** @var callable[] */
 	private static array $afterCommit = [];
 
 	/**
-	 * Returns the first column of every row, cast to int.
+	 * Returns the first column of every row as a string.
+	 * @return string[]
 	 */
 	public static function fetchIDs(string $sql, array $params = []): array
 	{
-		return array_map(fn(array $row) => (int)reset($row), self::fetchAll($sql, $params));
+		return array_map(fn(array $row) => (string)reset($row), self::fetchAll($sql, $params));
 	}
 
 	public static function fetchAll(string $sql, array $params = []): array
@@ -80,15 +88,44 @@ final class Database
 	}
 
 	/**
-	 * Generates a random unused primary key. The tables do not use AUTO_INCREMENT.
+	 * Generates a random unused primary key of ID_LENGTH lowercase alphanumeric characters
+	 * (cryptographically secure, so IDs can not be guessed or enumerated). The tables do not use AUTO_INCREMENT.
 	 * $table and $column must be trusted identifiers (never user input).
 	 */
-	public static function generateID(string $table, string $column): int
+	public static function generateID(string $table, string $column): string
 	{
 		do {
-			$id = random_int(1, 2147483647);
+			$id = self::randomID();
 		} while (self::fetchOne("SELECT 1 FROM `$table` WHERE `$column` = ? LIMIT 1", [$id]) !== null);
 		return $id;
+	}
+
+	/**
+	 * A random ID without checking whether it is in use, see generateID().
+	 */
+	public static function randomID(): string
+	{
+		$maxIndex = strlen(self::ID_ALPHABET) - 1;
+		$id = "";
+		for ($i = 0; $i < self::ID_LENGTH; $i++) $id .= self::ID_ALPHABET[random_int(0, $maxIndex)];
+		return $id;
+	}
+
+	/**
+	 * Whether $value has the format of an ID (does not check that it exists). Uppercase is accepted
+	 * since the database compares IDs case-insensitively, see normalizeID().
+	 */
+	public static function isValidID(mixed $value): bool
+	{
+		return is_string($value) && preg_match("/^[0-9a-z]{" . self::ID_LENGTH . "}$/i", $value) === 1;
+	}
+
+	/**
+	 * Lowercases an ID from user input, so it compares equal (===) to the IDs read from the database.
+	 */
+	public static function normalizeID(string $id): string
+	{
+		return strtolower($id);
 	}
 
 	public static function fetchOne(string $sql, array $params = []): ?array

@@ -26,7 +26,7 @@ enum ImageSize: string
 class Image
 {
 	public function __construct(
-		private int     $imageID,
+		private string  $imageID,
 		private string  $pHash,
 		private string  $sha256Hash,
 		private ?string $largeName,
@@ -37,7 +37,7 @@ class Image
 	{
 	}
 
-	public function getImageID(): int
+	public function getImageID(): string
 	{
 		return $this->imageID;
 	}

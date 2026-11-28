@@ -102,7 +102,7 @@ class Router
 	}
 
 	/**
-	 * Matches patterns like /songs/{id} or /playlists/{id}/songs/{songID}. Parameters only match digits.
+	 * Matches patterns like /songs/{id} or /playlists/{id}/songs/{songID}. Parameters only match IDs (see Database::isValidID()).
 	 */
 	private function match(string $pattern, string $path): ?array
 	{
@@ -110,14 +110,14 @@ class Router
 
 		$regex = preg_replace_callback('#\{([a-zA-Z_][a-zA-Z0-9_]*)}#', function ($matches) use (&$parameterNames) {
 			$parameterNames[] = $matches[1];
-			return '([0-9]+)';
+			return '([0-9A-Za-z]{' . Database::ID_LENGTH . '})';
 		}, $pattern);
 
 		if (!preg_match('#^' . $regex . '/?$#', $path, $matches)) return null;
 		array_shift($matches);
 
 		$params = [];
-		foreach ($parameterNames as $index => $name) $params[$name] = (int)$matches[$index];
+		foreach ($parameterNames as $index => $name) $params[$name] = Database::normalizeID($matches[$index]);
 		return $params;
 	}
 

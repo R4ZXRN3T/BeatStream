@@ -23,7 +23,7 @@ enum AudioFormat: string
 class Audio implements JsonSerializable
 {
 	public function __construct(
-		private int     $audioID,
+		private string  $audioID,
 		private ?int    $bitDepth,
 		private ?int    $sampleRate,
 		private ?string $flacFilename,
@@ -32,7 +32,7 @@ class Audio implements JsonSerializable
 	{
 	}
 
-	public function getAudioID(): int
+	public function getAudioID(): string
 	{
 		return $this->audioID;
 	}

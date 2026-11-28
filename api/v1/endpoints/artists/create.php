@@ -2,11 +2,11 @@
 $auth = Api::requireAccess();
 
 $name = Api::string('name', true);
-$userID = Api::int('userID') ?? $auth["userID"];
+$userID = Api::id('userID') ?? $auth["userID"];
 $description = Api::string('description');
 $activeSince = Api::date('activeSince');
 $imageFile = Api::file('image');
-$imageID = Api::int('imageID');
+$imageID = Api::id('imageID');
 
 if ($userID !== $auth["userID"] && !$auth["isAdmin"]) Api::error("Only admins can create artists for other users", 403);
 if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);

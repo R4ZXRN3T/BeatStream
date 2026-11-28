@@ -24,7 +24,7 @@ class UserController extends BaseController
 	/** @return User[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 
 		$rows = self::indexBy(Database::fetchAll(
@@ -41,14 +41,14 @@ class UserController extends BaseController
 	private static function fromRow(array $row): User
 	{
 		return new User(
-			(int)$row["userID"],
+			(string)$row["userID"],
 			$row["username"],
 			$row["email"],
 			$row["userPassword"],
 			(bool)$row["hasAccess"],
 			(bool)$row["isAdmin"],
 			(bool)$row["isArtist"],
-			self::nullableInt($row["imageID"])
+			self::nullableID($row["imageID"])
 		);
 	}
 
@@ -66,7 +66,7 @@ class UserController extends BaseController
 		}
 	}
 
-	public static function getUserByID(int $userID): ?User
+	public static function getUserByID(string $userID): ?User
 	{
 		return self::getByID($userID);
 	}
@@ -77,10 +77,10 @@ class UserController extends BaseController
 		return $row === null ? null : self::fromRow($row);
 	}
 
-	public static function getUserArtistID(int $userID): ?int
+	public static function getUserArtistID(string $userID): ?string
 	{
 		$row = Database::fetchOne("SELECT artistID FROM artist WHERE userID = ? LIMIT 1", [$userID]);
-		return $row === null ? null : (int)$row["artistID"];
+		return $row === null ? null : (string)$row["artistID"];
 	}
 
 	/**
@@ -109,10 +109,10 @@ class UserController extends BaseController
 
 	/**
 	 * @param User $user getUserPassword() must return the plain password, it is hashed here
-	 * @return int the new userID
+	 * @return string the new userID
 	 * @throws InvalidArgumentException if the username or email is already taken
 	 */
-	public static function insertUser(User $user): int
+	public static function insertUser(User $user): string
 	{
 		if (self::usernameExists($user->getUsername())) throw new InvalidArgumentException("Username already exists");
 		if (self::emailExists($user->getEmail())) throw new InvalidArgumentException("Email already exists");
@@ -144,7 +144,7 @@ class UserController extends BaseController
 	 * The previous image is deleted if nothing references it anymore. Access and admin flags are not changed.
 	 * @throws InvalidArgumentException if the username or email is taken by another user
 	 */
-	public static function updateUser(int $userID, string $username, string $email, ?int $imageID, ?string $newPassword = null): void
+	public static function updateUser(string $userID, string $username, string $email, ?string $imageID, ?string $newPassword = null): void
 	{
 		if (Database::fetchOne("SELECT 1 FROM user WHERE username = ? AND userID <> ? LIMIT 1", [$username, $userID]) !== null) {
 			throw new InvalidArgumentException("Username already exists");
@@ -163,13 +163,13 @@ class UserController extends BaseController
 				Database::execute("UPDATE user SET userPassword = ? WHERE userID = ?", [self::hashPassword($newPassword), $userID]);
 			}
 
-			$oldImageID = self::nullableInt($row["imageID"]);
+			$oldImageID = self::nullableID($row["imageID"]);
 			if ($oldImageID !== $imageID) ImageController::deleteIfUnused($oldImageID);
 		});
 	}
 
 	/** @return bool false if the user does not exist */
-	public static function setAdmin(int $userID, bool $isAdmin): bool
+	public static function setAdmin(string $userID, bool $isAdmin): bool
 	{
 		if (!self::idExists($userID)) return false;
 		Database::execute("UPDATE user SET isAdmin = ? WHERE userID = ?", [$isAdmin, $userID]);
@@ -177,7 +177,7 @@ class UserController extends BaseController
 	}
 
 	/** @return bool false if the user does not exist */
-	public static function setAccess(int $userID, bool $hasAccess): bool
+	public static function setAccess(string $userID, bool $hasAccess): bool
 	{
 		if (!self::idExists($userID)) return false;
 		Database::execute("UPDATE user SET hasAccess = ? WHERE userID = ?", [$hasAccess, $userID]);
@@ -187,7 +187,7 @@ class UserController extends BaseController
 	/**
 	 * Deletes the user with their playlists, artist profile (see ArtistController::deleteArtist()), API keys and image.
 	 */
-	public static function deleteUser(int $userID): void
+	public static function deleteUser(string $userID): void
 	{
 		includeController(ControllerType::PLAYLIST_CONTROLLER);
 		includeController(ControllerType::ARTIST_CONTROLLER);
@@ -206,15 +206,15 @@ class UserController extends BaseController
 			Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
 			Database::execute("DELETE FROM user WHERE userID = ?", [$userID]);
 
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	protected static function searchCondition(string $word): array
 	{
 		if (self::$searchEmail) {
-			return ["user.username LIKE ? OR user.email LIKE ? OR user.userID = ?", [self::like($word), self::like($word), (int)$word]];
+			return ["user.username LIKE ? OR user.email LIKE ? OR user.userID = ?", [self::like($word), self::like($word), $word]];
 		}
-		return ["user.username LIKE ? OR user.userID = ?", [self::like($word), (int)$word]];
+		return ["user.username LIKE ? OR user.userID = ?", [self::like($word), $word]];
 	}
 }

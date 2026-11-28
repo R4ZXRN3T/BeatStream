@@ -14,7 +14,7 @@ abstract class TextController
 	/** Primary key column. */
 	protected const ID = "";
 
-	public static function getText(int $id): ?string
+	public static function getText(string $id): ?string
 	{
 		$row = Database::fetchOne("SELECT content FROM " . static::TABLE . " WHERE " . static::ID . " = ?", [$id]);
 		return $row === null ? null : (string)$row["content"];
@@ -22,9 +22,9 @@ abstract class TextController
 
 	/**
 	 * Stores the text as given (no trimming or reformatting beyond turning blank text into null).
-	 * @return int|null the new ID, null if $content is null or blank
+	 * @return string|null the new ID, null if $content is null or blank
 	 */
-	public static function insertText(?string $content): ?int
+	public static function insertText(?string $content): ?string
 	{
 		if ($content === null || trim($content) === "") return null;
 
@@ -36,7 +36,7 @@ abstract class TextController
 	/**
 	 * Must be called after the owning row was deleted or no longer references $id.
 	 */
-	public static function deleteText(?int $id): void
+	public static function deleteText(?string $id): void
 	{
 		if ($id === null) return;
 		Database::execute("DELETE FROM " . static::TABLE . " WHERE " . static::ID . " = ?", [$id]);

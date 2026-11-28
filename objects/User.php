@@ -7,19 +7,19 @@ class User implements JsonSerializable
 	 *                             the plain password when passed to UserController::insertUser()
 	 */
 	public function __construct(
-		private int    $userID,
-		private string $username,
-		private string $email,
-		private string $userPassword,
-		private bool   $hasAccess,
-		private bool   $isAdmin,
-		private bool   $isArtist,
-		private ?int   $imageID
+		private string  $userID,
+		private string  $username,
+		private string  $email,
+		private string  $userPassword,
+		private bool    $hasAccess,
+		private bool    $isAdmin,
+		private bool    $isArtist,
+		private ?string $imageID
 	)
 	{
 	}
 
-	public function getUserID(): int
+	public function getUserID(): string
 	{
 		return $this->userID;
 	}
@@ -54,7 +54,7 @@ class User implements JsonSerializable
 		return $this->isArtist;
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}

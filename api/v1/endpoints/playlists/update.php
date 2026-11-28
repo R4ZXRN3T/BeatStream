@@ -12,9 +12,9 @@ require __DIR__ . '/_owner.php';
 
 // Every field is optional, omitted fields keep their current value
 $name = Api::string('name') ?? $playlist->getName();
-$songIDs = Api::input('songIDs') === null ? $playlist->getSongIDs() : Api::intList('songIDs');
+$songIDs = Api::input('songIDs') === null ? $playlist->getSongIDs() : Api::idList('songIDs');
 $imageFile = Api::file('image');
-$imageID = Api::int('imageID');
+$imageID = Api::id('imageID');
 $removeImage = Api::bool('removeImage', false);
 
 if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);

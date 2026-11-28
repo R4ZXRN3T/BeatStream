@@ -132,7 +132,7 @@
 		await Api.requireAccess();
 
 		const labelID = Api.pageParam('id');
-		if (!/^\d+$/.test(labelID ?? '')) {
+		if (!Api.isValidID(labelID)) {
 			showLabelMessage('Label not found', 'No valid label was specified.');
 			return;
 		}

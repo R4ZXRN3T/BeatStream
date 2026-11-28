@@ -21,7 +21,7 @@ class ApiException extends Exception
  */
 final class Api
 {
-	/** Route parameters, e.g. ['id' => 5] for /songs/{id}. */
+	/** Route parameters, e.g. ['id' => 'ab3xz9k'] for /songs/{id}. IDs are lowercased by the router. */
 	public static array $params = [];
 	/** Parsed request body for JSON and (non-POST) form-encoded requests. */
 	public static ?array $body = null;
@@ -151,7 +151,7 @@ final class Api
 	 *
 	 * An API key only grants admin rights if it was created with adminAccess AND its user still is an admin.
 	 *
-	 * @return array{user: User, userID: int, hasAccess: bool, isAdmin: bool, viaApiKey: bool}|null
+	 * @return array{user: User, userID: string, hasAccess: bool, isAdmin: bool, viaApiKey: bool}|null
 	 */
 	public static function currentUser(): ?array
 	{
@@ -179,7 +179,7 @@ final class Api
 		// Endpoints that write to the session (login/logout) call session_start() again themselves.
 		if (session_status() === PHP_SESSION_NONE) session_start(['read_and_close' => true]);
 		$userID = $_SESSION["userID"] ?? null;
-		$user = $userID === null ? null : UserController::getUserByID((int)$userID);
+		$user = $userID === null ? null : UserController::getUserByID((string)$userID);
 		if ($user === null) {
 			self::$auth = false;
 			return null;
@@ -208,7 +208,7 @@ final class Api
 
 	/**
 	 * Admins may act for any artist, everyone else only for releases they are credited on.
-	 * @param int[] $artistIDs
+	 * @param string[] $artistIDs
 	 */
 	public static function requireArtistOrAdmin(array $auth, array $artistIDs): void
 	{
@@ -222,7 +222,7 @@ final class Api
 	// ---------------------------------------------------------------- input
 
 	/** Route parameter, e.g. Api::param('id') for /songs/{id}. */
-	public static function param(string $name = 'id'): int
+	public static function param(string $name = 'id'): string
 	{
 		return self::$params[$name] ?? self::error("Missing route parameter: $name", 400);
 	}
@@ -243,24 +243,37 @@ final class Api
 	}
 
 	/**
-	 * Accepts an array (ids[]=1&ids[]=2 or a JSON array) or a comma separated string ("1,2").
-	 * @return int[]
+	 * List of IDs. Accepts an array (ids[]=ab3xz9k&ids[]=qw7pl2m or a JSON array) or a comma separated string ("ab3xz9k,qw7pl2m").
+	 * @return string[]
 	 */
-	public static function intList(string $key, bool $required = false): array
+	public static function idList(string $key, bool $required = false): array
 	{
 		$value = self::input($key);
 		if (is_string($value)) $value = $value === '' ? [] : explode(',', $value);
 		if ($value === null) $value = [];
 		if (!is_array($value)) $value = [$value];
 
-		$ints = [];
+		$ids = [];
 		foreach ($value as $item) {
-			$int = filter_var(is_string($item) ? trim($item) : $item, FILTER_VALIDATE_INT);
-			if ($int === false) self::error("Parameter '$key' must be a list of integers");
-			$ints[] = $int;
+			$id = is_string($item) ? trim($item) : $item;
+			if (!Database::isValidID($id)) self::error("Parameter '$key' must be a list of IDs");
+			$ids[] = Database::normalizeID($id);
 		}
-		if ($ints === [] && $required) self::error("Missing required parameter: $key");
-		return $ints;
+		if ($ids === [] && $required) self::error("Missing required parameter: $key");
+		return $ids;
+	}
+
+	/** Single ID, e.g. a labelID or imageID in the request body. */
+	public static function id(string $key, bool $required = false): ?string
+	{
+		$value = self::input($key);
+		if ($value === null || $value === '') {
+			if ($required) self::error("Missing required parameter: $key");
+			return null;
+		}
+		$value = is_string($value) ? trim($value) : $value;
+		if (!Database::isValidID($value)) self::error("Parameter '$key' must be an ID");
+		return Database::normalizeID($value);
 	}
 
 	/** Date in YYYY-MM-DD format. */

@@ -4,6 +4,14 @@ class DBConn
 {
 	private static $conn;
 
+	/**
+	 * Replaces the shared connection, e.g. for CLI tools that connect with a different database user.
+	 */
+	public static function useConnection(mysqli $conn): void
+	{
+		self::$conn = $conn;
+	}
+
 	public static function getConn()
 	{
 		static $config;

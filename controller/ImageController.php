@@ -15,7 +15,7 @@ class ImageController
 	/** Every table that references image.imageID. */
 	private const REFERENCING_TABLES = ['song', 'album', 'user', 'playlist', 'artist', 'label'];
 
-	public static function idExists(int $imageID): bool
+	public static function idExists(string $imageID): bool
 	{
 		return Database::fetchOne("SELECT 1 FROM image WHERE imageID = ? LIMIT 1", [$imageID]) !== null;
 	}
@@ -27,7 +27,7 @@ class ImageController
 	 * @param bool $keepOriginal also store a lossless PNG (max 3000x3000), used for song and album covers
 	 * @throws InvalidArgumentException if the upload is missing or not a readable image
 	 */
-	public static function insertImage(array $file, bool $keepOriginal = false): int
+	public static function insertImage(array $file, bool $keepOriginal = false): string
 	{
 		if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_file($file['tmp_name'] ?? '')) {
 			throw new InvalidArgumentException("No image file provided or upload error");
@@ -37,7 +37,7 @@ class ImageController
 		$sha256 = hash_file('sha256', $file['tmp_name']);
 		$existing = Database::fetchOne("SELECT imageID, originalImageName FROM image WHERE sha256Hash = ? LIMIT 1", [$sha256]);
 		if ($existing !== null && (!$keepOriginal || $existing['originalImageName'] !== null)) {
-			return (int)$existing['imageID'];
+			return (string)$existing['imageID'];
 		}
 
 		try {
@@ -71,7 +71,7 @@ class ImageController
 
 			if ($existing !== null) {
 				// Same image was stored before without an original, upgrade the existing row instead of duplicating it.
-				$old = self::getImage((int)$existing['imageID']);
+				$old = self::getImage((string)$existing['imageID']);
 				Database::execute(
 					"UPDATE image SET largeName = ?, thumbnailName = ?, originalImageName = ?, jpegImageName = ? WHERE imageID = ?",
 					[$names['large'], $names['thumbnail'], $names['original'], $names['jpeg'], $old->getImageID()]
@@ -146,13 +146,13 @@ class ImageController
 		return $hash;
 	}
 
-	public static function getImage(int $imageID): ?Image
+	public static function getImage(string $imageID): ?Image
 	{
 		$row = Database::fetchOne("SELECT * FROM image WHERE imageID = ?", [$imageID]);
 		if ($row === null) return null;
 
 		return new Image(
-			(int)$row['imageID'], $row['pHash'], $row['sha256Hash'],
+			(string)$row['imageID'], $row['pHash'], $row['sha256Hash'],
 			$row['largeName'], $row['thumbnailName'], $row['originalImageName'], $row['jpegImageName']
 		);
 	}
@@ -176,7 +176,7 @@ class ImageController
 	 * Deletes the image (row and files) if no song, album, user, playlist, artist or label references it anymore.
 	 * File deletion is deferred until the surrounding transaction commits.
 	 */
-	public static function deleteIfUnused(?int $imageID): bool
+	public static function deleteIfUnused(?string $imageID): bool
 	{
 		if ($imageID === null) return false;
 

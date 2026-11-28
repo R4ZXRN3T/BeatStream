@@ -137,7 +137,7 @@
 		await Api.requireAccess();
 
 		const songID = Api.pageParam('id');
-		if (!/^\d+$/.test(songID ?? '')) {
+		if (!Api.isValidID(songID)) {
 			showSongMessage('Song not found', 'No valid song was specified.');
 			return;
 		}

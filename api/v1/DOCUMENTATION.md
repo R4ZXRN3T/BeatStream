@@ -13,7 +13,9 @@ The API works on the schema in `random shit/tables2.sql` (database `beatstream2`
 - **Dates** are `YYYY-MM-DD` strings, **durations** are integer milliseconds.
 - **Input** can be sent as `multipart/form-data`, `application/x-www-form-urlencoded`, JSON
   (`Content-Type: application/json`) or query parameters (for GET). File uploads require multipart.
-  Lists (`artistIDs`, `songIDs`) accept `ids[]=1&ids[]=2`, a JSON array or `"1,2"`.
+- **IDs** are random strings of 7 lowercase alphanumeric characters (e.g. `"ab3xz9k"`). They are case-insensitive,
+  input in uppercase is accepted. Lists (`artistIDs`, `songIDs`) accept `ids[]=ab3xz9k&ids[]=qw7pl2m`, a JSON array
+  or `"ab3xz9k,qw7pl2m"`.
   Booleans accept `true/false`, `1/0`, `yes/no`, `on/off`.
 - **Responses:** reads return the object / array directly. Writes return
   `{"success": true, "message": "...", ...}` with the new IDs (e.g. `"songID"`).
@@ -64,17 +66,17 @@ Sort keys: `songID`, `title` (default), `artistName` (first credited artist), `g
 
 | Field         | Type              | Description                                |
 |---------------|-------------------|--------------------------------------------|
-| `songID`      | integer           |                                            |
+| `songID`      | ID                |                                            |
 | `title`       | string            |                                            |
 | `artists`     | array of strings  | Credited artist names, same order as below |
-| `artistIDs`   | array of integers |                                            |
+| `artistIDs`   | array of IDs      |                                            |
 | `genre`       | string \| null    |                                            |
 | `releaseDate` | date \| null      |                                            |
 | `songLength`  | integer           | Milliseconds                               |
-| `audioID`     | integer \| null   | See [Audio](#audio)                        |
-| `imageID`     | integer \| null   | See [Images](#images)                      |
+| `audioID`     | ID \| null        | See [Audio](#audio)                        |
+| `imageID`     | ID \| null        | See [Images](#images)                      |
 | `isrc`        | string \| null    |                                            |
-| `lyricsID`    | integer \| null   | See [Lyrics](#lyrics-and-descriptions)     |
+| `lyricsID`    | ID \| null        | See [Lyrics](#lyrics-and-descriptions)     |
 | `playcount`   | integer           | Incremented by `POST /songs/{id}/play`     |
 
 ### Album
@@ -85,20 +87,20 @@ and exact ID.
 
 | Field           | Type              | Description                                  |
 |-----------------|-------------------|----------------------------------------------|
-| `albumID`       | integer           |                                              |
+| `albumID`       | ID                |                                              |
 | `title`         | string            |                                              |
-| `songIDs`       | array of integers | Track order                                  |
+| `songIDs`       | array of IDs      | Track order                                  |
 | `artists`       | array of strings  |                                              |
-| `artistIDs`     | array of integers |                                              |
+| `artistIDs`     | array of IDs      |                                              |
 | `length`        | integer           | Number of songs (calculated)                 |
 | `duration`      | integer           | Total milliseconds (calculated)              |
 | `releaseDate`   | date \| null      |                                              |
-| `descriptionID` | integer \| null   | See [Descriptions](#lyrics-and-descriptions) |
+| `descriptionID` | ID \| null        | See [Descriptions](#lyrics-and-descriptions) |
 | `isSingle`      | boolean           |                                              |
-| `labelID`       | integer \| null   |                                              |
+| `labelID`       | ID \| null        |                                              |
 | `labelName`     | string \| null    |                                              |
 | `catalogNumber` | string \| null    |                                              |
-| `imageID`       | integer \| null   |                                              |
+| `imageID`       | ID \| null        |                                              |
 
 ### Artist
 
@@ -106,12 +108,12 @@ Sort keys: `artistID`, `name` (default), `activeSince`, `userID`. Search matches
 
 | Field           | Type            | Description                                      |
 |-----------------|-----------------|--------------------------------------------------|
-| `artistID`      | integer         |                                                  |
+| `artistID`      | ID              |                                                  |
 | `name`          | string          |                                                  |
 | `activeSince`   | date \| null    | Moved back automatically to the earliest release |
-| `descriptionID` | integer \| null | See [Descriptions](#lyrics-and-descriptions)     |
-| `imageID`       | integer \| null |                                                  |
-| `userID`        | integer \| null | Linked user account                              |
+| `descriptionID` | ID \| null      | See [Descriptions](#lyrics-and-descriptions)     |
+| `imageID`       | ID \| null      |                                                  |
+| `userID`        | ID \| null      | Linked user account                              |
 
 ### Playlist
 
@@ -120,13 +122,13 @@ Search matches name, creator username and exact ID.
 
 | Field         | Type              | Description                     |
 |---------------|-------------------|---------------------------------|
-| `playlistID`  | integer           |                                 |
+| `playlistID`  | ID                |                                 |
 | `name`        | string            |                                 |
-| `songIDs`     | array of integers | Playlist order                  |
+| `songIDs`     | array of IDs      | Playlist order                  |
 | `length`      | integer           | Number of songs (calculated)    |
 | `duration`    | integer           | Total milliseconds (calculated) |
-| `imageID`     | integer \| null   |                                 |
-| `creatorID`   | integer \| null   |                                 |
+| `imageID`     | ID \| null        |                                 |
+| `creatorID`   | ID \| null        |                                 |
 | `creatorName` | string \| null    |                                 |
 
 ### User
@@ -136,12 +138,12 @@ Search matches username and exact ID, for admins also email.
 
 | Field       | Type            | Description                                          |
 |-------------|-----------------|------------------------------------------------------|
-| `userID`    | integer         |                                                      |
+| `userID`    | ID              |                                                      |
 | `username`  | string          |                                                      |
 | `hasAccess` | boolean         |                                                      |
 | `isAdmin`   | boolean         |                                                      |
 | `isArtist`  | boolean         | Set automatically when an artist profile is linked   |
-| `imageID`   | integer \| null |                                                      |
+| `imageID`   | ID \| null      |                                                      |
 | `email`     | string          | Only included for the user themselves and for admins |
 
 The password hash is never returned.
@@ -152,10 +154,10 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 
 | Field           | Type            | Description                                  |
 |-----------------|-----------------|----------------------------------------------|
-| `labelID`       | integer         |                                              |
+| `labelID`       | ID              |                                              |
 | `name`          | string          |                                              |
-| `descriptionID` | integer \| null | See [Descriptions](#lyrics-and-descriptions) |
-| `imageID`       | integer \| null |                                              |
+| `descriptionID` | ID \| null      | See [Descriptions](#lyrics-and-descriptions) |
+| `imageID`       | ID \| null      |                                              |
 
 ## Endpoints
 

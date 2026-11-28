@@ -181,7 +181,6 @@
 		return `${minutes}:${seconds}`;
 	}
 
-	/** Query parameter of the current page, e.g. Api.pageParam('id'). */
 	/**
 	 * Fills element with the description text (descriptions are stored separately and referenced by descriptionID).
 	 * The element is hidden while empty.
@@ -199,8 +198,14 @@
 		}
 	}
 
+	/** Query parameter of the current page, e.g. Api.pageParam('id'). */
 	function pageParam(name) {
 		return new URLSearchParams(location.search).get(name);
+	}
+
+	/** Whether value has the format of an entity ID (7 alphanumeric characters, case-insensitive, see Database::isValidID()). */
+	function isValidID(value) {
+		return typeof value === 'string' && /^[0-9a-z]{7}$/i.test(value);
 	}
 
 	window.ApiError = ApiError;
@@ -223,6 +228,7 @@
 		escapeHtml,
 		formatDuration,
 		loadDescription,
-		pageParam
+		pageParam,
+		isValidID
 	};
 })(window);

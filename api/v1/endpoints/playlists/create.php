@@ -2,10 +2,10 @@
 $auth = Api::requireAccess();
 
 $name = Api::string('name', true);
-$songIDs = Api::intList('songIDs');
-$creatorID = Api::int('creatorID') ?? $auth["userID"];
+$songIDs = Api::idList('songIDs');
+$creatorID = Api::id('creatorID') ?? $auth["userID"];
 $imageFile = Api::file('image');
-$imageID = Api::int('imageID');
+$imageID = Api::id('imageID');
 
 if ($creatorID !== $auth["userID"] && !$auth["isAdmin"]) Api::error("Only admins can create playlists for other users", 403);
 if ($imageFile === null && $imageID !== null && !ImageController::idExists($imageID)) Api::error("Image not found", 404);

@@ -18,7 +18,7 @@ class LabelController extends BaseController
 	/** @return Label[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 
 		$rows = self::indexBy(Database::fetchAll(
@@ -29,21 +29,21 @@ class LabelController extends BaseController
 		foreach ($ids as $id) {
 			if (!isset($rows[$id])) continue;
 			$row = $rows[$id];
-			$labels[] = new Label((int)$row["labelID"], $row["name"] ?? "", self::nullableInt($row["descriptionID"]), self::nullableInt($row["imageID"]));
+			$labels[] = new Label((string)$row["labelID"], $row["name"] ?? "", self::nullableID($row["descriptionID"]), self::nullableID($row["imageID"]));
 		}
 		return $labels;
 	}
 
-	public static function getLabelByID(int $labelID): ?Label
+	public static function getLabelByID(string $labelID): ?Label
 	{
 		return self::getByID($labelID);
 	}
 
 	/**
 	 * The label's descriptionID is ignored, $description is stored as a new description row instead.
-	 * @return int the new labelID
+	 * @return string the new labelID
 	 */
-	public static function insertLabel(Label $label, ?string $description = null): int
+	public static function insertLabel(Label $label, ?string $description = null): string
 	{
 		if ($label->getImageID() !== null) self::assertIDsExist("image", "imageID", [$label->getImageID()], "image");
 
@@ -60,7 +60,7 @@ class LabelController extends BaseController
 	/**
 	 * Deletes the label, its description and its image (if unused elsewhere). Albums of the label are kept, their labelID is cleared.
 	 */
-	public static function deleteLabel(int $labelID): void
+	public static function deleteLabel(string $labelID): void
 	{
 		Database::transaction(function () use ($labelID) {
 			$row = Database::fetchOne("SELECT imageID, descriptionID FROM label WHERE labelID = ?", [$labelID]);
@@ -68,14 +68,14 @@ class LabelController extends BaseController
 
 			Database::execute("UPDATE album SET labelID = NULL WHERE labelID = ?", [$labelID]);
 			Database::execute("DELETE FROM label WHERE labelID = ?", [$labelID]);
-			DescriptionController::deleteText(self::nullableInt($row["descriptionID"]));
+			DescriptionController::deleteText(self::nullableID($row["descriptionID"]));
 
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	protected static function searchCondition(string $word): array
 	{
-		return ["label.name LIKE ? OR label.labelID = ?", [self::like($word), (int)$word]];
+		return ["label.name LIKE ? OR label.labelID = ?", [self::like($word), $word]];
 	}
 }

@@ -10,7 +10,7 @@ $path = AudioController::getFilePath($audio, $format) ?? Api::error("Audio is no
 $downloadName = null;
 if ($download ?? false) {
 	$songID = Database::fetchOne("SELECT songID FROM song WHERE audioID = ? LIMIT 1", [$audio->getAudioID()])["songID"] ?? null;
-	$song = $songID === null ? null : SongController::getSongByID((int)$songID);
+	$song = $songID === null ? null : SongController::getSongByID((string)$songID);
 	$downloadName = ($song === null ? "audio-{$audio->getAudioID()}" : implode(", ", $song->getArtists()) . " - " . $song->getTitle()) . "." . $format->value;
 }
 

@@ -3,22 +3,22 @@
 class Playlist implements JsonSerializable
 {
 	/**
-	 * @param int[] $songIDs in playlist order
+	 * @param string[] $songIDs in playlist order
 	 */
 	public function __construct(
-		private int     $playlistID,
+		private string  $playlistID,
 		private string  $name,
 		private array   $songIDs,
 		private int     $length,
 		private int     $duration,
-		private ?int    $imageID,
-		private ?int    $creatorID,
+		private ?string $imageID,
+		private ?string $creatorID,
 		private ?string $creatorName
 	)
 	{
 	}
 
-	public function getPlaylistID(): int
+	public function getPlaylistID(): string
 	{
 		return $this->playlistID;
 	}
@@ -53,12 +53,12 @@ class Playlist implements JsonSerializable
 		return $hours >= 1 ? sprintf("%d:%02d:%02d", $hours, $minutes, $remainingSeconds) : sprintf("%d:%02d", $minutes, $remainingSeconds);
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}
 
-	public function getCreatorID(): ?int
+	public function getCreatorID(): ?string
 	{
 		return $this->creatorID;
 	}

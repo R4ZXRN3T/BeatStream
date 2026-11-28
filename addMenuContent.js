@@ -314,7 +314,7 @@ function ensureAddToPlaylistModal() {
 
 		saveBtn.disabled = true;
 		try {
-			await Api.post(`playlists/${encodeURIComponent(playlistId)}/songs`, {songID: Number(songId)});
+			await Api.post(`playlists/${encodeURIComponent(playlistId)}/songs`, {songID: String(songId)});
 			closeAddToPlaylistModal();
 		} catch (error) {
 			if (error.status === 401) {

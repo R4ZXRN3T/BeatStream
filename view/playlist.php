@@ -125,7 +125,7 @@
 		const user = await Api.requireAccess();
 
 		const playlistID = Api.pageParam('id');
-		if (!/^\d+$/.test(playlistID ?? '')) {
+		if (!Api.isValidID(playlistID)) {
 			showPlaylistMessage('Playlist not found', 'No valid playlist was specified.');
 			return;
 		}

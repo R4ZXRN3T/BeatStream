@@ -9,7 +9,7 @@ class AudioController
 	/**
 	 * Converts an uploaded lossless audio file ($_FILES entry) to FLAC and Opus and stores it.
 	 *
-	 * @return array{audioID: int, duration: int} duration in milliseconds
+	 * @return array{audioID: string, duration: int} duration in milliseconds
 	 * @throws InvalidArgumentException if the file is missing, lossy or cannot be converted
 	 */
 	public static function insertAudio(array $file): array
@@ -17,7 +17,7 @@ class AudioController
 		$upload = Converter::uploadAudio($file);
 		if (!$upload['success']) throw new InvalidArgumentException($upload['error']);
 
-		$audio = new Audio(0, null, null, $upload['flac_filename'], $upload['opus_filename']);
+		$audio = new Audio('', null, null, $upload['flac_filename'], $upload['opus_filename']);
 		$flacPath = self::getFilePath($audio, AudioFormat::FLAC);
 
 		try {
@@ -72,7 +72,7 @@ class AudioController
 	 * Deletes the audio row. Files are deleted once the surrounding transaction commits.
 	 * The song referencing this audio must be deleted (or updated) first because of the foreign key.
 	 */
-	public static function deleteAudio(?int $audioID): void
+	public static function deleteAudio(?string $audioID): void
 	{
 		if ($audioID === null) return;
 		$audio = self::getAudio($audioID);
@@ -84,13 +84,13 @@ class AudioController
 		Database::afterCommit(fn() => self::deleteFiles($audio));
 	}
 
-	public static function getAudio(int $audioID): ?Audio
+	public static function getAudio(string $audioID): ?Audio
 	{
 		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
 		if ($row === null) return null;
 
 		return new Audio(
-			(int)$row['audioID'],
+			(string)$row['audioID'],
 			$row['bitDepth'] === null ? null : (int)$row['bitDepth'],
 			$row['sampleRate'] === null ? null : (int)$row['sampleRate'],
 			$row['flacFilename'],

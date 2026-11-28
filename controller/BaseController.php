@@ -24,18 +24,18 @@ abstract class BaseController
 	/** Optional extra condition for getRandom(). */
 	protected const RANDOM_WHERE = "1 = 1";
 
-	public static function idExists(int $id): bool
+	public static function idExists(string $id): bool
 	{
 		return Database::fetchOne("SELECT 1 FROM " . static::TABLE . " WHERE " . static::ID . " = ? LIMIT 1", [$id]) !== null;
 	}
 
-	public static function getByID(int $id): ?object
+	public static function getByID(string $id): ?object
 	{
 		return static::hydrate([$id])[0] ?? null;
 	}
 
 	/**
-	 * @param int[] $ids
+	 * @param string[] $ids
 	 * @return object[] in the same order as $ids, missing IDs are skipped
 	 */
 	abstract public static function hydrate(array $ids): array;
@@ -108,28 +108,38 @@ abstract class BaseController
 	}
 
 	/**
-	 * Keys rows by an int column.
+	 * Normalizes a list of IDs to unique strings, preserving order.
+	 * @return string[]
+	 */
+	protected static function uniqueIDs(array $ids): array
+	{
+		return array_values(array_unique(array_map(fn($id) => Database::normalizeID((string)$id), $ids)));
+	}
+
+	/**
+	 * Keys rows by an ID column.
+	 * Note: PHP turns all-digit keys like "123456" into ints, so only look rows up by key, never compare keys strictly.
 	 */
 	protected static function indexBy(array $rows, string $column): array
 	{
 		$indexed = [];
-		foreach ($rows as $row) $indexed[(int)$row[$column]] = $row;
+		foreach ($rows as $row) $indexed[(string)$row[$column]] = $row;
 		return $indexed;
 	}
 
 	/**
-	 * Groups rows by an int column, preserving row order inside each group.
+	 * Groups rows by an ID column, preserving row order inside each group. See indexBy() regarding keys.
 	 */
 	protected static function groupBy(array $rows, string $column): array
 	{
 		$grouped = [];
-		foreach ($rows as $row) $grouped[(int)$row[$column]][] = $row;
+		foreach ($rows as $row) $grouped[(string)$row[$column]][] = $row;
 		return $grouped;
 	}
 
-	protected static function nullableInt(mixed $value): ?int
+	protected static function nullableID(mixed $value): ?string
 	{
-		return $value === null ? null : (int)$value;
+		return $value === null ? null : (string)$value;
 	}
 
 	/**
@@ -142,11 +152,11 @@ abstract class BaseController
 
 	/**
 	 * Throws if any of the IDs does not exist in $table.
-	 * @param int[] $ids
+	 * @param string[] $ids
 	 */
 	protected static function assertIDsExist(string $table, string $column, array $ids, string $label): void
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return;
 
 		$found = Database::fetchIDs("SELECT `$column` FROM `$table` WHERE `$column` IN (" . Database::placeholders(count($ids)) . ")", $ids);

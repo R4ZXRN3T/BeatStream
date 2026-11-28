@@ -19,13 +19,13 @@ class PlaylistController extends BaseController
 	];
 	protected const SORT_JOINS = "LEFT JOIN user sort_user ON sort_user.userID = playlist.creatorID";
 
-	public static function getPlaylistByID(int $playlistID): ?Playlist
+	public static function getPlaylistByID(string $playlistID): ?Playlist
 	{
 		return self::getByID($playlistID);
 	}
 
 	/** @return Playlist[] */
-	public static function getUserPlaylists(int $userID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
+	public static function getUserPlaylists(string $userID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
 		return self::hydrate(self::selectIDs("playlist.creatorID = ?", [$userID], $sortBy, $sortOrder, $limit, $offset));
 	}
@@ -33,7 +33,7 @@ class PlaylistController extends BaseController
 	/** @return Playlist[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 		$placeholders = Database::placeholders(count($ids));
 
@@ -52,13 +52,13 @@ class PlaylistController extends BaseController
 			if (!isset($rows[$id])) continue;
 			$row = $rows[$id];
 			$playlists[] = new Playlist(
-				(int)$row["playlistID"],
+				(string)$row["playlistID"],
 				$row["name"] ?? "",
-				array_map('intval', array_column($songs[$id] ?? [], "songID")),
+				array_map('strval', array_column($songs[$id] ?? [], "songID")),
 				(int)$row["length"],
 				(int)$row["duration"],
-				self::nullableInt($row["imageID"]),
-				self::nullableInt($row["creatorID"]),
+				self::nullableID($row["imageID"]),
+				self::nullableID($row["creatorID"]),
 				$row["creatorName"]
 			);
 		}
@@ -67,9 +67,9 @@ class PlaylistController extends BaseController
 
 	/**
 	 * Length and duration are calculated from the songs.
-	 * @return int the new playlistID
+	 * @return string the new playlistID
 	 */
-	public static function insertPlaylist(Playlist $playlist): int
+	public static function insertPlaylist(Playlist $playlist): string
 	{
 		if ($playlist->getCreatorID() !== null) self::assertIDsExist("user", "userID", [$playlist->getCreatorID()], "user");
 		self::assertIDsExist("song", "songID", $playlist->getSongIDs(), "song");
@@ -93,7 +93,7 @@ class PlaylistController extends BaseController
 
 	/**
 	 * Recomputes length (number of songs) and duration (sum of song lengths in ms).
-	 * @param int[] $playlistIDs
+	 * @param string[] $playlistIDs
 	 */
 	public static function recalculate(array $playlistIDs): void
 	{
@@ -118,7 +118,7 @@ class PlaylistController extends BaseController
 		if ($playlist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$playlist->getImageID()], "image");
 
 		Database::transaction(function () use ($playlist, $playlistID) {
-			$oldImageID = self::nullableInt(Database::fetchOne("SELECT imageID FROM playlist WHERE playlistID = ?", [$playlistID])["imageID"]);
+			$oldImageID = self::nullableID(Database::fetchOne("SELECT imageID FROM playlist WHERE playlistID = ?", [$playlistID])["imageID"]);
 
 			Database::execute("UPDATE playlist SET name = ?, imageID = ? WHERE playlistID = ?", [$playlist->getName(), $playlist->getImageID(), $playlistID]);
 
@@ -136,7 +136,7 @@ class PlaylistController extends BaseController
 	 * Appends the song to the end of the playlist.
 	 * @return bool false if the song already is in the playlist
 	 */
-	public static function addSong(int $playlistID, int $songID): bool
+	public static function addSong(string $playlistID, string $songID): bool
 	{
 		self::assertIDsExist("playlist", "playlistID", [$playlistID], "playlist");
 		self::assertIDsExist("song", "songID", [$songID], "song");
@@ -154,7 +154,7 @@ class PlaylistController extends BaseController
 	/**
 	 * @return bool false if the song was not in the playlist
 	 */
-	public static function removeSong(int $playlistID, int $songID): bool
+	public static function removeSong(string $playlistID, string $songID): bool
 	{
 		return Database::transaction(function () use ($playlistID, $songID) {
 			$removed = Database::execute("DELETE FROM in_playlist WHERE playlistID = ? AND songID = ?", [$playlistID, $songID]) > 0;
@@ -163,7 +163,7 @@ class PlaylistController extends BaseController
 		});
 	}
 
-	public static function deletePlaylist(int $playlistID): void
+	public static function deletePlaylist(string $playlistID): void
 	{
 		Database::transaction(function () use ($playlistID) {
 			$row = Database::fetchOne("SELECT imageID FROM playlist WHERE playlistID = ?", [$playlistID]);
@@ -172,7 +172,7 @@ class PlaylistController extends BaseController
 			Database::execute("DELETE FROM in_playlist WHERE playlistID = ?", [$playlistID]);
 			Database::execute("DELETE FROM playlist WHERE playlistID = ?", [$playlistID]);
 
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
@@ -181,7 +181,7 @@ class PlaylistController extends BaseController
 		return [
 			"playlist.name LIKE ? OR playlist.playlistID = ?
 			OR playlist.creatorID IN (SELECT userID FROM user WHERE user.username LIKE ?)",
-			[self::like($word), (int)$word, self::like($word)],
+			[self::like($word), $word, self::like($word)],
 		];
 	}
 }

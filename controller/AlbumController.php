@@ -28,13 +28,13 @@ class AlbumController extends BaseController
 		LEFT JOIN label sort_label ON sort_label.labelID = album.labelID";
 	protected const RANDOM_WHERE = "album.isSingle = 0";
 
-	public static function getAlbumByID(int $albumID): ?Album
+	public static function getAlbumByID(string $albumID): ?Album
 	{
 		return self::getByID($albumID);
 	}
 
 	/** @return Album[] */
-	public static function getArtistAlbums(int $artistID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
+	public static function getArtistAlbums(string $artistID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
 	{
 		return self::hydrate(self::selectIDs(
 			"album.albumID IN (SELECT albumID FROM releases_album WHERE artistID = ?)", [$artistID],
@@ -45,7 +45,7 @@ class AlbumController extends BaseController
 	/** @return Album[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 		$placeholders = Database::placeholders(count($ids));
 
@@ -72,27 +72,27 @@ class AlbumController extends BaseController
 			$albumArtists = $artists[$id] ?? [];
 
 			$albums[] = new Album(
-				(int)$row["albumID"],
+				(string)$row["albumID"],
 				$row["title"] ?? "",
-				array_map('intval', array_column($songs[$id] ?? [], "songID")),
+				array_map('strval', array_column($songs[$id] ?? [], "songID")),
 				array_column($albumArtists, "name"),
-				array_map('intval', array_column($albumArtists, "artistID")),
+				array_map('strval', array_column($albumArtists, "artistID")),
 				(int)$row["length"],
 				(int)$row["duration"],
 				$row["releaseDate"],
-				self::nullableInt($row["descriptionID"]),
+				self::nullableID($row["descriptionID"]),
 				(bool)$row["isSingle"],
-				self::nullableInt($row["labelID"]),
+				self::nullableID($row["labelID"]),
 				$row["labelName"],
 				$row["catalogNumber"],
-				self::nullableInt($row["imageID"])
+				self::nullableID($row["imageID"])
 			);
 		}
 		return $albums;
 	}
 
 	/** @return Album[] */
-	public static function getLabelAlbums(int $labelID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
+	public static function getLabelAlbums(string $labelID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
 	{
 		return self::hydrate(self::selectIDs("album.labelID = ?", [$labelID], $sortBy, $sortOrder, $limit, $offset));
 	}
@@ -101,7 +101,7 @@ class AlbumController extends BaseController
 	 * All albums containing the song, earliest release first.
 	 * @return Album[]
 	 */
-	public static function getSongAlbums(int $songID): array
+	public static function getSongAlbums(string $songID): array
 	{
 		return self::hydrate(Database::fetchIDs("
 			SELECT in_album.albumID
@@ -115,7 +115,7 @@ class AlbumController extends BaseController
 	 * The earliest released album containing the song.
 	 * @return array{album: Album, index: int}|null index is the song's position on the album
 	 */
-	public static function getSongAlbum(int $songID): ?array
+	public static function getSongAlbum(string $songID): ?array
 	{
 		$row = Database::fetchOne("
 			SELECT in_album.albumID, in_album.songIndex
@@ -126,16 +126,16 @@ class AlbumController extends BaseController
 			LIMIT 1", [$songID]);
 		if ($row === null) return null;
 
-		$album = self::getByID((int)$row["albumID"]);
+		$album = self::getByID((string)$row["albumID"]);
 		return $album === null ? null : ["album" => $album, "index" => (int)$row["songIndex"]];
 	}
 
 	/**
 	 * Inserts the album with its artist credits and track list. Length and duration are calculated from the songs.
 	 * The album's descriptionID is ignored, $description is stored as a new description row instead.
-	 * @return int the new albumID
+	 * @return string the new albumID
 	 */
-	public static function insertAlbum(Album $album, ?string $description = null): int
+	public static function insertAlbum(Album $album, ?string $description = null): string
 	{
 		if ($album->getArtistIDs() === []) throw new InvalidArgumentException("An album needs at least one artist");
 		self::assertIDsExist("artist", "artistID", $album->getArtistIDs(), "artist");
@@ -173,7 +173,7 @@ class AlbumController extends BaseController
 
 	/**
 	 * Recomputes length (number of songs) and duration (sum of song lengths in ms).
-	 * @param int[] $albumIDs
+	 * @param string[] $albumIDs
 	 */
 	public static function recalculate(array $albumIDs): void
 	{
@@ -189,7 +189,7 @@ class AlbumController extends BaseController
 	/**
 	 * Deletes the album, its description and its image (if unused elsewhere). The songs themselves are kept.
 	 */
-	public static function deleteAlbum(int $albumID): void
+	public static function deleteAlbum(string $albumID): void
 	{
 		Database::transaction(function () use ($albumID) {
 			$row = Database::fetchOne("SELECT imageID, descriptionID FROM album WHERE albumID = ?", [$albumID]);
@@ -198,17 +198,17 @@ class AlbumController extends BaseController
 			Database::execute("DELETE FROM in_album WHERE albumID = ?", [$albumID]);
 			Database::execute("DELETE FROM releases_album WHERE albumID = ?", [$albumID]);
 			Database::execute("DELETE FROM album WHERE albumID = ?", [$albumID]);
-			DescriptionController::deleteText(self::nullableInt($row["descriptionID"]));
+			DescriptionController::deleteText(self::nullableID($row["descriptionID"]));
 
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	/**
 	 * Albums on which the given artist is the only credited artist.
-	 * @return int[]
+	 * @return string[]
 	 */
-	public static function getSoleArtistAlbumIDs(int $artistID): array
+	public static function getSoleArtistAlbumIDs(string $artistID): array
 	{
 		return Database::fetchIDs("
 			SELECT albumID FROM releases_album
@@ -229,7 +229,7 @@ class AlbumController extends BaseController
 				JOIN song ON song.songID = in_album.songID
 				WHERE song.title LIKE ?)
 			OR album.labelID IN (SELECT labelID FROM label WHERE label.name LIKE ?)",
-			[self::like($word), $word, (int)$word, self::like($word), self::like($word), self::like($word)],
+			[self::like($word), $word, $word, self::like($word), self::like($word), self::like($word)],
 		];
 	}
 }

@@ -28,13 +28,13 @@ class SongController extends BaseController
 		LEFT JOIN releases_song sort_rs ON sort_rs.songID = song.songID AND sort_rs.artistIndex = 0
 		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_rs.artistID";
 
-	public static function getSongByID(int $songID): ?Song
+	public static function getSongByID(string $songID): ?Song
 	{
 		return self::getByID($songID);
 	}
 
 	/** @return Song[] in track order */
-	public static function getAlbumSongs(int $albumID): array
+	public static function getAlbumSongs(string $albumID): array
 	{
 		return self::hydrate(Database::fetchIDs("SELECT songID FROM in_album WHERE albumID = ? ORDER BY songIndex", [$albumID]));
 	}
@@ -42,7 +42,7 @@ class SongController extends BaseController
 	/** @return Song[] */
 	public static function hydrate(array $ids): array
 	{
-		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return [];
 		$placeholders = Database::placeholders(count($ids));
 
@@ -61,17 +61,17 @@ class SongController extends BaseController
 			$songArtists = $artists[$id] ?? [];
 
 			$songs[] = new Song(
-				(int)$row["songID"],
+				(string)$row["songID"],
 				$row["title"],
 				array_column($songArtists, "name"),
-				array_map('intval', array_column($songArtists, "artistID")),
+				array_map('strval', array_column($songArtists, "artistID")),
 				$row["genre"],
 				$row["releaseDate"],
 				(int)$row["songLength"],
-				self::nullableInt($row["audioID"]),
-				self::nullableInt($row["imageID"]),
+				self::nullableID($row["audioID"]),
+				self::nullableID($row["imageID"]),
 				$row["ISRC"],
-				self::nullableInt($row["lyricsID"]),
+				self::nullableID($row["lyricsID"]),
 				(int)($row["playcount"] ?? 0)
 			);
 		}
@@ -79,13 +79,13 @@ class SongController extends BaseController
 	}
 
 	/** @return Song[] in playlist order */
-	public static function getPlaylistSongs(int $playlistID): array
+	public static function getPlaylistSongs(string $playlistID): array
 	{
 		return self::hydrate(Database::fetchIDs("SELECT songID FROM in_playlist WHERE playlistID = ? ORDER BY songIndex", [$playlistID]));
 	}
 
 	/** @return Song[] every song the artist is credited on */
-	public static function getArtistSongs(int $artistID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
+	public static function getArtistSongs(string $artistID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
 		return self::hydrate(self::selectIDs(
 			"song.songID IN (SELECT songID FROM releases_song WHERE artistID = ?)", [$artistID],
@@ -98,9 +98,9 @@ class SongController extends BaseController
 	 * (see AudioController::insertAudio() and ImageController::insertImage()).
 	 * The song's lyricsID is ignored, $lyrics (plain text or LRC) is stored as a new lyrics row instead.
 	 *
-	 * @return int the new songID
+	 * @return string the new songID
 	 */
-	public static function insertSong(Song $song, ?string $lyrics = null): int
+	public static function insertSong(Song $song, ?string $lyrics = null): string
 	{
 		if ($song->getArtistIDs() === []) throw new InvalidArgumentException("A song needs at least one artist");
 		self::assertIDsExist("artist", "artistID", $song->getArtistIDs(), "artist");
@@ -130,7 +130,7 @@ class SongController extends BaseController
 		});
 	}
 
-	public static function incrementPlaycount(int $songID): bool
+	public static function incrementPlaycount(string $songID): bool
 	{
 		return Database::execute("UPDATE song SET playcount = COALESCE(playcount, 0) + 1 WHERE songID = ?", [$songID]) > 0;
 	}
@@ -139,7 +139,7 @@ class SongController extends BaseController
 	 * Deletes the song, removes it from albums and playlists (updating their length and duration)
 	 * and deletes its lyrics, its audio and, if unused elsewhere, its image.
 	 */
-	public static function deleteSong(int $songID): void
+	public static function deleteSong(string $songID): void
 	{
 		Database::transaction(function () use ($songID) {
 			$row = Database::fetchOne("SELECT audioID, imageID, lyricsID FROM song WHERE songID = ?", [$songID]);
@@ -153,19 +153,19 @@ class SongController extends BaseController
 			Database::execute("DELETE FROM releases_song WHERE songID = ?", [$songID]);
 			Database::execute("DELETE FROM song WHERE songID = ?", [$songID]);
 
-			LyricsController::deleteText(self::nullableInt($row["lyricsID"]));
+			LyricsController::deleteText(self::nullableID($row["lyricsID"]));
 			AlbumController::recalculate($albumIDs);
 			PlaylistController::recalculate($playlistIDs);
-			AudioController::deleteAudio(self::nullableInt($row["audioID"]));
-			ImageController::deleteIfUnused(self::nullableInt($row["imageID"]));
+			AudioController::deleteAudio(self::nullableID($row["audioID"]));
+			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	/**
 	 * Songs on which the given artist is the only credited artist.
-	 * @return int[]
+	 * @return string[]
 	 */
-	public static function getSoleArtistSongIDs(int $artistID): array
+	public static function getSoleArtistSongIDs(string $artistID): array
 	{
 		return Database::fetchIDs("
 			SELECT songID FROM releases_song
@@ -180,7 +180,7 @@ class SongController extends BaseController
 				SELECT releases_song.songID FROM releases_song
 				JOIN artist ON artist.artistID = releases_song.artistID
 				WHERE artist.name LIKE ?)",
-			[self::like($word), $word, (int)$word, self::like($word)],
+			[self::like($word), $word, $word, self::like($word)],
 		];
 	}
 }

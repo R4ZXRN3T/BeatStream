@@ -5,18 +5,18 @@ class Artist implements JsonSerializable
 	private ?DateTime $activeSince;
 
 	public function __construct(
-		private int    $artistID,
-		private string $name,
-		?string        $activeSince,
-		private ?int   $descriptionID,
-		private ?int   $imageID,
-		private ?int   $userID
+		private string  $artistID,
+		private string  $name,
+		?string         $activeSince,
+		private ?string $descriptionID,
+		private ?string $imageID,
+		private ?string $userID
 	)
 	{
 		$this->activeSince = $activeSince ? new DateTime($activeSince) : null;
 	}
 
-	public function getArtistID(): int
+	public function getArtistID(): string
 	{
 		return $this->artistID;
 	}
@@ -32,17 +32,17 @@ class Artist implements JsonSerializable
 	}
 
 	/** ID of the description text (see DescriptionController), null if there is none. */
-	public function getDescriptionID(): ?int
+	public function getDescriptionID(): ?string
 	{
 		return $this->descriptionID;
 	}
 
-	public function getImageID(): ?int
+	public function getImageID(): ?string
 	{
 		return $this->imageID;
 	}
 
-	public function getUserID(): ?int
+	public function getUserID(): ?string
 	{
 		return $this->userID;
 	}
