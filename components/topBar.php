@@ -9,7 +9,7 @@
 			<!-- Left: Brand -->
 			<div class="flex-shrink-0">
 				<a class="navbar-brand" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/">
-					<img src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/logo_white.webp" alt="BeatStream Logo"
+					<img src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/logo_white.webp" alt="BeatStream Logo"
 						 class="d-inline-block align-text-top" style="width: 276px; height: 40px; object-fit: fill;">
 				</a>
 			</div>

@@ -30,7 +30,7 @@
 						<div class="col-md-4 text-center">
 							<div class="mb-3">
 								<img id="playlistImage"
-									 src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultPlaylist.webp"
+									 src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultPlaylist.webp"
 									 class="img-fluid rounded shadow mb-2" alt="Playlist Cover"
 									 style="max-width: 200px; height: 200px; object-fit: cover;">
 								<label for="playlist_image" class="form-label">Change Cover Image</label>

@@ -45,7 +45,7 @@
 					<div class="mb-3">
 						<label for="imageFile" class="form-label">Profile Image</label>
 						<div class="d-flex align-items-center mb-2">
-							<img id="currentImage" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultUser.webp"
+							<img id="currentImage" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultUser.webp"
 								 alt="Current profile image" class="rounded-circle me-3"
 								 style="width: 64px; height: 64px; object-fit: cover;">
 							<div class="form-check">

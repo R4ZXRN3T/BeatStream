@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/icons/icons.css">
 
 <div id="coverPanel" class="position-fixed d-none">
-	<img id="playerCoverLarge" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultSong.webp" alt="Song Cover"
+	<img id="playerCoverLarge" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.webp" alt="Song Cover"
 		 loading="lazy">
 </div>
 
@@ -15,7 +15,7 @@
 		<div class="row align-items-center">
 			<!-- Song Info -->
 			<div class="col-md-3 d-flex align-items-center">
-				<img id="playerCoverSmall" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/images/defaultSong.webp"
+				<img id="playerCoverSmall" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.webp"
 					 alt="Song Cover"
 					 class="me-2"
 					 style="width: 50px; height: 50px; object-fit: cover;">

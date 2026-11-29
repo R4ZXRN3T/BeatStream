@@ -154,12 +154,12 @@
 	const BASE = `${ROOT}/api/v1`;
 
 	const DEFAULT_IMAGES = {
-		song: '/images/defaultSong.webp',
-		album: '/images/defaultAlbum.webp',
-		playlist: '/images/defaultPlaylist.webp',
-		artist: '/images/defaultArtist.webp',
-		user: '/images/defaultUser.webp',
-		label: '/images/defaultAlbum.webp'
+		song: '/assets/images/defaultSong.webp',
+		album: '/assets/images/defaultAlbum.webp',
+		playlist: '/assets/images/defaultPlaylist.webp',
+		artist: '/assets/images/defaultArtist.webp',
+		user: '/assets/images/defaultUser.webp',
+		label: '/assets/images/defaultAlbum.webp'
 	};
 
 	class ApiError extends Error {
