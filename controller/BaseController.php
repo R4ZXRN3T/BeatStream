@@ -83,9 +83,10 @@ abstract class BaseController
 
 		$sortKey = strtolower($sortBy ?? static::DEFAULT_SORT);
 		$sortColumn = static::SORT_COLUMNS[$sortKey] ?? static::SORT_COLUMNS[static::DEFAULT_SORT];
-		$direction = strtoupper($sortOrder) === "DESC" ? "DESC" : "ASC";
+		// Missing values (e.g. no release date) first when ascending, last when descending
+		$orderBy = Database::orderBy($sortColumn, strtoupper($sortOrder) === "DESC");
 
-		$sql = "SELECT $table.$id FROM $table " . static::SORT_JOINS . " WHERE $where ORDER BY $sortColumn $direction, $table.$id";
+		$sql = "SELECT $table.$id FROM $table " . static::SORT_JOINS . " WHERE $where ORDER BY $orderBy, $table.$id";
 
 		if ($limit !== null) {
 			$sql .= " LIMIT ?";
@@ -111,7 +112,7 @@ abstract class BaseController
 		$table = static::TABLE;
 		$id = static::ID;
 		$where = static::RANDOM_WHERE;
-		$ids = Database::fetchIDs("SELECT $table.$id FROM $table WHERE $where ORDER BY RAND() LIMIT ?", [max(0, $limit)]);
+		$ids = Database::fetchIDs("SELECT $table.$id FROM $table WHERE $where ORDER BY " . Database::random() . " LIMIT ?", [max(0, $limit)]);
 		return static::hydrate($ids);
 	}
 
@@ -142,7 +143,7 @@ abstract class BaseController
 	}
 
 	/**
-	 * LIKE pattern matching $word anywhere, with % and _ in $word escaped.
+	 * (I)LIKE pattern matching $word anywhere, with % and _ in $word escaped.
 	 */
 	protected static function like(string $word): string
 	{
@@ -158,7 +159,7 @@ abstract class BaseController
 		$ids = self::uniqueIDs($ids);
 		if ($ids === []) return;
 
-		$found = Database::fetchIDs("SELECT `$column` FROM `$table` WHERE `$column` IN (" . Database::placeholders(count($ids)) . ")", $ids);
+		$found = Database::fetchIDs("SELECT $column FROM $table WHERE $column IN (" . Database::placeholders(count($ids)) . ")", $ids);
 		$missing = array_diff($ids, $found);
 		if ($missing !== []) throw new InvalidArgumentException("Unknown $label ID(s): " . implode(", ", $missing));
 	}

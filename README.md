@@ -42,32 +42,29 @@ profiles, admin management, and rich search and discovery features.
    git clone https://github.com/R4ZXRN3T/BeatStream.git
    ```
 
-2. **Set up your web server:**
-   Ensure PHP and a MySQL database are available. Configure database credentials in `dbConnection.php`. Make sure you
-   have ffmpeg installed on your server for converting uploaded audio. Please update the paths in `converter.php`. You
-   will also need the ImageMagick extension for PHP to process the images for content upload.
+2. **Start the development environment:**
+   ```bash
+   docker compose up -d --build
+   ```
+   This starts nginx, PHP and PostgreSQL. See [docs/INSTALL.md](docs/INSTALL.md) for details, a manual installation
+   and migrating an existing MySQL database.
 
-3. **Configure file permissions:**
-   Ensure the `images/` and `audio/` upload directories are writable by the web server.
-
-4. **Import database schema:**
-   Import any provided SQL files to create the necessary tables for users, songs, albums, artists, and playlists.
-
-5. **Access BeatStream:**
-   Open your browser at your server URL (e.g., `http://localhost/BeatStream/`) and sign up/log in.
+3. **Access BeatStream:**
+   Open <http://localhost:8080> and sign up/log in.
 
 ## Dependencies
 
-- PHP 8.2.12+
-- MySQL/MariaDB (MariaDB recommended, as development is done on MariaDB)
-- Web server (Apache, Nginx, etc.)
+- Docker for development, or manually:
+- PHP 8.2+ (Docker uses the latest release)
+- PostgreSQL
+- Web server (nginx, Apache, etc.)
 - ffmpeg (for audio file conversion)
-- ImageMagick (for image processing)
+- libvips 8.15+ command line tools (for image processing)
 - Composer (if any dependencies are added for future development)
 
 ## Customization
 
-- Album/artist/playlist images should be uploaded to the appropriate `images/` sub-directories.
+- Uploaded images and audio are stored in `data/` (or `BEATSTREAM_DATA_DIR`), which is never served directly.
 - User/admin roles can be managed via the database or the admin interface.
 
 ## Contributing

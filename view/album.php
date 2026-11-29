@@ -35,7 +35,7 @@
 				<div class="container mt-4">
 					<div class="row">
 						<div class="col-md-4 text-center">
-							<img id="album-image" src="../images/defaultAlbum.webp" class="img-fluid rounded shadow"
+							<img id="album-image" src="../assets/images/defaultAlbum.webp" class="img-fluid rounded shadow"
 								 alt="" style="max-width: 300px;">
 						</div>
 						<div class="col-md-8">

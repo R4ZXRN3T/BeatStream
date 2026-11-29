@@ -22,7 +22,7 @@ class SongController extends BaseController
 		"genre" => "song.genre",
 		"releasedate" => "song.releaseDate",
 		"length" => "song.songLength",
-		"playcount" => "CAST(song.playcount AS UNSIGNED)",
+		"playcount" => "COALESCE(song.playcount, 0)",
 		"isrc" => "song.ISRC",
 	];
 	protected const SORT_JOINS = "
@@ -177,10 +177,10 @@ class SongController extends BaseController
 	protected static function searchCondition(string $word): array
 	{
 		return [
-			"song.title LIKE ? OR song.ISRC = ? OR song.songID = ? OR song.songID IN (
+			"LOWER(song.title) LIKE LOWER(?) OR LOWER(song.ISRC) = LOWER(?) OR song.songID = LOWER(?) OR song.songID IN (
 				SELECT releases_song.songID FROM releases_song
 				JOIN artist ON artist.artistID = releases_song.artistID
-				WHERE artist.name LIKE ?)",
+				WHERE LOWER(artist.name) LIKE LOWER(?))",
 			[self::like($word), $word, $word, self::like($word)],
 		];
 	}

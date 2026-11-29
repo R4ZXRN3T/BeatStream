@@ -1,0 +1,85 @@
+# BeatStream development environment: nginx + PHP-FPM + PostgreSQL
+#
+#   docker compose up -d --build      then open http://localhost:8080
+#
+# Source code, media (data/images, data/audio) and the database files (data/postgres) are bind-mounted,
+# and opcache and HTTP caching are off, so code changes are visible on the next request.
+# Every ${VARIABLE} can be overridden in a .env file next to this one, see .env.example.
+
+name: beatstream
+
+services:
+    nginx:
+        image: nginx:alpine-slim
+        ports:
+            - "${HTTP_PORT:-8080}:80"
+        volumes:
+            - ./:/var/www/beatstream:ro
+            - ./docker/nginx/dev.conf:/etc/nginx/conf.d/default.conf:ro
+        depends_on:
+            - php
+
+    php:
+        build:
+            context: docker/php
+            target: dev
+            args:
+                PHP_VERSION: ${PHP_VERSION:-8.6}
+                UID: ${UID:-1000}
+                GID: ${GID:-1000}
+        environment:
+            # The queries run on both pgsql and mysql (MariaDB). To try MariaDB, set DB_DRIVER, DB_HOST and DB_PORT in .env
+            DB_DRIVER: ${DB_DRIVER:-pgsql}
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_NAME: ${DB_NAME:-beatstream}
+            DB_USER: ${DB_USER:-beatstream}
+            DB_PASSWORD: ${DB_PASSWORD:-beatstream}
+            # Outside the web root, so uploaded files can only be fetched through the API
+            BEATSTREAM_DATA_DIR: /srv/beatstream/data
+            XDEBUG_MODE: ${XDEBUG_MODE:-off}
+            PHP_IDE_CONFIG: serverName=beatstream
+        volumes:
+            - ./:/var/www/beatstream
+            - ./data/images:/srv/beatstream/data/images
+            - ./data/audio:/srv/beatstream/data/audio
+            - ./docker/php/php.dev.ini:/usr/local/etc/php/conf.d/zz-beatstream-dev.ini:ro
+            - ./docker/php/fpm-pool.dev.conf:/usr/local/etc/php-fpm.d/zz-beatstream.conf:ro
+        extra_hosts:
+            # Xdebug and tools that connect back to the host (also on Linux, where this name does not exist by default)
+            - "host.docker.internal:host-gateway"
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    postgres:
+        image: postgres:${POSTGRES_VERSION:-19}-alpine
+        environment:
+            POSTGRES_DB: ${DB_NAME:-beatstream}
+            POSTGRES_USER: ${DB_USER:-beatstream}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-beatstream}
+            # PostgreSQL's own collation instead of the C library's (glibc on Debian, musl on Alpine), so switching the
+            # image does not change sort order or break text indexes. Only used when the database directory is empty.
+            POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8"
+        ports:
+            # Only reachable from this machine, e.g. for the PhpStorm database tools
+            - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
+        volumes:
+            # PostgreSQL 18+ keeps its files in a versioned subdirectory (/var/lib/postgresql/<major>/docker)
+            - ${POSTGRES_DATA:-./data/postgres}:/var/lib/postgresql
+            # Only runs when the database directory is empty
+            - ./database/schema.pgsql.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+            - ./backups:/backup
+        healthcheck:
+            test: [ "CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
+            interval: 5s
+            timeout: 3s
+            retries: 20
+
+volumes:
+    # Alternative to the ./data/postgres bind mount, used when POSTGRES_DATA=pgdata (see .env.example).
+    # External: created once with "docker volume create beatstream_pgdata" and therefore never deleted by
+    # "docker compose down -v". Back it up with tools/backup.sh anyway.
+    pgdata:
+        external: true
+        name: beatstream_pgdata

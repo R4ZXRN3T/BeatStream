@@ -91,14 +91,16 @@ class Router
 			$this->error($e->getMessage(), $e->status);
 		} catch (InvalidArgumentException $e) {
 			$this->error($e->getMessage(), 400);
-		} catch (mysqli_sql_exception $e) {
-			if ($e->getCode() === 1062) {
-				$this->error('Duplicate entry: ' . $e->getMessage(), 409);
-			} elseif ($e->getCode() === 1451 || $e->getCode() === 1452) {
-				$this->error('Foreign key constraint failed: ' . $e->getMessage(), 409);
-			} else {
-				$this->error('Database error: ' . $e->getMessage(), 500);
-			}
+		} catch (PDOException $e) {
+			// PostgreSQL has a SQLSTATE per violation, MySQL/MariaDB report most as 23000 with a driver error code
+			$sqlState = (string)($e->errorInfo[0] ?? $e->getCode());
+			$driverCode = (int)($e->errorInfo[1] ?? 0);
+			match (true) {
+				$sqlState === '23505' || $driverCode === 1062 => $this->error('Duplicate entry: ' . $e->getMessage(), 409),
+				$sqlState === '23503' || in_array($driverCode, [1451, 1452], true) => $this->error('Foreign key constraint failed: ' . $e->getMessage(), 409),
+				$sqlState === '23514' || in_array($driverCode, [3819, 4025], true) => $this->error('Check constraint failed: ' . $e->getMessage(), 400),
+				default => $this->error('Database error: ' . $e->getMessage(), 500),
+			};
 		} catch (Throwable $e) {
 			$this->error('Internal server error: ' . $e->getMessage(), 500);
 		}

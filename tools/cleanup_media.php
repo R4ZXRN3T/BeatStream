@@ -7,10 +7,8 @@
  *  2) Lists files on disk that no `image`/`audio` row references (orphans).
  *     They are only deleted with --delete, the default is a dry run.
  *
- * Only these directories are scanned (flat, no recursion):
+ * Only these directories below the data directory ($GLOBALS['DATA_DIR'], see globals.php) are scanned (flat, no recursion):
  *   images/large, images/thumbnail, images/jpeg, images/original, audio/flac, audio/opus
- * Static assets directly in images/ (logos, default*.webp), the old images/{song,album,artist,playlist,user}
- * folders and images2/ / audio2/ are never touched.
  *
  * Usage:
  *   php tools/cleanup_media.php            (dry run)
@@ -34,7 +32,7 @@ if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' 
 }
 includeController(ControllerType::DATABASE);
 
-/** Media directory (relative to the project root) => [table, column]. */
+/** Media directory (relative to the data directory) => [table, column]. */
 const MEDIA_DIRECTORIES = [
 	'images/large' => ['image', 'largeName'],
 	'images/thumbnail' => ['image', 'thumbnailName'],
@@ -63,7 +61,7 @@ function getDbReferencedFiles(): array
 
 	foreach (MEDIA_DIRECTORIES as $directory => [$table, $column]) {
 		$idColumn = $idColumns[$table];
-		foreach (Database::fetchAll("SELECT `$idColumn` AS id, `$column` AS name FROM `$table` WHERE `$column` IS NOT NULL AND `$column` <> ''") as $row) {
+		foreach (Database::fetchAll("SELECT $idColumn AS id, $column AS name FROM $table WHERE $column IS NOT NULL AND $column <> ''") as $row) {
 			$name = trim((string)$row['name']);
 			if (!isSafeDbFilename($name)) {
 				fwrite(STDERR, "Invalid DB filename (skipping): $table.{$row['id']}.$column=$name\n");
@@ -78,16 +76,16 @@ function getDbReferencedFiles(): array
 /**
  * @return array<string, list<string>> directory => file names on disk
  */
-function scanMediaFiles(string $projectRoot): array
+function scanMediaFiles(string $dataDir): array
 {
 	$found = [];
 	foreach (array_keys(MEDIA_DIRECTORIES) as $directory) {
 		$found[$directory] = [];
-		$absolute = $projectRoot . '/' . $directory;
+		$absolute = $dataDir . '/' . $directory;
 		if (!is_dir($absolute)) continue;
 
-		// Refuse to follow a symlinked media directory somewhere else (e.g. into images2/ or audio2/).
-		if (realpath($absolute) !== realpath($projectRoot) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $directory)) {
+		// Refuse to follow a symlinked media directory somewhere else.
+		if (realpath($absolute) !== realpath($dataDir) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $directory)) {
 			fwrite(STDERR, "SKIPPING $directory: it resolves to " . realpath($absolute) . "\n");
 			continue;
 		}
@@ -112,15 +110,15 @@ function scanMediaFiles(string $projectRoot): array
  */
 function cleanupMedia(bool $delete, bool $force = false): array
 {
-	$projectRoot = rtrim($GLOBALS['PROJECT_ROOT_DIR'], '/');
+	$dataDir = $GLOBALS['DATA_DIR'];
 	$dbRefs = getDbReferencedFiles();
-	$diskFiles = scanMediaFiles($projectRoot);
+	$diskFiles = scanMediaFiles($dataDir);
 	$stats = ['missing' => 0, 'orphans' => 0, 'deleted' => 0, 'failed' => 0];
 
 	// 1) Always warn about missing referenced files
 	foreach ($dbRefs as $directory => $files) {
 		foreach ($files as $name => $sources) {
-			if (!is_file("$projectRoot/$directory/$name")) {
+			if (!is_file("$dataDir/$directory/$name")) {
 				$stats['missing']++;
 				fwrite(STDERR, "MISSING: $directory/$name (referenced by " . implode(', ', $sources) . ")\n");
 			}
@@ -142,7 +140,7 @@ function cleanupMedia(bool $delete, bool $force = false): array
 		}
 
 		foreach ($orphans as $name) {
-			$path = "$projectRoot/$directory/$name";
+			$path = "$dataDir/$directory/$name";
 			if (!is_file($path)) continue;
 			if (@unlink($path)) {
 				$stats['deleted']++;
@@ -180,7 +178,6 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
 		};
 	}
 
-	Database::conn()->set_charset('utf8mb4');
 	$stats = cleanupMedia($delete, $force);
 
 	// Exit non-zero if we have missing refs or delete failures

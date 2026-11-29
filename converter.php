@@ -17,15 +17,15 @@ class Converter
 	private static int $flacCompressionLevel = 5;
 
 	/**
-	 * Converts an uploaded lossless audio file ($_FILES entry) to FLAC and Opus in audio/{flac,opus}/.
+	 * Converts an uploaded lossless audio file ($_FILES entry) to FLAC and Opus in {DATA_DIR}/audio/{flac,opus}/.
 	 *
 	 * @return array{success: true, flac_filename: string, opus_filename: string, duration: int}|array{success: false, error: string}
 	 *         duration in milliseconds
 	 */
 	public static function uploadAudio($file): array
 	{
-		$flacUploadDir = $GLOBALS['PROJECT_ROOT_DIR'] . "/audio/flac/";
-		$opusUploadDir = $GLOBALS['PROJECT_ROOT_DIR'] . "/audio/opus/";
+		$flacUploadDir = $GLOBALS['DATA_DIR'] . "/audio/flac/";
+		$opusUploadDir = $GLOBALS['DATA_DIR'] . "/audio/opus/";
 
 		if (!isset($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return ['success' => false, 'error' => 'No audio file provided or upload error'];
 
