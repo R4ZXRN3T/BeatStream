@@ -3,12 +3,16 @@ vendor/
 beatstream.sql
 composer.lock
 config.php
-audio/flac/*.flac
-audio/opus/*.opus
+.env
 tools/node_modules/
 tools/package-lock.json
-images/jpeg/*.jpg
-images/jpeg/*.jpeg
-images/large/*.webp
-images/original/*.png
-images/thumbnail/*.webp
+
+# Runtime data (uploaded media, database files). Never served directly, see data/.htaccess and docker/nginx/.
+/data/**
+!/data/**/
+!/data/.htaccess
+!/data/**/! placeholder
+/data/postgres/
+
+# Database and media backups (tools/backup.sh)
+/backups/

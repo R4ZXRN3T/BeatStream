@@ -77,6 +77,6 @@ class LabelController extends BaseController
 
 	protected static function searchCondition(string $word): array
 	{
-		return ["label.name LIKE ? OR label.labelID = ?", [self::like($word), $word]];
+		return ["LOWER(label.name) LIKE LOWER(?) OR label.labelID = LOWER(?)", [self::like($word), $word]];
 	}
 }

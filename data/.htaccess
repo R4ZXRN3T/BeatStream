@@ -1,0 +1,2 @@
+# Uploaded media is only delivered through the API (/api/v1/images/{id}, /api/v1/audio/{id}).
+Require all denied

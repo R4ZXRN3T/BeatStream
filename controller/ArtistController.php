@@ -58,7 +58,7 @@ class ArtistController extends BaseController
 	{
 		$userID = $artist->getUserID();
 		if ($userID !== null) {
-			self::assertIDsExist("user", "userID", [$userID], "user");
+			self::assertIDsExist("users", "userID", [$userID], "user");
 			if (self::getArtistByUserID($userID) !== null) throw new InvalidArgumentException("User $userID already has an artist profile");
 		}
 		if ($artist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$artist->getImageID()], "image");
@@ -70,7 +70,7 @@ class ArtistController extends BaseController
 				"INSERT INTO artist (artistID, name, activeSince, descriptionID, imageID, userID) VALUES (?, ?, ?, ?, ?, ?)",
 				[$artistID, $artist->getName(), $artist->getActiveSince()?->format("Y-m-d"), $descriptionID, $artist->getImageID(), $userID]
 			);
-			if ($userID !== null) Database::execute("UPDATE user SET isArtist = TRUE WHERE userID = ?", [$userID]);
+			if ($userID !== null) Database::execute("UPDATE users SET isArtist = TRUE WHERE userID = ?", [$userID]);
 			return $artistID;
 		});
 	}
@@ -117,13 +117,13 @@ class ArtistController extends BaseController
 			Database::execute("DELETE FROM artist WHERE artistID = ?", [$artistID]);
 			DescriptionController::deleteText(self::nullableID($row["descriptionID"]));
 
-			if ($row["userID"] !== null) Database::execute("UPDATE user SET isArtist = FALSE WHERE userID = ?", [(string)$row["userID"]]);
+			if ($row["userID"] !== null) Database::execute("UPDATE users SET isArtist = FALSE WHERE userID = ?", [(string)$row["userID"]]);
 			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
 	}
 
 	protected static function searchCondition(string $word): array
 	{
-		return ["artist.name LIKE ? OR artist.artistID = ?", [self::like($word), $word]];
+		return ["LOWER(artist.name) LIKE LOWER(?) OR artist.artistID = LOWER(?)", [self::like($word), $word]];
 	}
 }

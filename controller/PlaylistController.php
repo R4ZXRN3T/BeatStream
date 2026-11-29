@@ -18,7 +18,7 @@ class PlaylistController extends BaseController
 		"creatorid" => "playlist.creatorID",
 		"creatorname" => "sort_user.username",
 	];
-	protected const SORT_JOINS = "LEFT JOIN user sort_user ON sort_user.userID = playlist.creatorID";
+	protected const SORT_JOINS = "LEFT JOIN users sort_user ON sort_user.userID = playlist.creatorID";
 
 	public static function getPlaylistByID(string $playlistID): ?Playlist
 	{
@@ -39,9 +39,9 @@ class PlaylistController extends BaseController
 		$placeholders = Database::placeholders(count($ids));
 
 		$rows = self::indexBy(Database::fetchAll("
-			SELECT playlist.*, user.username AS creatorName
+			SELECT playlist.*, users.username AS creatorName
 			FROM playlist
-			LEFT JOIN user ON user.userID = playlist.creatorID
+			LEFT JOIN users ON users.userID = playlist.creatorID
 			WHERE playlist.playlistID IN ($placeholders)", $ids), "playlistID");
 		$songs = self::groupBy(Database::fetchAll("
 			SELECT playlistID, songID FROM in_playlist
@@ -72,7 +72,7 @@ class PlaylistController extends BaseController
 	 */
 	public static function insertPlaylist(Playlist $playlist): string
 	{
-		if ($playlist->getCreatorID() !== null) self::assertIDsExist("user", "userID", [$playlist->getCreatorID()], "user");
+		if ($playlist->getCreatorID() !== null) self::assertIDsExist("users", "userID", [$playlist->getCreatorID()], "user");
 		self::assertIDsExist("song", "songID", $playlist->getSongIDs(), "song");
 		if ($playlist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$playlist->getImageID()], "image");
 
@@ -180,8 +180,8 @@ class PlaylistController extends BaseController
 	protected static function searchCondition(string $word): array
 	{
 		return [
-			"playlist.name LIKE ? OR playlist.playlistID = ?
-			OR playlist.creatorID IN (SELECT userID FROM user WHERE user.username LIKE ?)",
+			"LOWER(playlist.name) LIKE LOWER(?) OR playlist.playlistID = LOWER(?)
+			OR playlist.creatorID IN (SELECT userID FROM users WHERE LOWER(users.username) LIKE LOWER(?))",
 			[self::like($word), $word, self::like($word)],
 		];
 	}

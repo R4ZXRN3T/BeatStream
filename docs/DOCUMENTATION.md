@@ -323,6 +323,8 @@ labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. 
 
 ## Storage layout
 
+Below the data directory (`data/`, or `BEATSTREAM_DATA_DIR`), which is not reachable over HTTP:
+
 | What   | Path                                                  |
 |--------|-------------------------------------------------------|
 | Images | `images/{large,thumbnail,jpeg,original}/<random>.ext` |

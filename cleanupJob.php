@@ -48,18 +48,19 @@ foreach (array_slice($argv, 1) as $arg) {
 	}
 }
 
-Database::conn()->set_charset('utf8mb4');
 $mode = $apply ? 'Deleted' : 'Would delete';
 
 $songIDs = Database::fetchIDs("SELECT songID FROM song WHERE songID NOT IN (SELECT songID FROM releases_song)");
 $albumIDs = Database::fetchIDs("SELECT albumID FROM album WHERE albumID NOT IN (SELECT albumID FROM releases_album)");
-$expiredKeys = (int)Database::fetchOne("SELECT COUNT(*) AS n FROM api_key WHERE canExpire = TRUE AND expirationDate < NOW() - INTERVAL 30 DAY")['n'];
+// Computed in PHP like the stored expiration dates (ApiController), and portable across databases
+$keyCutoff = date('Y-m-d H:i:s', strtotime('-30 days'));
+$expiredKeys = (int)Database::fetchOne("SELECT COUNT(*) AS n FROM api_key WHERE canExpire = TRUE AND expirationDate < ?", [$keyCutoff])['n'];
 
 if ($apply) {
-	Database::transaction(function () use ($songIDs, $albumIDs) {
+	Database::transaction(function () use ($songIDs, $albumIDs, $keyCutoff) {
 		foreach ($songIDs as $songID) SongController::deleteSong($songID);
 		foreach ($albumIDs as $albumID) AlbumController::deleteAlbum($albumID);
-		Database::execute("DELETE FROM api_key WHERE canExpire = TRUE AND expirationDate < NOW() - INTERVAL 30 DAY");
+		Database::execute("DELETE FROM api_key WHERE canExpire = TRUE AND expirationDate < ?", [$keyCutoff]);
 	});
 }
 
@@ -72,7 +73,7 @@ $unusedImageIDs = Database::fetchIDs("
 	SELECT imageID FROM image
 	WHERE imageID NOT IN (SELECT imageID FROM song WHERE imageID IS NOT NULL)
 	AND imageID NOT IN (SELECT imageID FROM album WHERE imageID IS NOT NULL)
-	AND imageID NOT IN (SELECT imageID FROM user WHERE imageID IS NOT NULL)
+	AND imageID NOT IN (SELECT imageID FROM users WHERE imageID IS NOT NULL)
 	AND imageID NOT IN (SELECT imageID FROM playlist WHERE imageID IS NOT NULL)
 	AND imageID NOT IN (SELECT imageID FROM artist WHERE imageID IS NOT NULL)
 	AND imageID NOT IN (SELECT imageID FROM label WHERE imageID IS NOT NULL)");

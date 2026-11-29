@@ -7,16 +7,16 @@ includeObject(ObjectType::USER);
 /** @extends BaseController<User> */
 class UserController extends BaseController
 {
-	protected const TABLE = "user";
+	protected const TABLE = "users";
 	protected const ID = "userID";
 	public const DEFAULT_SORT = "username";
 	public const SORT_COLUMNS = [
-		"userid" => "user.userID",
-		"username" => "user.username",
-		"email" => "user.email",
-		"hasaccess" => "user.hasAccess",
-		"isadmin" => "user.isAdmin",
-		"isartist" => "user.isArtist",
+		"userid" => "users.userID",
+		"username" => "users.username",
+		"email" => "users.email",
+		"hasaccess" => "users.hasAccess",
+		"isadmin" => "users.isAdmin",
+		"isartist" => "users.isArtist",
 	];
 
 	/** Whether search() also matches email addresses, see searchUsers(). */
@@ -29,7 +29,7 @@ class UserController extends BaseController
 		if ($ids === []) return [];
 
 		$rows = self::indexBy(Database::fetchAll(
-			"SELECT * FROM user WHERE userID IN (" . Database::placeholders(count($ids)) . ")", $ids
+			"SELECT * FROM users WHERE userID IN (" . Database::placeholders(count($ids)) . ")", $ids
 		), "userID");
 
 		$users = [];
@@ -74,7 +74,7 @@ class UserController extends BaseController
 
 	public static function getUserByEmail(string $email): ?User
 	{
-		$row = Database::fetchOne("SELECT * FROM user WHERE email = ? LIMIT 1", [$email]);
+		$row = Database::fetchOne("SELECT * FROM users WHERE email = ? LIMIT 1", [$email]);
 		return $row === null ? null : self::fromRow($row);
 	}
 
@@ -92,7 +92,7 @@ class UserController extends BaseController
 		if (!password_verify($password, $user->getUserPassword())) return false;
 
 		if (password_needs_rehash($user->getUserPassword(), self::passwordAlgorithm())) {
-			Database::execute("UPDATE user SET userPassword = ? WHERE userID = ?", [self::hashPassword($password), $user->getUserID()]);
+			Database::execute("UPDATE users SET userPassword = ? WHERE userID = ?", [self::hashPassword($password), $user->getUserID()]);
 		}
 		return true;
 	}
@@ -119,9 +119,9 @@ class UserController extends BaseController
 		if (self::emailExists($user->getEmail())) throw new InvalidArgumentException("Email already exists");
 		if ($user->getImageID() !== null) self::assertIDsExist("image", "imageID", [$user->getImageID()], "image");
 
-		$userID = Database::generateID("user", "userID");
+		$userID = Database::generateID("users", "userID");
 		Database::execute(
-			"INSERT INTO user (userID, username, email, userPassword, hasAccess, isAdmin, isArtist, imageID) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			"INSERT INTO users (userID, username, email, userPassword, hasAccess, isAdmin, isArtist, imageID) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			[
 				$userID, $user->getUsername(), $user->getEmail(), self::hashPassword($user->getUserPassword()),
 				$user->hasAccess(), $user->isAdmin(), $user->isArtist(), $user->getImageID()
@@ -132,12 +132,12 @@ class UserController extends BaseController
 
 	public static function usernameExists(string $username): bool
 	{
-		return Database::fetchOne("SELECT 1 FROM user WHERE username = ? LIMIT 1", [$username]) !== null;
+		return Database::fetchOne("SELECT 1 FROM users WHERE username = ? LIMIT 1", [$username]) !== null;
 	}
 
 	public static function emailExists(string $email): bool
 	{
-		return Database::fetchOne("SELECT 1 FROM user WHERE email = ? LIMIT 1", [$email]) !== null;
+		return Database::fetchOne("SELECT 1 FROM users WHERE email = ? LIMIT 1", [$email]) !== null;
 	}
 
 	/**
@@ -147,21 +147,21 @@ class UserController extends BaseController
 	 */
 	public static function updateUser(string $userID, string $username, string $email, ?string $imageID, ?string $newPassword = null): void
 	{
-		if (Database::fetchOne("SELECT 1 FROM user WHERE username = ? AND userID <> ? LIMIT 1", [$username, $userID]) !== null) {
+		if (Database::fetchOne("SELECT 1 FROM users WHERE username = ? AND userID <> ? LIMIT 1", [$username, $userID]) !== null) {
 			throw new InvalidArgumentException("Username already exists");
 		}
-		if (Database::fetchOne("SELECT 1 FROM user WHERE email = ? AND userID <> ? LIMIT 1", [$email, $userID]) !== null) {
+		if (Database::fetchOne("SELECT 1 FROM users WHERE email = ? AND userID <> ? LIMIT 1", [$email, $userID]) !== null) {
 			throw new InvalidArgumentException("Email already exists");
 		}
 		if ($imageID !== null) self::assertIDsExist("image", "imageID", [$imageID], "image");
 
 		Database::transaction(function () use ($userID, $username, $email, $imageID, $newPassword) {
-			$row = Database::fetchOne("SELECT imageID FROM user WHERE userID = ?", [$userID]);
+			$row = Database::fetchOne("SELECT imageID FROM users WHERE userID = ?", [$userID]);
 			if ($row === null) throw new InvalidArgumentException("User not found");
 
-			Database::execute("UPDATE user SET username = ?, email = ?, imageID = ? WHERE userID = ?", [$username, $email, $imageID, $userID]);
+			Database::execute("UPDATE users SET username = ?, email = ?, imageID = ? WHERE userID = ?", [$username, $email, $imageID, $userID]);
 			if ($newPassword !== null) {
-				Database::execute("UPDATE user SET userPassword = ? WHERE userID = ?", [self::hashPassword($newPassword), $userID]);
+				Database::execute("UPDATE users SET userPassword = ? WHERE userID = ?", [self::hashPassword($newPassword), $userID]);
 			}
 
 			$oldImageID = self::nullableID($row["imageID"]);
@@ -173,7 +173,7 @@ class UserController extends BaseController
 	public static function setAdmin(string $userID, bool $isAdmin): bool
 	{
 		if (!self::idExists($userID)) return false;
-		Database::execute("UPDATE user SET isAdmin = ? WHERE userID = ?", [$isAdmin, $userID]);
+		Database::execute("UPDATE users SET isAdmin = ? WHERE userID = ?", [$isAdmin, $userID]);
 		return true;
 	}
 
@@ -181,7 +181,7 @@ class UserController extends BaseController
 	public static function setAccess(string $userID, bool $hasAccess): bool
 	{
 		if (!self::idExists($userID)) return false;
-		Database::execute("UPDATE user SET hasAccess = ? WHERE userID = ?", [$hasAccess, $userID]);
+		Database::execute("UPDATE users SET hasAccess = ? WHERE userID = ?", [$hasAccess, $userID]);
 		return true;
 	}
 
@@ -194,7 +194,7 @@ class UserController extends BaseController
 		includeController(ControllerType::ARTIST_CONTROLLER);
 
 		Database::transaction(function () use ($userID) {
-			$row = Database::fetchOne("SELECT imageID FROM user WHERE userID = ?", [$userID]);
+			$row = Database::fetchOne("SELECT imageID FROM users WHERE userID = ?", [$userID]);
 			if ($row === null) return;
 
 			foreach (Database::fetchIDs("SELECT playlistID FROM playlist WHERE creatorID = ?", [$userID]) as $playlistID) {
@@ -205,7 +205,7 @@ class UserController extends BaseController
 			}
 
 			Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
-			Database::execute("DELETE FROM user WHERE userID = ?", [$userID]);
+			Database::execute("DELETE FROM users WHERE userID = ?", [$userID]);
 
 			ImageController::deleteIfUnused(self::nullableID($row["imageID"]));
 		});
@@ -214,8 +214,8 @@ class UserController extends BaseController
 	protected static function searchCondition(string $word): array
 	{
 		if (self::$searchEmail) {
-			return ["user.username LIKE ? OR user.email LIKE ? OR user.userID = ?", [self::like($word), self::like($word), $word]];
+			return ["LOWER(users.username) LIKE LOWER(?) OR LOWER(users.email) LIKE LOWER(?) OR users.userID = LOWER(?)", [self::like($word), self::like($word), $word]];
 		}
-		return ["user.username LIKE ? OR user.userID = ?", [self::like($word), $word]];
+		return ["LOWER(users.username) LIKE LOWER(?) OR users.userID = LOWER(?)", [self::like($word), $word]];
 	}
 }

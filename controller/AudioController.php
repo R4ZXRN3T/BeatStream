@@ -42,7 +42,7 @@ class AudioController
 	{
 		$fileName = $audio->getFileName($format);
 		if ($fileName === null || $fileName === '') return null;
-		return $GLOBALS['PROJECT_ROOT_DIR'] . "/audio/" . $format->directory() . "/" . basename($fileName);
+		return $GLOBALS['DATA_DIR'] . "/audio/" . $format->directory() . "/" . basename($fileName);
 	}
 
 	/**

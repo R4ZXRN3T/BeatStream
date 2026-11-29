@@ -1,6 +1,11 @@
 <?php
 $GLOBALS['PROJECT_ROOT'] = '';
 $GLOBALS['PROJECT_ROOT_DIR'] = $_SERVER['DOCUMENT_ROOT'] . $GLOBALS['PROJECT_ROOT'];
+/**
+ * Uploaded media (images/, audio/). Must not be reachable over HTTP, files are only delivered through the API.
+ * Docker mounts it outside the web root, see compose.yaml. Defaults to data/ in the project (blocked by data/.htaccess).
+ */
+$GLOBALS['DATA_DIR'] = rtrim(getenv('BEATSTREAM_DATA_DIR') ?: __DIR__ . '/data', '/\\');
 $GLOBALS['REQUIRES_ACCESS'] = false;
 $GLOBALS['ADMIN_REQUIRES_ACCESS'] = true;
 

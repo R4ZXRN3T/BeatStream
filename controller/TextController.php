@@ -33,7 +33,7 @@ abstract class TextController
 		$table = static::TABLE;
 		$idColumn = static::ID;
 		$id = Database::generateID($table, $idColumn);
-		Database::execute("INSERT INTO $table SET $idColumn = ?, content = ?", [$id, $content]);
+		Database::execute("INSERT INTO $table ($idColumn, content) VALUES (?, ?)", [$id, $content]);
 		return $id;
 	}
 

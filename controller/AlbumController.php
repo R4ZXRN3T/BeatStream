@@ -27,7 +27,7 @@ class AlbumController extends BaseController
 		LEFT JOIN releases_album sort_ra ON sort_ra.albumID = album.albumID AND sort_ra.artistIndex = 0
 		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_ra.artistID
 		LEFT JOIN label sort_label ON sort_label.labelID = album.labelID";
-	protected const RANDOM_WHERE = "album.isSingle = 0";
+	protected const RANDOM_WHERE = "album.isSingle = FALSE";
 
 	public static function getAlbumByID(string $albumID): ?Album
 	{
@@ -220,16 +220,16 @@ class AlbumController extends BaseController
 	protected static function searchCondition(string $word): array
 	{
 		return [
-			"album.title LIKE ? OR album.catalogNumber = ? OR album.albumID = ?
+			"LOWER(album.title) LIKE LOWER(?) OR LOWER(album.catalogNumber) = LOWER(?) OR album.albumID = LOWER(?)
 			OR album.albumID IN (
 				SELECT releases_album.albumID FROM releases_album
 				JOIN artist ON artist.artistID = releases_album.artistID
-				WHERE artist.name LIKE ?)
+				WHERE LOWER(artist.name) LIKE LOWER(?))
 			OR album.albumID IN (
 				SELECT in_album.albumID FROM in_album
 				JOIN song ON song.songID = in_album.songID
-				WHERE song.title LIKE ?)
-			OR album.labelID IN (SELECT labelID FROM label WHERE label.name LIKE ?)",
+				WHERE LOWER(song.title) LIKE LOWER(?))
+			OR album.labelID IN (SELECT labelID FROM label WHERE LOWER(label.name) LIKE LOWER(?))",
 			[self::like($word), $word, $word, self::like($word), self::like($word), self::like($word)],
 		];
 	}
