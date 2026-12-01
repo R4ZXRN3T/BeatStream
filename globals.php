@@ -9,6 +9,17 @@ $GLOBALS['DATA_DIR'] = rtrim(getenv('BEATSTREAM_DATA_DIR') ?: __DIR__ . '/data',
 $GLOBALS['REQUIRES_ACCESS'] = false;
 $GLOBALS['ADMIN_REQUIRES_ACCESS'] = true;
 
+/**
+ * Whether visitors can create an account themselves (POST /auth/signup, account/signup.php).
+ * BEATSTREAM_ALLOW_REGISTRATION=0 (or false/no/off) turns it off. Admins can still create users (POST /users).
+ */
+function registrationEnabled(): bool
+{
+	$value = getenv('BEATSTREAM_ALLOW_REGISTRATION');
+	if ($value === false || trim($value) === '') return true;
+	return filter_var(trim($value), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== false;
+}
+
 function includeComponent($componentPath, $variables = []): void
 {
 	$fullPath = $GLOBALS['PROJECT_ROOT_DIR'] . '/components/' . $componentPath;
@@ -33,9 +44,11 @@ enum ControllerType: string
 	case ARTIST_CONTROLLER = 'ArtistController.php';
 	case ALBUM_CONTROLLER = 'AlbumController.php';
 	case PLAYLIST_CONTROLLER = 'PlaylistController.php';
+	case PLAY_CONTROLLER = 'PlayController.php';
 	case LABEL_CONTROLLER = 'LabelController.php';
 	case USER_CONTROLLER = 'UserController.php';
 	case API_CONTROLLER = 'ApiController.php';
+	case UPLOAD_CONTROLLER = 'UploadController.php';
 }
 
 enum ObjectType: string

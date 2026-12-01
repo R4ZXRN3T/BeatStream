@@ -1,4 +1,6 @@
 <?php
+if (!registrationEnabled()) Api::error("Registration is disabled. Ask an admin to create an account for you.", 403);
+
 $username = Api::string('username', true);
 $email = Api::string('email', true);
 $password = Api::input('password');

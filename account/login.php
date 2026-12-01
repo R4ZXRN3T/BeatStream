@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<meta charset="UTF-8">
@@ -22,8 +22,11 @@
 				<ul class="nav nav-tabs justify-content-center">
 					<li class="nav-item"><a class="nav-link active"
 											href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/login.php">login</a></li>
-					<li class="nav-item"><a class="nav-link" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/signup.php">sign
-							up</a></li>
+					<?php if (registrationEnabled()): ?>
+						<li class="nav-item"><a class="nav-link"
+												href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/signup.php">sign
+								up</a></li>
+					<?php endif; ?>
 				</ul>
 			</div>
 
