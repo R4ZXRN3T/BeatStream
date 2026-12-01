@@ -30,6 +30,10 @@
 	--bi-icon: url("play-fill.svg");
 }
 
+.bi-play {
+	--bi-icon: url("play.svg");
+}
+
 .bi-skip-backward-fill {
 	--bi-icon: url("skip-backward-fill.svg");
 }

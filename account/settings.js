@@ -114,11 +114,21 @@ function initAccount(initialUser) {
 /** Same values as the top bar selector and the player button, see Api.setAudioFormat() / Api.setCoverBackground(). */
 function initPlayback() {
 	const format = /** @type {HTMLSelectElement} */ (document.getElementById('settingsAudioFormat'));
+	const formatRate = document.getElementById('settingsAudioFormatRate');
 	const coverBackground = /** @type {HTMLInputElement} */ (document.getElementById('settingsCoverBackground'));
 
+	const updateFormatRate = () => formatRate.textContent = format.selectedOptions[0]?.dataset.rate ?? '';
+
 	format.value = Api.audioFormat();
-	format.addEventListener('change', () => Api.setAudioFormat(format.value));
-	document.addEventListener('audioFormatChanged', () => format.value = Api.audioFormat());
+	updateFormatRate();
+	format.addEventListener('change', () => {
+		Api.setAudioFormat(format.value);
+		updateFormatRate();
+	});
+	document.addEventListener('audioFormatChanged', () => {
+		format.value = Api.audioFormat();
+		updateFormatRate();
+	});
 
 	coverBackground.checked = Api.coverBackground();
 	coverBackground.addEventListener('change', () => Api.setCoverBackground(coverBackground.checked));
@@ -171,7 +181,7 @@ async function initScrobbling() {
 	if (!state.available) document.getElementById('scrobblingUnavailable').classList.remove('d-none');
 
 	const listenBrainz = initListenBrainz(state.listenbrainz, {showMessage, hideMessage, reload});
-	const lastFm = initLastFm(state.lastfm, {showMessage, hideMessage, reload});
+	const lastFm = initLastFm(state.lastfm, {showMessage, hideMessage, reload}, state.available);
 
 	async function reload() {
 		try {
@@ -308,8 +318,9 @@ function initListenBrainz(initial, callbacks) {
 
 /** @param {IntegrationState} initial
  * @param callbacks
+ * @param {boolean} scrobblingAvailable whether scrobbling is set up on this server at all (BEATSTREAM_SECRET_KEY)
  */
-function initLastFm(initial, callbacks) {
+function initLastFm(initial, callbacks, scrobblingAvailable) {
 	const card = document.getElementById('lastfmCard');
 	const connect = document.getElementById('lastfmConnect');
 	const renderControls = serviceControls('lastfm', 'Last.fm', callbacks);
@@ -329,7 +340,7 @@ function initLastFm(initial, callbacks) {
 
 	/** @param {IntegrationState} integration */
 	function render(integration) {
-		card.classList.remove('d-none');
+		card.classList.toggle('d-none', !scrobblingAvailable && !integration.connected);
 		renderControls(integration);
 		connect.classList.toggle('d-none', integration.connected || !integration.available);
 		if (!integration.available && !integration.connected) {
