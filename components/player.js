@@ -56,13 +56,20 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queue = [];
 			this.currentIndex = -1;
 
-			// Plays: POST songs/{id}/play once the song was actually listened to for
-			// at least 40% of its length or 2 minutes (whichever comes first). Seeking does not count.
+			// Plays (see PlayController): POST songs/{id}/listen when playback of a song begins (also sends "now
+			// playing" to ListenBrainz/Last.fm), then POST songs/{id}/play once it was actually listened to for half
+			// of its length or 4 minutes, whichever comes first (the ListenBrainz/Last.fm rule, checked by the
+			// server). Seeking does not count, listening time only counts once the server started the listen.
 			this._playPending = false;
 			this._listenedSeconds = 0;
 			this._lastPlaybackPos = null;
-			this.playCountRatio = 0.4;
-			this.playCountMaxSeconds = 120;
+			/** @type {?string} listenID from POST songs/{id}/listen */
+			this._listenID = null;
+			this._listenStarting = false;
+			/** Changes with every song, so late responses of POST songs/{id}/listen for an earlier song are ignored */
+			this._listenToken = 0;
+			this.playCountRatio = 0.5;
+			this.playCountMaxSeconds = 240;
 
 			// Throttle / save control
 			this._lastQueueSave = 0;
@@ -78,7 +85,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.restoreVolume();
 			this.playerUI.classList.add('d-none');
 			this.setupEventListeners();
-			this.setCoverBackground(localStorage.getItem('playerCoverBackground') !== 'off');
+			this.applyCoverBackground(Api.coverBackground());
 			this.restoreState();
 		}
 
@@ -158,6 +165,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.audio.addEventListener('playing', () => {
 				this.setLoading(false);
 				this._lastPlaybackPos = this.audio.currentTime;
+				this.startListen();
 			});
 			// A jump in position must not be counted as listening time
 			this.audio.addEventListener('seeking', () => {
@@ -181,7 +189,9 @@ document.addEventListener('DOMContentLoaded', function () {
 			});
 			this.volumeIcon.addEventListener('click', () => this.toggleMute());
 			this.killPlayerBtn.addEventListener('click', () => this.killPlayer());
-			this.coverBgBtn.addEventListener('click', () => this.setCoverBackground(!this.coverBackground));
+			this.coverBgBtn.addEventListener('click', () => Api.setCoverBackground(!this.coverBackground));
+			// From the button above, the settings page or another tab
+			document.addEventListener('coverBackgroundChanged', (e) => this.applyCoverBackground(e.detail.enabled));
 
 			// API-rendered song lists can arrive after the current song was highlighted
 			document.addEventListener('songsRendered', () => {
@@ -237,9 +247,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
 		/**
 		 * Shows or hides the blurred cover of the current song behind the page (see "Cover background" in
-		 * playerStyle.css). The choice is saved in this browser.
+		 * playerStyle.css). The choice is saved in this browser by Api.setCoverBackground().
 		 */
-		setCoverBackground(enabled) {
+		applyCoverBackground(enabled) {
 			this.coverBackground = enabled;
 			document.body.classList.toggle('player-bg-off', !enabled);
 			this.coverBgBtn.setAttribute('aria-pressed', String(enabled));
@@ -247,7 +257,6 @@ document.addEventListener('DOMContentLoaded', function () {
 			const icon = this.coverBgBtn.querySelector('i');
 			icon.classList.toggle('bi-image', enabled);
 			icon.classList.toggle('bi-image-crossed', !enabled);
-			localStorage.setItem('playerCoverBackground', enabled ? 'on' : 'off');
 		}
 
 		saveQueue() {
@@ -300,7 +309,7 @@ document.addEventListener('DOMContentLoaded', function () {
 					return;
 				}
 				localStorage.setItem('playProgress', JSON.stringify({
-					songID: song.songID, pending: this._playPending, listened: this._listenedSeconds
+					songID: song.songID, pending: this._playPending, listened: this._listenedSeconds, listenID: this._listenID
 				}));
 			} catch (err) {
 			}
@@ -311,7 +320,10 @@ document.addEventListener('DOMContentLoaded', function () {
 				const saved = JSON.parse(localStorage.getItem('playProgress'));
 				if (!saved || !song || String(saved.songID) !== String(song.songID)) return;
 				this._playPending = saved.pending === true;
-				this._listenedSeconds = Number.isFinite(saved.listened) ? saved.listened : 0;
+				// The server only knows listens with a listenID, without one (saved by an older version) the
+				// listening time starts over with the next listen
+				this._listenID = Api.isValidID(saved.listenID) ? saved.listenID : null;
+				this._listenedSeconds = this._listenID !== null && Number.isFinite(saved.listened) ? saved.listened : 0;
 			} catch (err) {
 			}
 		}
@@ -370,9 +382,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.audio.removeAttribute('src');
 			this.audio.load();
 			this.currentSongSrc = '';
-			this._playPending = false;
-			this._listenedSeconds = 0;
-			this._lastPlaybackPos = null;
+			this.resetListen(false);
 			// reset loading/retry state
 			this.setLoading(false);
 			clearTimeout(this._retryTimeout);
@@ -453,7 +463,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			const pos = this.audio.currentTime;
 			const last = this._lastPlaybackPos;
 			this._lastPlaybackPos = pos;
-			if (!this._playPending || this.audio.paused || last === null) return;
+			if (!this._playPending || this._listenID === null || this.audio.paused || last === null) return;
 
 			const delta = pos - last;
 			// timeupdate fires every ~250ms; bigger jumps are seeks, not listening
@@ -465,18 +475,48 @@ document.addEventListener('DOMContentLoaded', function () {
 			if (this._listenedSeconds >= threshold) this.registerPlay(); else if (Math.floor(this._listenedSeconds) % 5 === 0) this.savePlayProgress();
 		}
 
+		/** Clears the listen state when a new song is loaded. countPlay: whether this song's play should be counted. */
+		resetListen(countPlay) {
+			this._playPending = countPlay;
+			this._listenedSeconds = 0;
+			this._lastPlaybackPos = null;
+			this._listenID = null;
+			this._listenStarting = false;
+			this._listenToken++;
+		}
+
 		/**
-		 * Records the play once per song once the listening threshold is reached, with the album it was queued from
-		 * (without one, the server uses the song's earliest album).
+		 * Starts the listen of the current song on the server when it actually begins playing (once per song), with the
+		 * album it was queued from (without one, the server uses the song's earliest album).
 		 */
-		registerPlay() {
-			if (!this._playPending) return;
+		startListen() {
+			if (!this._playPending || this._listenID !== null || this._listenStarting) return;
 			const song = this.queue[this.currentIndex];
+			if (!song) return;
+			const token = this._listenToken;
+			this._listenStarting = true;
+			const body = song.albumID !== undefined && song.albumID !== null ? {albumID: song.albumID} : {};
+			Api.post(`songs/${encodeURIComponent(song.songID)}/listen`, body).then(result => {
+				if (token !== this._listenToken) return;
+				this._listenID = result.listenID;
+				this._listenedSeconds = 0;
+				this.savePlayProgress();
+			}).catch(() => {
+				// Not counted, unless the next 'playing' event (e.g. after pausing) succeeds
+			}).finally(() => {
+				if (token === this._listenToken) this._listenStarting = false;
+			});
+		}
+
+		/** Completes the listen once the listening threshold is reached, the server records the play. */
+		registerPlay() {
+			if (!this._playPending || this._listenID === null) return;
+			const song = this.queue[this.currentIndex];
+			const listenID = this._listenID;
 			this._playPending = false;
 			this.savePlayProgress();
 			if (!song) return;
-			const body = song.albumID !== undefined && song.albumID !== null ? {albumID: song.albumID} : {};
-			Api.post(`songs/${encodeURIComponent(song.songID)}/play`, body).catch(() => {
+			Api.post(`songs/${encodeURIComponent(song.songID)}/play`, {listenID}).catch(() => {
 			});
 		}
 
@@ -509,9 +549,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			clearTimeout(this._retryTimeout);
 			this.setLoading(true);
 			this.retryCount = 0;
-			this._playPending = countPlay;
-			this._listenedSeconds = 0;
-			this._lastPlaybackPos = null;
+			this.resetListen(countPlay);
 			this.audio.src = this.audioSource(song);
 			this.currentSongSrc = this.audio.src;
 			this.playerTitle.replaceChildren(...[this.createSongLink(song), Api.hdBadge(song)].filter(Boolean));

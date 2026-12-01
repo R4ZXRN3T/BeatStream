@@ -49,6 +49,10 @@ enum ControllerType: string
 	case USER_CONTROLLER = 'UserController.php';
 	case API_CONTROLLER = 'ApiController.php';
 	case UPLOAD_CONTROLLER = 'UploadController.php';
+	case INTEGRATION_CONTROLLER = 'IntegrationController.php';
+	case HTTP_CLIENT = 'HttpClient.php';
+	case LISTENBRAINZ = 'ListenBrainz.php';
+	case LAST_FM = 'LastFm.php';
 }
 
 enum ObjectType: string

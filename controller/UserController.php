@@ -194,13 +194,14 @@ class UserController extends BaseController
 
 	/**
 	 * Deletes the user with their playlists (including Liked Music), artist profile (see ArtistController::deleteArtist()),
-	 * API keys and image. Their plays are kept without the user, so play counts don't change.
+	 * API keys, scrobbling services and image. Their plays are kept without the user, so play counts don't change.
 	 */
 	public static function deleteUser(string $userID): void
 	{
 		includeController(ControllerType::PLAYLIST_CONTROLLER);
 		includeController(ControllerType::ARTIST_CONTROLLER);
 		includeController(ControllerType::PLAY_CONTROLLER);
+		includeController(ControllerType::INTEGRATION_CONTROLLER);
 
 		Database::transaction(function () use ($userID) {
 			$row = Database::fetchOne("SELECT imageID FROM users WHERE userID = ?", [$userID]);
@@ -214,6 +215,7 @@ class UserController extends BaseController
 			}
 
 			PlayController::anonymizeUser($userID);
+			IntegrationController::deleteUser($userID);
 			Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
 			Database::execute("DELETE FROM users WHERE userID = ?", [$userID]);
 

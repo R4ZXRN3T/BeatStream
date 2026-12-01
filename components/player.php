@@ -56,7 +56,7 @@
 						<button id="queueBtn" class="btn btn-sm player-icon-btn" title="Queue">
 							<i class="bi bi-music-note-list"></i>
 						</button>
-						<!-- Shows/hides the blurred cover behind the page, see setCoverBackground() in player.js -->
+						<!-- Shows/hides the blurred cover behind the page, see applyCoverBackground() in player.js -->
 						<button id="coverBgBtn" class="btn btn-sm player-icon-btn ms-1" aria-pressed="true"
 								title="Hide cover background">
 							<i class="bi bi-image"></i>

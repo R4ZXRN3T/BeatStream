@@ -30,6 +30,11 @@ services:
             BEATSTREAM_UPLOAD_CHUNK_SIZE: ${BEATSTREAM_UPLOAD_CHUNK_SIZE:-32}
             # 0: only admins can create accounts
             BEATSTREAM_ALLOW_REGISTRATION: ${BEATSTREAM_ALLOW_REGISTRATION:-1}
+            # Scrobbling (ListenBrainz, Last.fm), off without a secret key. See .env.example
+            BEATSTREAM_SECRET_KEY: ${BEATSTREAM_SECRET_KEY:-}
+            BEATSTREAM_LISTENBRAINZ_HOSTS: ${BEATSTREAM_LISTENBRAINZ_HOSTS:-}
+            BEATSTREAM_LASTFM_API_KEY: ${BEATSTREAM_LASTFM_API_KEY:-}
+            BEATSTREAM_LASTFM_SHARED_SECRET: ${BEATSTREAM_LASTFM_SHARED_SECRET:-}
             # Rate limits per client IP and the reverse proxies whose client IP header is trusted. Empty = default,
             # see .env.example and docker/nginx/beatstream-nginx-config.sh
             BEATSTREAM_RATE_LIMIT: ${BEATSTREAM_RATE_LIMIT:-}

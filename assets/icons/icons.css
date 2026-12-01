@@ -133,3 +133,19 @@
 .bi-trash {
 	--bi-icon: url("trash.svg");
 }
+
+.bi-gear {
+	--bi-icon: url("gear.svg");
+}
+
+.bi-sliders {
+	--bi-icon: url("sliders.svg");
+}
+
+.bi-broadcast {
+	--bi-icon: url("broadcast.svg");
+}
+
+.bi-key {
+	--bi-icon: url("key.svg");
+}

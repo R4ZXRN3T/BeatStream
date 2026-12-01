@@ -39,6 +39,11 @@ services:
             XDEBUG_MODE: ${XDEBUG_MODE:-off}
             # 0: only admins can create accounts. (Rate limits only exist in the release image, see compose.prod.yaml)
             BEATSTREAM_ALLOW_REGISTRATION: ${BEATSTREAM_ALLOW_REGISTRATION:-1}
+            # Scrobbling (ListenBrainz, Last.fm), see .env.example. The secret key default is only for development.
+            BEATSTREAM_SECRET_KEY: ${BEATSTREAM_SECRET_KEY:-development-only-secret-key-never-use-in-production}
+            BEATSTREAM_LISTENBRAINZ_HOSTS: ${BEATSTREAM_LISTENBRAINZ_HOSTS:-}
+            BEATSTREAM_LASTFM_API_KEY: ${BEATSTREAM_LASTFM_API_KEY:-}
+            BEATSTREAM_LASTFM_SHARED_SECRET: ${BEATSTREAM_LASTFM_SHARED_SECRET:-}
             PHP_IDE_CONFIG: serverName=beatstream
         volumes:
             - ./:/var/www/beatstream

@@ -17,18 +17,19 @@ final class Database
 	 * Length of every generated primary key. IDs only use lowercase letters (enforced by the schema) and
 	 * user input is lowercased (see normalizeID()), so 36^7 ≈ 78.4 billion possible IDs.
 	 */
-	public const ID_LENGTH = 7;
-	private const ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+	public const int ID_LENGTH = 7;
+	private const string ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 	/** Every camelCase column name and alias that appears in result rows, see the class comment. */
-	private const COLUMN_NAMES = [
+	private const array COLUMN_NAMES = [
 		// columns
-		"activeSince", "addDate", "adminAccess", "appliedAt", "albumID", "apiKey", "artistID", "artistIndex", "audioID", "bitDepth",
-		"canExpire", "catalogNumber", "creatorID", "descriptionID", "expirationDate", "flacFilename", "flacNormalFilename",
-		"hasAccess", "imageID", "isAdmin", "isArtist", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID",
-		"largeName", "lyricsID", "opusFilename", "opusLowFilename", "opusMediumFilename",
-		"originalImageName", "pHash", "playedDate", "playID", "playlistID", "releaseDate", "sampleRate", "sha256Hash",
-		"songID", "songIndex", "songLength", "thumbnailName", "userID", "userPassword",
+		"activeSince", "addDate", "adminAccess", "apiUrl", "appliedAt", "albumID", "apiKey", "artistID", "artistIndex", "audioID", "bitDepth",
+		"canExpire", "catalogNumber", "connectedAt", "creatorID", "descriptionID", "expirationDate", "flacFilename", "flacNormalFilename",
+		"hasAccess", "imageID", "isAdmin", "isArtist", "isEnabled", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID",
+		"largeName", "lastError", "lastErrorAt", "listenedAt", "listenID", "lyricsID", "nextAttemptAt", "opusFilename",
+		"opusLowFilename", "opusMediumFilename", "originalImageName", "pHash", "playedDate", "playID", "playlistID",
+		"releaseDate", "remoteUsername", "sampleRate", "sha256Hash", "songID", "songIndex", "songLength", "startedAt",
+		"thumbnailName", "userID", "userPassword",
 		// aliases
 		"creatorName", "labelName", "nextIndex",
 	];

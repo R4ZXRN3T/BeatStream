@@ -82,7 +82,7 @@ Sort keys: `songID`, `title` (default), `artistName` (first credited artist), `g
 | `imageID`     | ID \| null       | See [Images](#images)                          |
 | `isrc`        | string \| null   |                                                |
 | `lyricsID`    | ID \| null       | See [Lyrics](#lyrics-and-descriptions)         |
-| `playcount`   | integer          | Number of plays, see `POST /songs/{id}/play`   |
+| `playcount`   | integer          | Number of plays, see [Plays](#plays)           |
 | `bitDepth`    | integer \| null  | Audio bit depth, 24 or more shows the HD badge |
 | `sampleRate`  | integer \| null  | Audio sample rate in Hz                        |
 
@@ -189,7 +189,8 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 | GET    | `/songs/{id}`        | Access | Single song                                                                        |
 | GET    | `/songs/{id}/album`  | Access | `{"album": Album, "index": n}`, the earliest album containing the song             |
 | GET    | `/songs/{id}/albums` | Access | All albums containing the song, earliest release first                             |
-| POST   | `/songs/{id}/play`   | Access | Record a play, see below                                                           |
+| POST   | `/songs/{id}/listen` | Access | Start a listen, see [Plays](#plays)                                                |
+| POST   | `/songs/{id}/play`   | Access | Complete a listen and record the play, see [Plays](#plays)                         |
 | POST   | `/songs`             | Access | Create a song, see below                                                           |
 | DELETE | `/songs/{id}`        | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
 
@@ -199,9 +200,21 @@ LRC, timestamps
 are stored as sent).
 Non-admins must be one of the credited artists. Returns `songID`, `audioID`, `imageID`.
 
-`POST /songs/{id}/play`: `albumID` (the album the song was played from). Stores the play with the caller and the time
-in the `plays` table, which song and album `playcount`s are counted from. Without `albumID`, or if the album doesn't
-contain the song, the song's earliest album is recorded.
+#### Plays
+
+Plays are recorded in two steps, so they can't be forged by calling a single endpoint:
+
+1. `POST /songs/{id}/listen` when playback begins: `albumID` (the album the song is played from; without it, or if the
+   album doesn't contain the song, the song's earliest album is used). Returns `listenID` and `requiredSeconds`, and
+   sends "now playing" to the caller's [scrobbling services](#scrobbling). Starting a listen replaces the caller's
+   previous unfinished one, a user can only listen to one song at a time.
+2. `POST /songs/{id}/play` once the song was listened to for `requiredSeconds`: `listenID`*. Half of the song's length,
+   at most 4 minutes (the ListenBrainz/Last.fm rule). Stores the play with the caller and the time in the `plays`
+   table, which song and album `playcount`s are counted from, and submits it to the caller's scrobbling services.
+   400 if the listen was started less than `requiredSeconds` ago, 409 if the listen is unknown, already completed or
+   was replaced by a newer one.
+
+Unfinished listens are deleted after two days (`cleanupJob.php`).
 
 ### Albums
 
@@ -315,6 +328,36 @@ Deleting a user keeps their plays (without the user), so play counts don't chang
 | GET    | `/api-keys` | Access        | The own keys: `[{"apiKey", "canExpire", "expirationDate", "adminAccess", "expired"}]`                         |
 | POST   | `/api-keys` | Access        | `canExpire` (default `true`), `expiresAt` (default in 30 days), `adminAccess` (admins only). Returns `apiKey` |
 | DELETE | `/api-keys` | Owner / Admin | `key`*, the key to delete (`api_key` is reserved for authenticating the request)                              |
+
+### Scrobbling
+
+Users can submit their plays to ListenBrainz and Last.fm (see `docs/INSTALL.md` for the server settings). Tokens are
+stored encrypted and never returned.
+
+| Method | Route                            | Auth   | Description                                                                         |
+|--------|----------------------------------|--------|-------------------------------------------------------------------------------------|
+| GET    | `/integrations`                  | Access | State of both services, see below                                                   |
+| PUT    | `/integrations/listenbrainz`     | Access | Connect ListenBrainz: `token`*, `apiUrl` (default `https://api.listenbrainz.org`)    |
+| GET    | `/integrations/lastfm/authorize` | Access | `callback`*: page Last.fm redirects back to. Returns `{"url"}` to open (session only) |
+| PUT    | `/integrations/lastfm`           | Access | Connect Last.fm: `token`* and `state`* from the redirect, see below                 |
+| PATCH  | `/integrations`                  | Access | `service`* (`listenbrainz`/`lastfm`), `enabled`*: pause or resume scrobbling         |
+| DELETE | `/integrations`                  | Access | `service`*: disconnect                                                               |
+
+`GET /integrations` returns `{"available", "listenbrainz": {...}, "lastfm": {...}}`. `available` is `false` if the
+server has no `BEATSTREAM_SECRET_KEY`. Each service has `available` (supported by this server), `connected`,
+`remoteUsername`, `isEnabled`, `lastError`, `lastErrorAt` and `connectedAt`; ListenBrainz also `apiUrl`,
+`defaultApiUrl` and `allowedHosts` (servers this BeatStream server allows, `null` = any).
+
+`PUT /integrations/listenbrainz` checks the token with the server first (400 if it is rejected or the server is not
+allowed, 502 if it can't be reached). `apiUrl` is the API root of a self-hosted server, e.g. `http://192.168.1.10:8100`.
+The connect endpoints return `{"success", "message"}` plus the `GET /integrations` fields.
+
+Last.fm: the browser opens the URL from `/integrations/lastfm/authorize`, Last.fm redirects to `callback` with
+`lastfmState` and `token` parameters, which are sent to `PUT /integrations/lastfm` as `state` and `token`. The state
+is bound to the session and valid for 15 minutes.
+
+Plays that could not be submitted are retried with a growing delay (with the user's next play and by `cleanupJob.php`)
+and given up after 15 attempts or when the service rejects them. The reason is shown in `lastError`.
 
 ### Images
 
