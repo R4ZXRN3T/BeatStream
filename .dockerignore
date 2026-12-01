@@ -1,0 +1,36 @@
+# Build context of the Dockerfile. Everything not listed here ends up in the release images
+# (docker/ is only used for the image configuration and is not copied into the web root).
+
+# Version control, IDE, local configuration (secrets!)
+.git
+.gitignore
+.gitattributes
+.editorconfig
+.idea
+.env
+.env.*
+config.php
+
+# Runtime data: uploaded media, database files, backups
+data
+backups
+beatstream.sql
+
+# Installed inside the image by Composer
+vendor
+
+# Development/admin tools that need Node.js (tools/*.php and tools/backup.sh are kept, cleanupJob.php uses them)
+tools/node_modules
+tools/package.json
+tools/package-lock.json
+tools/*.mjs
+
+# Docker and documentation files the application does not need
+Dockerfile
+.dockerignore
+docker-bake.hcl
+compose*.yaml
+beatstream.nginx.conf
+docs
+*.md
+**/.htaccess

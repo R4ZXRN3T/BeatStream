@@ -3,7 +3,8 @@
 readonly class Playlist implements JsonSerializable
 {
 	/**
-	 * @param string[] $songIDs in playlist order
+	 * @param string[] $songIDs in playlist order (Liked Music: most recently added first)
+	 * @param string $kind PlaylistController::KIND_NORMAL or KIND_LIKES
 	 */
 	public function __construct(
 		private string  $playlistID,
@@ -13,7 +14,9 @@ readonly class Playlist implements JsonSerializable
 		private int     $duration,
 		private ?string $imageID,
 		private ?string $creatorID,
-		private ?string $creatorName
+		private ?string $creatorName,
+		private bool    $isPublic = false,
+		private string  $kind = 'normal'
 	)
 	{
 	}
@@ -68,6 +71,23 @@ readonly class Playlist implements JsonSerializable
 		return $this->creatorName;
 	}
 
+	/** Private playlists are only visible to their creator and admins. */
+	public function isPublic(): bool
+	{
+		return $this->isPublic;
+	}
+
+	public function getKind(): string
+	{
+		return $this->kind;
+	}
+
+	/** Whether this is the creator's Liked Music playlist (can't be deleted or renamed). */
+	public function isLikes(): bool
+	{
+		return $this->kind === 'likes';
+	}
+
 	public function jsonSerialize(): array
 	{
 		return [
@@ -79,6 +99,8 @@ readonly class Playlist implements JsonSerializable
 			'imageID' => $this->imageID,
 			'creatorID' => $this->creatorID,
 			'creatorName' => $this->creatorName,
+			'isPublic' => $this->isPublic,
+			'kind' => $this->kind,
 		];
 	}
 }

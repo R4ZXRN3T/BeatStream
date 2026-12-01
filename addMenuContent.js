@@ -134,8 +134,8 @@ function initializeSongMenus(root = document) {
 		const songId = card.getAttribute('data-song-id');
 
 		const menuBtn = document.createElement('button');
-		menuBtn.className = 'btn btn-light song-menu-btn';
-		menuBtn.innerHTML = '&#x22EE;';
+		menuBtn.className = 'btn song-menu-btn';
+		menuBtn.innerHTML = '<i class="bi bi-three-dot"></i>';
 
 		const menu = document.createElement('div');
 		menu.className = 'dropdown-menu song-dropdown-menu';
@@ -198,8 +198,8 @@ document.addEventListener('songsRendered', event => {
 	if (!container) return;
 
 	const menuBtn = document.createElement('button');
-	menuBtn.className = 'btn btn-light song-menu-btn';
-	menuBtn.innerHTML = '&#x22EE;';
+	menuBtn.className = 'btn song-menu-btn';
+	menuBtn.innerHTML = '<i class="bi bi-three-dot"></i>';
 
 	const menu = document.createElement('div');
 	menu.className = 'dropdown-menu song-dropdown-menu';
@@ -274,27 +274,23 @@ function showPlaylistModalError(message) {
 function ensureAddToPlaylistModal() {
 	if (document.getElementById('addToPlaylistModal')) return;
 
+	// Styled by "Add to playlist dialog" in mainStyle.css, shown with style.display = 'flex'
 	const modal = document.createElement('div');
 	modal.id = 'addToPlaylistModal';
-	modal.style.cssText = `
-		position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-		background: rgba(0,0,0,0.4); z-index: 1050;
-	`;
+	modal.className = 'playlist-dialog-backdrop';
 	modal.innerHTML = `
-		<div style="background:#787878; min-width:320px; max-width:90vw; border-radius:8px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.2);">
-			<div style="padding:12px 16px; font-weight:600; border-bottom:1px solid #eee;">Add to Playlist</div>
-			<div style="padding:16px;">
-				<div style="margin-bottom:12px;">
-					<label for="playlistSelect" style="display:block; font-size:.9rem; margin-bottom:6px;">Choose playlist</label>
-					<select id="playlistSelect" style="width:100%; padding:8px;"></select>
-				</div>
-				<div id="playlistError" style="color:#b00020; font-size:.9rem; display:none;"></div>
+		<div class="playlist-dialog">
+			<div class="playlist-dialog-header">Add to Playlist</div>
+			<div class="playlist-dialog-body">
+				<label for="playlistSelect" class="form-label small">Choose playlist</label>
+				<select id="playlistSelect" class="form-select"></select>
+				<div id="playlistError" class="text-danger small mt-2" style="display: none;"></div>
 			</div>
-			<div style="display:flex; gap:8px; justify-content:flex-end; padding:12px 16px; border-top:1px solid #eee;">
-				<button id="cancelAddToPlaylistBtn" class="btn btn-light">Cancel</button>
+			<div class="playlist-dialog-footer">
+				<button id="cancelAddToPlaylistBtn" class="btn btn-secondary">Cancel</button>
 				<button id="saveToPlaylistBtn" class="btn btn-primary">Add</button>
 			</div>
-		<input type="hidden" id="addToPlaylistSongId" />
+			<input type="hidden" id="addToPlaylistSongId" />
 		</div>
 	`;
 	document.body.appendChild(modal);

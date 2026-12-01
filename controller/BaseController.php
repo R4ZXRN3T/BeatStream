@@ -56,8 +56,18 @@ abstract class BaseController
 	 */
 	public static function search(string $query, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
+		[$where, $params] = static::searchWhere($query);
+		return static::hydrate(self::selectIDs($where, $params, $sortBy, $sortOrder, $limit, $offset));
+	}
+
+	/**
+	 * The WHERE condition of search(), "1 = 1" for an empty query.
+	 * @return array{0: string, 1: array} SQL condition and its parameters
+	 */
+	protected static function searchWhere(string $query): array
+	{
 		$words = preg_split('/\s+/', trim($query), -1, PREG_SPLIT_NO_EMPTY);
-		if ($words === []) return static::getList($sortBy, $sortOrder, $limit, $offset);
+		if ($words === []) return ["1 = 1", []];
 
 		$conditions = [];
 		$params = [];
@@ -66,15 +76,14 @@ abstract class BaseController
 			$conditions[] = "($condition)";
 			array_push($params, ...$conditionParams);
 		}
-
-		return static::hydrate(self::selectIDs(implode(" AND ", $conditions), $params, $sortBy, $sortOrder, $limit, $offset));
+		return [implode(" AND ", $conditions), $params];
 	}
 
-	/** @return T[] */
-	public static function getList(?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
-	{
-		return static::hydrate(self::selectIDs("1 = 1", [], $sortBy, $sortOrder, $limit, $offset));
-	}
+	/**
+	 * Builds the condition for one search word.
+	 * @return array{0: string, 1: array} SQL condition (must reference only the main table) and its parameters
+	 */
+	abstract protected static function searchCondition(string $word): array;
 
 	protected static function selectIDs(string $where, array $params, ?string $sortBy, string $sortOrder, ?int $limit, ?int $offset): array
 	{
@@ -100,11 +109,11 @@ abstract class BaseController
 		return Database::fetchIDs($sql, $params);
 	}
 
-	/**
-	 * Builds the condition for one search word.
-	 * @return array{0: string, 1: array} SQL condition (must reference only the main table) and its parameters
-	 */
-	abstract protected static function searchCondition(string $word): array;
+	/** @return T[] */
+	public static function getList(?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
+	{
+		return static::hydrate(self::selectIDs("1 = 1", [], $sortBy, $sortOrder, $limit, $offset));
+	}
 
 	/** @return T[] */
 	public static function getRandom(int $limit = 10): array
@@ -112,7 +121,7 @@ abstract class BaseController
 		$table = static::TABLE;
 		$id = static::ID;
 		$where = static::RANDOM_WHERE;
-		$ids = Database::fetchIDs("SELECT $table.$id FROM $table WHERE $where ORDER BY " . Database::random() . " LIMIT ?", [max(0, $limit)]);
+		$ids = Database::fetchIDs("SELECT $table.$id FROM $table WHERE $where ORDER BY RANDOM() LIMIT ?", [max(0, $limit)]);
 		return static::hydrate($ids);
 	}
 

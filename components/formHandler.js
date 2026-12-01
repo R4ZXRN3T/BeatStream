@@ -103,14 +103,18 @@ export async function initForm({
 	form.addEventListener('submit', async (e) => {
 		e.preventDefault();
 		if (spinner) spinner.classList.remove('d-none');
-		const submitButtons = form.querySelectorAll('[type="submit"]');
+		const submitButtons = [...form.querySelectorAll('[type="submit"]')];
+		const buttonContents = submitButtons.map(button => button.innerHTML);
 		submitButtons.forEach(button => button.disabled = true);
 
 		try {
 			let data = collectFormData(form);
 			if (prepareData) data = (await prepareData(data, form)) ?? data;
 
-			const json = await window.Api.post(apiPath(endpoint ?? form.getAttribute('action')), data);
+			const json = await window.Api.post(apiPath(endpoint ?? form.getAttribute('action')), data, {
+				// Large files are uploaded in chunks first, show the progress on the submit button
+				onUploadProgress: progress => submitButtons.forEach(button => button.textContent = uploadProgressText(progress))
+			});
 
 			showToast(json?.message || 'Success!', 'success', toastContainerId);
 			if (resetOnSuccess) form.reset();
@@ -121,7 +125,21 @@ export async function initForm({
 			onError(err.data ?? err);
 		} finally {
 			if (spinner) spinner.classList.add('d-none');
-			submitButtons.forEach(button => button.disabled = false);
+			submitButtons.forEach((button, index) => {
+				button.disabled = false;
+				button.innerHTML = buttonContents[index];
+			});
 		}
 	});
+}
+
+/**
+ * "Uploading... 42 %" while large files are uploaded (Api.post's onUploadProgress), then "Processing..." while the
+ * server works on them (e.g. converting audio).
+ * @param {{loaded: number, total: number}} progress
+ * @returns {string}
+ */
+export function uploadProgressText({loaded, total}) {
+	if (total > 0 && loaded >= total) return 'Processing...';
+	return `Uploading... ${total > 0 ? Math.floor(loaded / total * 100) : 0} %`;
 }

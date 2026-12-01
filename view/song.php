@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -35,7 +35,8 @@
 				<div class="container mt-4">
 					<div class="row">
 						<div class="col-md-4 text-center">
-							<img id="song-image" src="../assets/images/defaultSong.webp" class="img-fluid rounded shadow"
+							<img id="song-image" src="../assets/images/defaultSong.webp"
+								 class="img-fluid rounded shadow"
 								 alt="" style="max-width: 300px;">
 						</div>
 						<div class="col-md-8">

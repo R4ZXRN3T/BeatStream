@@ -1,24 +1,8 @@
-const toggle = document.getElementById('darkModeToggle');
-const body = document.body;
-// Load preference
-if (localStorage.getItem('darkMode') === 'enabled') {
-	body.classList.add('dark-mode');
-}
-toggle.onclick = function () {
-	body.classList.toggle('dark-mode');
-	if (body.classList.contains('dark-mode')) {
-		localStorage.setItem('darkMode', 'enabled');
-	} else {
-		localStorage.setItem('darkMode', 'disabled');
-	}
-}
-
 const audioSelector = document.getElementById('audioFormatSelector');
 
-if (localStorage.getItem('audioFormat') === null) {
-	localStorage.setItem('audioFormat', 'opus');
-}
-audioSelector.value = localStorage.getItem('audioFormat');
+// Api.audioFormat() also converts the values saved before the qualities existed ('flac', 'opus')
+audioSelector.value = Api.audioFormat();
+localStorage.setItem('audioFormat', audioSelector.value);
 
 audioSelector.onchange = function () {
 	localStorage.setItem('audioFormat', audioSelector.value);
@@ -49,8 +33,8 @@ Api.me().then(user => {
 						 style="width:40px; height:40px; object-fit:cover; margin-left: 15px; margin-right: 15px;">
 				</button>
 				<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-					<li><a class="dropdown-item" href="${Api.ROOT}/account/profile.php">View Profile</a></li>
+					<li><a class="dropdown-item" href="${Api.ROOT}/account/profile.php"><i class="bi bi-person me-2"></i>View Profile</a></li>
 					<li><hr class="dropdown-divider"></li>
-					<li><a class="dropdown-item text-danger" href="${Api.ROOT}/account/logout.php">Log Out</a></li>
+					<li><a class="dropdown-item text-danger" href="${Api.ROOT}/account/logout.php"><i class="bi bi-box-arrow-right me-2"></i>Log Out</a></li>
 				</ul>`;
 }).catch(error => console.error(error));

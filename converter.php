@@ -1,8 +1,13 @@
 <?php
 
+includeObject(ObjectType::AUDIO);
+
 /**
- * Low-level audio conversion (ffmpeg / ffprobe). Only used by controller/AudioController.php,
- * which stores the result in the `audio` table. Image processing lives in controller/ImageController.php.
+ * Low-level audio conversion (ffmpeg / ffprobe). Used by controller/AudioController.php, which stores the result in
+ * the `audio` table. Image processing lives in controller/ImageController.php.
+ *
+ * Every song is stored in all AudioFormats: the upload is converted to FLAC Max once, every other format is created
+ * from that file (so the upload's container or codec doesn't matter anymore).
  */
 class Converter
 {
@@ -13,20 +18,20 @@ class Converter
 		'ra', 'rm', 'shn', 'mlp', 'truehd', 'atrac', 'vqf', 'spx', 'mka', 'mpc', 'mp2', 'mp1', 'mpga'
 	];
 	public const LOSSLESS_EXTENSIONS = ['wav', 'flac', 'caf', 'aiff', 'aif', 'ape', 'wv', 'tta', 'shn', 'pcm', 'au', 'snd', 'w64', 'rf64', 'bwf', 'tak', 'als'];
-	private static int $opusBitrate = 160;
-	private static int $flacCompressionLevel = 5;
+	private const FLAC_COMPRESSION_LEVEL = 5;
+	/** Limits of FLAC Normal. Originals that don't exceed them are not converted, FLAC Max is delivered instead. */
+	public const NORMAL_BIT_DEPTH = 16;
+	public const NORMAL_SAMPLE_RATE = 44100;
 
 	/**
-	 * Converts an uploaded lossless audio file ($_FILES entry) to FLAC and Opus in {DATA_DIR}/audio/{flac,opus}/.
+	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat in {DATA_DIR}/audio/.
 	 *
-	 * @return array{success: true, flac_filename: string, opus_filename: string, duration: int}|array{success: false, error: string}
-	 *         duration in milliseconds
+	 * @return array{success: true, fileNames: array<string, ?string>, bitDepth: ?int, sampleRate: ?int, duration: int}|array{success: false, error: string}
+	 *         fileNames: AudioFormat value => file name (FLAC Normal is null if the original is not above 16 bit / 44.1 kHz),
+	 *         bitDepth and sampleRate of the original, duration in milliseconds
 	 */
 	public static function uploadAudio($file): array
 	{
-		$flacUploadDir = $GLOBALS['DATA_DIR'] . "/audio/flac/";
-		$opusUploadDir = $GLOBALS['DATA_DIR'] . "/audio/opus/";
-
 		if (!isset($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return ['success' => false, 'error' => 'No audio file provided or upload error'];
 
 		$extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -35,14 +40,9 @@ class Converter
 
 		if (!in_array($extension, self::LOSSLESS_EXTENSIONS, true)) return ['success' => false, 'error' => 'Error: You are uploading a lossy audio format (' . strtoupper($extension) . '). In order to keep up our quality standard, you must upload lossless files such as FLAC or WAV.'];
 
-		if (!is_dir($flacUploadDir)) mkdir($flacUploadDir, 0777, true);
-		if (!is_dir($opusUploadDir)) mkdir($opusUploadDir, 0777, true);
-
-		$uniqueId = randomHex(12);
-		$flacFileName = $uniqueId . '.flac';
-		$opusFileName = $uniqueId . '.opus';
-		$flacPath = $flacUploadDir . $flacFileName;
-		$opusPath = $opusUploadDir . $opusFileName;
+		$baseName = randomHex(12);
+		$flacName = $baseName . '.flac';
+		$flacPath = self::path(AudioFormat::FLAC_MAX, $flacName);
 
 		try {
 			// Get duration (seconds) using ffprobe
@@ -52,44 +52,142 @@ class Converter
 			);
 			$duration = (float)trim((string)shell_exec($durationCmd));
 
-			// Convert to FLAC
-			$flacCmd = sprintf(
-				'ffmpeg -nostdin -i %s -vn -map 0:a -compression_level %d -map_metadata -1 %s 2>&1',
-				escapeshellarg($file['tmp_name']),
-				self::$flacCompressionLevel,
-				escapeshellarg($flacPath)
-			);
-			exec($flacCmd, $flacOutput, $flacReturnCode);
+			self::run(['flac' => self::command(AudioFormat::FLAC_MAX, $file['tmp_name'], $flacPath, null)]);
+			[$bitDepth, $sampleRate] = self::probe($flacPath);
 
-			if ($flacReturnCode !== 0) {
-				throw new Exception('FLAC conversion failed: ' . implode("\n", $flacOutput));
-			}
-
-			// Convert to Opus
-			$opusCmd = sprintf(
-				'ffmpeg -nostdin -i %s -vn -map 0:a -c:a libopus -b:a %dk -vbr on -map_metadata -1 %s 2>&1',
-				escapeshellarg($file['tmp_name']),
-				self::$opusBitrate,
-				escapeshellarg($opusPath)
-			);
-			exec($opusCmd, $opusOutput, $opusReturnCode);
-
-			if ($opusReturnCode !== 0) {
-				throw new Exception('Opus conversion failed: ' . implode("\n", $opusOutput));
-			}
+			$otherFormats = array_filter(AudioFormat::cases(), fn(AudioFormat $f) => $f !== AudioFormat::FLAC_MAX);
+			$fileNames = [AudioFormat::FLAC_MAX->value => $flacName] + self::createFormats($flacPath, $bitDepth, $sampleRate, $otherFormats, $baseName);
 
 			return [
 				'success' => true,
-				'flac_filename' => $flacFileName,
-				'opus_filename' => $opusFileName,
+				'fileNames' => $fileNames,
+				'bitDepth' => $bitDepth,
+				'sampleRate' => $sampleRate,
 				'duration' => (int)round($duration * 1000) // seconds to milliseconds
 			];
-
 		} catch (Exception $e) {
-			if (file_exists($flacPath)) unlink($flacPath);
-			if (file_exists($opusPath)) unlink($opusPath);
-
+			if (is_file($flacPath)) unlink($flacPath);
 			return ['success' => false, 'error' => 'Audio conversion failed: ' . $e->getMessage()];
 		}
+	}
+
+	/** Absolute path of a stored audio file. Creates the format's directory if needed. */
+	public static function path(AudioFormat $format, string $fileName): string
+	{
+		$directory = $GLOBALS['DATA_DIR'] . "/audio/" . $format->directory();
+		if (!is_dir($directory)) mkdir($directory, 0777, true);
+		return $directory . "/" . basename($fileName);
+	}
+
+	/**
+	 * Runs the commands at the same time and waits for all of them.
+	 * @param array<string, string[]> $commands name => arguments
+	 * @throws RuntimeException naming every failed command
+	 */
+	private static function run(array $commands): void
+	{
+		$processes = [];
+		foreach ($commands as $name => $command) {
+			$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+			if ($process === false) throw new RuntimeException("Could not start the $name conversion");
+			fclose($pipes[0]);
+			$processes[$name] = [$process, $pipes];
+		}
+
+		// -v error keeps the output small, so the pipes don't fill up while another process is read first
+		$errors = [];
+		foreach ($processes as $name => [$process, $pipes]) {
+			$output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+			fclose($pipes[1]);
+			fclose($pipes[2]);
+			if (proc_close($process) !== 0) $errors[] = "$name conversion failed: " . trim($output);
+		}
+
+		if ($errors !== []) throw new RuntimeException(implode("\n", $errors));
+	}
+
+	/**
+	 * ffmpeg arguments converting $source to $format. $sampleRate is the source's, only needed for FLAC Normal.
+	 * @return string[]
+	 */
+	private static function command(AudioFormat $format, string $source, string $target, ?int $sampleRate): array
+	{
+		$command = ['ffmpeg', '-nostdin', '-nostats', '-v', 'error', '-i', $source, '-vn', '-map', '0:a:0', '-map_metadata', '-1'];
+
+		if ($format->isLossless()) {
+			array_push($command, '-c:a', 'flac', '-compression_level', (string)self::FLAC_COMPRESSION_LEVEL);
+		}
+		if ($format === AudioFormat::FLAC_NORMAL) {
+			// High quality resampler (only down, never up) and triangular dither for the reduction to 16 bit
+			$filter = 'aresample=resampler=soxr:precision=28:dither_method=triangular:osf=s16';
+			if (($sampleRate ?? 0) > self::NORMAL_SAMPLE_RATE) $filter .= ':osr=' . self::NORMAL_SAMPLE_RATE;
+			array_push($command, '-af', $filter, '-sample_fmt', 's16');
+		}
+		if (!$format->isLossless()) {
+			array_push($command, '-c:a', 'libopus', '-b:a', $format->opusBitrate() . 'k', '-vbr', 'on');
+		}
+
+		$command[] = $target;
+		return $command;
+	}
+
+	/**
+	 * @return array{0: ?int, 1: ?int} bit depth and sample rate of the first audio stream
+	 */
+	public static function probe(string $path): array
+	{
+		$output = shell_exec(sprintf(
+			'ffprobe -v quiet -select_streams a:0 -show_entries stream=sample_rate,bits_per_raw_sample,bits_per_sample -of json %s',
+			escapeshellarg($path)
+		));
+		$stream = json_decode((string)$output, true)['streams'][0] ?? [];
+
+		$bitDepth = (int)($stream['bits_per_raw_sample'] ?? 0) ?: (int)($stream['bits_per_sample'] ?? 0);
+		$sampleRate = (int)($stream['sample_rate'] ?? 0);
+
+		return [$bitDepth ?: null, $sampleRate ?: null];
+	}
+
+	/**
+	 * Creates the given formats from a FLAC Max file, all at the same time.
+	 *
+	 * @param AudioFormat[] $formats FLAC Max itself is not allowed
+	 * @param string $baseName file name without extension, must not be used by existing files of these formats
+	 * @return array<string, ?string> AudioFormat value => new file name. FLAC Normal is null (and not created) if the
+	 *         source is not above 16 bit / 44.1 kHz, see needsNormalFlac().
+	 * @throws RuntimeException if a conversion fails. Files created by this call are deleted again.
+	 */
+	public static function createFormats(string $flacPath, ?int $bitDepth, ?int $sampleRate, array $formats, string $baseName): array
+	{
+		$fileNames = [];
+		$commands = [];
+		foreach ($formats as $format) {
+			if ($format === AudioFormat::FLAC_MAX) throw new InvalidArgumentException("FLAC Max is the source, it can't be created from itself");
+			if ($format === AudioFormat::FLAC_NORMAL && !self::needsNormalFlac($bitDepth, $sampleRate)) {
+				$fileNames[$format->value] = null;
+				continue;
+			}
+
+			$fileName = $baseName . '.' . $format->extension();
+			$fileNames[$format->value] = $fileName;
+			$commands[$format->value] = self::command($format, $flacPath, self::path($format, $fileName), $sampleRate);
+		}
+
+		try {
+			self::run($commands);
+		} catch (RuntimeException $e) {
+			foreach ($fileNames as $value => $fileName) {
+				$path = $fileName === null ? null : self::path(AudioFormat::from($value), $fileName);
+				if ($path !== null && is_file($path)) unlink($path);
+			}
+			throw $e;
+		}
+		return $fileNames;
+	}
+
+	/** Whether FLAC Normal needs its own file, i.e. the original is above 16 bit or 44.1 kHz. */
+	public static function needsNormalFlac(?int $bitDepth, ?int $sampleRate): bool
+	{
+		return ($bitDepth ?? 0) > self::NORMAL_BIT_DEPTH || ($sampleRate ?? 0) > self::NORMAL_SAMPLE_RATE;
 	}
 }

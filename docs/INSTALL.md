@@ -12,11 +12,11 @@ docker compose up -d --build
 
 Then open <http://localhost:8080>. Three containers are started (see `compose.yaml`):
 
-| Service    | What                                                                                  |
-|------------|---------------------------------------------------------------------------------------|
-| `nginx`    | Web server, `docker/nginx/dev.conf` (the `.htaccess` rules as nginx config)           |
-| `php`      | PHP-FPM (latest PHP) with pdo_pgsql/pdo_mysql, ffmpeg, libvips, Composer and Xdebug   |
-| `postgres` | PostgreSQL, the schema in `database/schema.pgsql.sql` is created on the first start   |
+| Service    | What                                                                                       |
+|------------|--------------------------------------------------------------------------------------------|
+| `nginx`    | Web server, `docker/nginx/dev.conf` (the `.htaccess` rules as nginx config)                |
+| `php`      | PHP-FPM (latest PHP) with pdo_pgsql, ffmpeg, libvips, Composer and Xdebug                  |
+| `postgres` | PostgreSQL. The `php` container creates the tables when it starts (`database/migrate.php`) |
 
 Everything is bind-mounted, nothing has to be rebuilt while developing:
 
@@ -33,10 +33,18 @@ Useful commands:
 docker compose logs -f php                      # PHP errors
 docker compose exec php php cleanupJob.php      # CLI scripts
 docker compose exec php composer install
+docker compose exec php php database/migrate.php --status   # applied/pending database migrations
 docker compose restart php                      # after changing docker/php/*.ini or *.conf
-docker compose up -d --build                    # after changing docker/php/Dockerfile
+docker compose up -d --build                    # after changing the Dockerfile
 docker compose down                             # stop (data/ is kept)
 ```
+
+### Database schema and migrations
+
+The schema is versioned in `database/migrations` (`0001_initial_schema.sql`, then one file per change).
+`database/migrate.php` creates the database if it does not exist and applies the pending
+migrations. The `php` container runs it on every start, so after pulling changes or adding a migration a
+`docker compose restart php` is enough. How to write a migration: `database/migrations/README.md`.
 
 The database is reachable from the host on `localhost:5432` (user/password/database `beatstream`), e.g. for the
 PhpStorm database tools.
@@ -54,7 +62,8 @@ docker volume create beatstream_pgdata    # once
 ```
 
 and set `POSTGRES_DATA=pgdata` and `POSTGRES_CONTAINER_USER=0:0` in `.env` (the entrypoint then starts as root, sets
-up the volume and runs PostgreSQL as its own `postgres` user). The volume is declared `external`, so `docker compose down -v` does not
+up the volume and runs PostgreSQL as its own `postgres` user). The volume is declared `external`, so
+`docker compose down -v` does not
 delete it. It is still lost by `docker volume rm`, `docker system prune --volumes` or resetting/uninstalling Docker
 Desktop, so make backups.
 
@@ -72,31 +81,88 @@ the top of the script. Copy `backups/` to another disk from time to time.
 A new PostgreSQL major version (`POSTGRES_VERSION`) can't open the data directory of the old one, so upgrades also
 go through a backup: back up, change the version, start with an empty `data/postgres` (or volume), restore the dump.
 
-### MySQL / MariaDB
+## Production with Docker
 
-The SQL in the code runs on both PostgreSQL and MySQL/MariaDB (see the rules in `controller/Database.php`), only the
-schema differs: `database/schema.mysql.sql`. To use MariaDB, set `DB_DRIVER=mysql`, `DB_HOST` and `DB_PORT` in
-`.env`. Databases created with the old schema need `RENAME TABLE user TO users;` first.
+The release image `<namespace>/beatstream` (`prod` target of the `Dockerfile`) runs nginx and PHP-FPM in one
+container, with the code inside the image: PHP's production `php.ini`, OPcache (no timestamp checks) with the tracing
+JIT, and nginx with gzip, an open file cache and browser caching for static assets. It listens on port 80, uploaded
+media goes into the volume `/srv/beatstream/data`.
 
-### Migrating an existing MySQL/MariaDB database
+Build and push it to Docker Hub (`docker-bake.hcl`, amd64 + arm64, tagged with the version and `latest`):
 
-1. Start the containers once so the empty PostgreSQL schema is created.
-2. Run the migration on the host (needs the `pdo_mysql` and `pdo_pgsql` extensions, XAMPP has both). The MySQL
-   connection defaults to the old `config.php`:
-   ```shell
-   php -d extension=pdo_pgsql tools/migrate_mysql_to_pgsql.php --pgsql-password=beatstream
-   ```
-   Everything runs in one transaction. Use `--truncate` to run it again, `--help` for all options.
-3. Media files belong in `data/images/{large,thumbnail,jpeg,original}` and `data/audio/{flac,opus}`.
+```shell
+docker login
+VERSION=1.0.0 docker buildx bake --push                          # PowerShell: $env:VERSION="1.0.0"; docker buildx bake --push
+VERSION=1.0.0 PLATFORMS=linux/amd64 docker buildx bake --load    # local test build only
+```
+
+Run it with `compose.prod.yaml` (set at least `DB_PASSWORD` in `.env`):
+
+```shell
+docker compose -f compose.prod.yaml up -d
+docker compose -f compose.prod.yaml exec -u www-data beatstream php cleanupJob.php --apply   # e.g. from cron
+```
+
+On every start the container creates the database (if `DB_USER` may create databases and it does not exist yet) and
+the tables, and applies new migrations from `database/migrations` before nginx and PHP-FPM start. If a migration
+fails the container stops, see `docker compose -f compose.prod.yaml logs beatstream`. Updating BeatStream is
+therefore just:
+
+```shell
+tools/backup.sh                                     # optional, but migrations change the database
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+docker compose -f compose.prod.yaml run --rm beatstream php database/migrate.php --status
+```
+
+`BEATSTREAM_AUTO_MIGRATE=0` turns that off (then run `database/migrate.php` yourself), `BEATSTREAM_DB_WAIT` is how
+long the container waits for the database server (default 60 seconds). The same works with any external
+PostgreSQL server, the image needs no SQL files mounted.
+
+Settings via environment variables: `PHP_SESSION_COOKIE_SECURE=1` (only behind HTTPS), `PHP_FPM_PM_MAX_CHILDREN`,
+`PHP_MEMORY_LIMIT`, `PHP_OPCACHE_MEMORY`, `PHP_OPCACHE_JIT` (`disable` to turn the JIT off).
+
+Files above 16 MiB are uploaded in chunks of `BEATSTREAM_UPLOAD_CHUNK_SIZE` MiB (default 32, see "Chunked uploads"
+in `docs/DOCUMENTATION.md`), so behind Cloudflare (at most 100 MB per request) or another proxy with a request size
+limit large lossless files can still be uploaded. Keep it below the proxy's limit. Unfinished uploads are kept in
+`uploads/` of the data directory for a day.
+
+### Registration and rate limits
+
+`BEATSTREAM_ALLOW_REGISTRATION=0` turns off sign ups (also works in development): the sign up links disappear and
+`POST /api/v1/auth/signup` returns 403. Admins can still create accounts in the admin area. Create your own admin
+account before turning it off.
+
+nginx limits the requests per client IP. Requests above the limit are answered with `429 Too Many Requests`:
+
+| Setting                            | Default | Meaning                                                              |
+|------------------------------------|---------|----------------------------------------------------------------------|
+| `BEATSTREAM_RATE_LIMIT`            | `1`     | `0` turns all limits off                                             |
+| `BEATSTREAM_RATE_LIMIT_RPS`        | `20`    | Requests per second to pages and the API (static files are free)     |
+| `BEATSTREAM_RATE_LIMIT_BURST`      | `500`   | Requests above that rate allowed at once (pages load covers in bulk) |
+| `BEATSTREAM_RATE_LIMIT_AUTH`       | `10`    | Logins and sign ups per minute                                       |
+| `BEATSTREAM_RATE_LIMIT_AUTH_BURST` | `20`    | Logins and sign ups above that rate allowed at once                  |
+
+A person never comes close to these, even a household or office behind one IP, but a flood from one address is cut
+down to 20 requests per second and password guessing / sign up spam to 10 attempts per minute.
+
+The limits need the real client IP. Behind a reverse proxy every request comes from the proxy, so for requests from
+`BEATSTREAM_TRUSTED_PROXIES` the address in the `BEATSTREAM_REAL_IP_HEADER` header is used instead. The default
+(loopback and the private networks, header `X-Forwarded-For`) fits a proxy on the same host or in Docker and
+Cloudflare Tunnel. If Cloudflare connects to the server directly, set `BEATSTREAM_TRUSTED_PROXIES` to Cloudflare's
+ranges (<https://www.cloudflare.com/ips/>) and `BEATSTREAM_REAL_IP_HEADER=CF-Connecting-IP`, otherwise all visitors
+share the limits of a few Cloudflare addresses. `docker compose -f compose.prod.yaml logs beatstream` shows the
+client IPs nginx sees.
+Code changes need a new image, OPcache never rereads files.
 
 ## Manual installation
 
-- **PHP 8.2** or higher with **pdo_pgsql** (or **pdo_mysql**), **zip** and **fileinfo** extensions
+- **PHP 8.2** or higher with **pdo_pgsql**, **zip** and **fileinfo** extensions
 - A web server like **Apache** (`.htaccess`) or **nginx** (`beatstream.nginx.conf`). `globals.php` has to be
   auto-prepended (`auto_prepend_file`).
-- **PostgreSQL** (`database/schema.pgsql.sql`) or **MySQL/MariaDB** (`database/schema.mysql.sql`). The connection is
-  configured with the environment variables `DB_DRIVER` (`pgsql` or `mysql`), `DB_HOST`, `DB_PORT`, `DB_NAME`,
-  `DB_USER` and `DB_PASSWORD`.
+- **PostgreSQL** (17 or newer recommended). The connection is configured with the environment variables `DB_HOST`,
+  `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Create the database and the tables with
+  `php database/migrate.php`, and run it again after every update.
 - **ffmpeg** installed and accessible from your system's PATH.
 - **libvips 8.15+** command line tools (`vips`) in the PATH of the PHP process, e.g. `vips-tools` (Alpine),
   `libvips-tools` (Debian/Ubuntu) or `libvips` (Arch). Install the HEIF module as well for HEIC/AVIF uploads.

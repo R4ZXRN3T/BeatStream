@@ -21,15 +21,14 @@ services:
 
     php:
         build:
-            context: docker/php
+            context: .
+            dockerfile: Dockerfile
             target: dev
             args:
                 PHP_VERSION: ${PHP_VERSION:-8.6}
                 UID: ${UID:-1000}
                 GID: ${GID:-1000}
         environment:
-            # The queries run on both pgsql and mysql (MariaDB). To try MariaDB, set DB_DRIVER, DB_HOST and DB_PORT in .env
-            DB_DRIVER: ${DB_DRIVER:-pgsql}
             DB_HOST: ${DB_HOST:-postgres}
             DB_PORT: ${DB_PORT:-5432}
             DB_NAME: ${DB_NAME:-beatstream}
@@ -38,6 +37,8 @@ services:
             # Outside the web root, so uploaded files can only be fetched through the API
             BEATSTREAM_DATA_DIR: /srv/beatstream/data
             XDEBUG_MODE: ${XDEBUG_MODE:-off}
+            # 0: only admins can create accounts. (Rate limits only exist in the release image, see compose.prod.yaml)
+            BEATSTREAM_ALLOW_REGISTRATION: ${BEATSTREAM_ALLOW_REGISTRATION:-1}
             PHP_IDE_CONFIG: serverName=beatstream
         volumes:
             - ./:/var/www/beatstream
@@ -67,8 +68,7 @@ services:
         volumes:
             # PostgreSQL 18+ keeps its files in a versioned subdirectory (/var/lib/postgresql/<major>/docker)
             - ${POSTGRES_DATA:-./data/postgres}:/var/lib/postgresql
-            # Only runs when the database directory is empty
-            - ./database/schema.pgsql.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+            # The tables are created by the php container (database/migrate.php), not by the postgres entrypoint
             - ./backups:/backup
         healthcheck:
             test: [ "CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]

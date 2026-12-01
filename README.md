@@ -47,7 +47,7 @@ profiles, admin management, and rich search and discovery features.
    docker compose up -d --build
    ```
    This starts nginx, PHP and PostgreSQL. See [docs/INSTALL.md](docs/INSTALL.md) for details, a manual installation
-   and migrating an existing MySQL database.
+   and upgrading an existing database.
 
 3. **Access BeatStream:**
    Open <http://localhost:8080> and sign up/log in.

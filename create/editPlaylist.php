@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -44,6 +44,12 @@
 								<input type="text" class="form-control" id="playlist_name" name="name" required>
 							</div>
 
+							<div class="form-check mb-3">
+								<input class="form-check-input" type="checkbox" id="playlist_public">
+								<label class="form-check-label" for="playlist_public">Public (everyone can see it,
+									otherwise only you)</label>
+							</div>
+
 							<div class="mb-3">
 								<p>Current playlist: <span id="playlistInfo"></span></p>
 							</div>
@@ -58,7 +64,8 @@
 									<h5>Available Songs</h5>
 									<div class="search-box">
 										<input type="text" class="form-control" id="search_available"
-											   placeholder="Search available songs..." aria-label="Search available songs">
+											   placeholder="Search available songs..."
+											   aria-label="Search available songs">
 									</div>
 									<div class="song-list" id="available_songs"></div>
 								</div>
@@ -82,7 +89,8 @@
 									<h5>Selected Songs</h5>
 									<div class="search-box">
 										<input type="text" class="form-control" id="search_selected"
-											   placeholder="Search selected songs..." aria-label="Search selected songs">
+											   placeholder="Search selected songs..."
+											   aria-label="Search selected songs">
 									</div>
 									<div class="song-list" id="selected_songs"></div>
 								</div>
@@ -121,6 +129,7 @@
 		const playlistImage = document.getElementById('playlistImage');
 		const saveButton = document.getElementById('saveChanges');
 		const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('playlist_name'));
+		const publicInput = /** @type {HTMLInputElement} */ (document.getElementById('playlist_public'));
 		const searchAvailable = /** @type {HTMLInputElement} */ (document.getElementById('search_available'));
 		const searchSelected = /** @type {HTMLInputElement} */ (document.getElementById('search_selected'));
 
@@ -153,8 +162,8 @@
 			return;
 		}
 
-		// Only the creator (or an admin) may edit the playlist
-		if (playlist.creatorID !== user.userID && !user.isAdmin) {
+		// Only the creator (or an admin) may edit the playlist. Liked Music is edited by (un)liking songs.
+		if ((playlist.creatorID !== user.userID && !user.isAdmin) || playlist.kind === 'likes') {
 			location.replace(viewUrl);
 			return;
 		}
@@ -236,6 +245,7 @@
 
 		function render() {
 			nameInput.value = playlist.name;
+			publicInput.checked = playlist.isPublic;
 			playlistImage.src = Api.imageUrl(playlist.imageID, 'large', 'playlist');
 			playlistImage.alt = playlist.name;
 
@@ -324,6 +334,7 @@
 
 			const formData = new FormData();
 			formData.append('name', nameInput.value.trim());
+			formData.append('isPublic', publicInput.checked ? 'true' : 'false');
 			const songIDs = selectedSongIDs();
 			if (songIDs.length) songIDs.forEach(id => formData.append('songIDs[]', id));
 			else formData.append('songIDs', ''); // empty value removes all songs

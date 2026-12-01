@@ -1,3 +1,4 @@
 <?php
-Api::requireAccess();
-Api::json(PlaylistController::getByID(Api::param()) ?? Api::error("Playlist not found", 404));
+require __DIR__ . '/_visible.php';
+/** @var Playlist $playlist set by _visible.php */
+Api::json($playlist);

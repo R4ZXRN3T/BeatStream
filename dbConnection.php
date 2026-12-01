@@ -2,8 +2,6 @@
 
 class DBConn
 {
-	public const DRIVERS = ['pgsql', 'mysql'];
-
 	private static ?PDO $conn = null;
 
 	/**
@@ -15,23 +13,16 @@ class DBConn
 	}
 
 	/**
-	 * Connects using the environment variables (set by compose.yaml in Docker):
-	 * DB_DRIVER (pgsql = PostgreSQL, default, or mysql = MySQL/MariaDB), DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+	 * Connects to PostgreSQL using the environment variables (set by compose.yaml in Docker):
+	 * DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
 	 */
 	public static function getConn(): PDO
 	{
 		if (self::$conn === null) {
-			$driver = getenv('DB_DRIVER') ?: 'pgsql';
+			$config = self::config();
 			try {
-				self::$conn = self::connect(
-					$driver,
-					getenv('DB_HOST') ?: 'localhost',
-					(int)(getenv('DB_PORT') ?: ($driver === 'mysql' ? 3306 : 5432)),
-					getenv('DB_NAME') ?: 'beatstream',
-					getenv('DB_USER') ?: 'beatstream',
-					getenv('DB_PASSWORD') ?: ''
-				);
-			} catch (PDOException|InvalidArgumentException $e) {
+				self::$conn = self::connect($config['host'], $config['port'], $config['name'], $config['user'], $config['password']);
+			} catch (PDOException $e) {
 				die("Database connection failed: " . $e->getMessage());
 			}
 		}
@@ -39,27 +30,29 @@ class DBConn
 	}
 
 	/**
-	 * @param string $driver one of DRIVERS
+	 * The connection settings from the environment variables, with their defaults.
+	 * @return array{host: string, port: int, name: string, user: string, password: string}
+	 */
+	public static function config(): array
+	{
+		return [
+			'host' => getenv('DB_HOST') ?: 'localhost',
+			'port' => (int)(getenv('DB_PORT') ?: 5432),
+			'name' => getenv('DB_NAME') ?: 'beatstream',
+			'user' => getenv('DB_USER') ?: 'beatstream',
+			'password' => getenv('DB_PASSWORD') ?: '',
+		];
+	}
+
+	/**
 	 * @throws PDOException
 	 */
-	public static function connect(string $driver, string $host, int $port, string $dbname, string $user, string $password): PDO
+	public static function connect(string $host, int $port, string $dbname, string $user, string $password): PDO
 	{
-		$dsn = match ($driver) {
-			'pgsql' => "pgsql:host=$host;port=$port;dbname=$dbname;options='--client_encoding=UTF8'",
-			'mysql' => "mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4",
-			default => throw new InvalidArgumentException("Unsupported DB_DRIVER '$driver', use one of: " . implode(", ", self::DRIVERS)),
-		};
-
-		$pdo = new PDO($dsn, $user, $password, [
+		return new PDO("pgsql:host=$host;port=$port;dbname=$dbname;options='--client_encoding=UTF8'", $user, $password, [
 			PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 			PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 			PDO::ATTR_EMULATE_PREPARES => false,
 		]);
-
-		// Let MySQL/MariaDB reject what PostgreSQL rejects, so code tested on one database also runs on the other
-		if ($driver === 'mysql') {
-			$pdo->exec("SET SESSION sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
-		}
-		return $pdo;
 	}
 }

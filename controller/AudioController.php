@@ -7,7 +7,7 @@ require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
 class AudioController
 {
 	/**
-	 * Converts an uploaded lossless audio file ($_FILES entry) to FLAC and Opus and stores it.
+	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat and stores it.
 	 *
 	 * @return array{audioID: string, duration: int} duration in milliseconds
 	 * @throws InvalidArgumentException if the file is missing, lossy or cannot be converted
@@ -17,17 +17,18 @@ class AudioController
 		$upload = Converter::uploadAudio($file);
 		if (!$upload['success']) throw new InvalidArgumentException($upload['error']);
 
-		$audio = new Audio('', null, null, $upload['flac_filename'], $upload['opus_filename']);
-		$flacPath = self::getFilePath($audio, AudioFormat::FLAC);
+		$audio = new Audio('', $upload['bitDepth'], $upload['sampleRate'], $upload['fileNames']);
 
 		$saved = false;
 		try {
-			[$bitDepth, $sampleRate] = self::probe($flacPath);
-
 			$audioID = Database::generateID('audio', 'audioID');
+			$columns = array_map(fn(AudioFormat $f) => $f->column(), AudioFormat::cases());
+			$fileNames = array_map(fn(AudioFormat $f) => $audio->getFileName($f), AudioFormat::cases());
+
 			Database::execute(
-				"INSERT INTO audio (audioID, bitDepth, sampleRate, flacFilename, opusFilename) VALUES (?, ?, ?, ?, ?)",
-				[$audioID, $bitDepth, $sampleRate, $upload['flac_filename'], $upload['opus_filename']]
+				"INSERT INTO audio (audioID, bitDepth, sampleRate, " . implode(", ", $columns) . ")
+				VALUES (" . Database::placeholders(3 + count($columns)) . ")",
+				[$audioID, $audio->getBitDepth(), $audio->getSampleRate(), ...$fileNames]
 			);
 			$saved = true;
 		} finally {
@@ -38,36 +39,68 @@ class AudioController
 		return ['audioID' => $audioID, 'duration' => (int)$upload['duration']];
 	}
 
-	public static function getFilePath(Audio $audio, AudioFormat $format): ?string
-	{
-		$fileName = $audio->getFileName($format);
-		if ($fileName === null || $fileName === '') return null;
-		return $GLOBALS['DATA_DIR'] . "/audio/" . $format->directory() . "/" . basename($fileName);
-	}
-
-	/**
-	 * @return array{0: ?int, 1: ?int} bit depth and sample rate of the first audio stream
-	 */
-	private static function probe(string $path): array
-	{
-		$output = shell_exec(sprintf(
-			'ffprobe -v quiet -select_streams a:0 -show_entries stream=sample_rate,bits_per_raw_sample,bits_per_sample -of json %s',
-			escapeshellarg($path)
-		));
-		$stream = json_decode((string)$output, true)['streams'][0] ?? [];
-
-		$bitDepth = (int)($stream['bits_per_raw_sample'] ?? 0) ?: (int)($stream['bits_per_sample'] ?? 0);
-		$sampleRate = (int)($stream['sample_rate'] ?? 0);
-
-		return [$bitDepth ?: null, $sampleRate ?: null];
-	}
-
 	private static function deleteFiles(Audio $audio): void
 	{
 		foreach (AudioFormat::cases() as $format) {
 			$path = self::getFilePath($audio, $format);
 			if ($path !== null && is_file($path)) unlink($path);
 		}
+	}
+
+	/**
+	 * Path of the file stored for exactly this format (no fallback, see Audio::resolveFormat()), null if there is none.
+	 */
+	public static function getFilePath(Audio $audio, AudioFormat $format): ?string
+	{
+		$fileName = $audio->getFileName($format);
+		return $fileName === null ? null : Converter::path($format, $fileName);
+	}
+
+	/**
+	 * (Re)creates the given formats from the FLAC Max file and stores them. Replaced files are deleted after the update.
+	 *
+	 * @param AudioFormat[] $formats every format except FLAC Max
+	 * @return Audio the updated audio
+	 * @throws RuntimeException if the FLAC Max file is missing or a conversion fails
+	 */
+	public static function regenerateFormats(Audio $audio, array $formats): Audio
+	{
+		$flacPath = self::getFilePath($audio, AudioFormat::FLAC_MAX);
+		if ($flacPath === null || !is_file($flacPath)) throw new RuntimeException("FLAC file of audio {$audio->getAudioID()} is missing");
+
+		[$bitDepth, $sampleRate] = Converter::probe($flacPath);
+		$bitDepth ??= $audio->getBitDepth();
+		$sampleRate ??= $audio->getSampleRate();
+
+		// A new base name, so the new files never overwrite the ones that are still being delivered
+		$newFileNames = Converter::createFormats($flacPath, $bitDepth, $sampleRate, $formats, randomHex(12));
+
+		$fileNames = [];
+		foreach (AudioFormat::cases() as $format) {
+			$fileNames[$format->value] = array_key_exists($format->value, $newFileNames) ? $newFileNames[$format->value] : $audio->getFileName($format);
+		}
+		$updated = new Audio($audio->getAudioID(), $bitDepth, $sampleRate, $fileNames);
+
+		$assignments = implode(", ", array_map(fn(string $value) => AudioFormat::from($value)->column() . " = ?", array_keys($newFileNames)));
+		try {
+			Database::execute(
+				"UPDATE audio SET bitDepth = ?, sampleRate = ?, $assignments WHERE audioID = ?",
+				[$bitDepth, $sampleRate, ...array_values($newFileNames), $audio->getAudioID()]
+			);
+		} catch (Throwable $e) {
+			self::deleteFiles(new Audio('', null, null, array_filter($newFileNames)));
+			throw $e;
+		}
+
+		// Delete the replaced files (unless a format kept its file name)
+		$replaced = [];
+		foreach (array_keys($newFileNames) as $value) {
+			$old = $audio->getFileName(AudioFormat::from($value));
+			if ($old !== null && $old !== $newFileNames[$value]) $replaced[$value] = $old;
+		}
+		Database::afterCommit(fn() => self::deleteFiles(new Audio('', null, null, $replaced)));
+
+		return $updated;
 	}
 
 	/**
@@ -89,14 +122,6 @@ class AudioController
 	public static function getAudio(string $audioID): ?Audio
 	{
 		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
-		if ($row === null) return null;
-
-		return new Audio(
-			(string)$row['audioID'],
-			$row['bitDepth'] === null ? null : (int)$row['bitDepth'],
-			$row['sampleRate'] === null ? null : (int)$row['sampleRate'],
-			$row['flacFilename'],
-			$row['opusFilename']
-		);
+		return $row === null ? null : Audio::fromRow($row);
 	}
 }

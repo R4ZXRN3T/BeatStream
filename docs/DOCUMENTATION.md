@@ -12,7 +12,8 @@ The API works on the schema in `random shit/tables2.sql` (database `beatstream2`
   File names are never exposed.
 - **Dates** are `YYYY-MM-DD` strings, **durations** are integer milliseconds.
 - **Input** can be sent as `multipart/form-data`, `application/x-www-form-urlencoded`, JSON
-  (`Content-Type: application/json`) or query parameters (for GET). File uploads require multipart.
+  (`Content-Type: application/json`) or query parameters (for GET). File uploads require multipart, or a
+  [chunked upload](#chunked-uploads) for large files.
   PHP versions before 8.4 can't parse multipart bodies of `PATCH`/`PUT`/`DELETE` requests, so send those as `POST`
   with the header `X-HTTP-Method-Override: PATCH` (or `PUT`/`DELETE`). The override is accepted on every PHP version.
 - **IDs** are random strings of 7 lowercase alphanumeric characters (e.g. `"ab3xz9k"`). They are case-insensitive,
@@ -23,14 +24,16 @@ The API works on the schema in `random shit/tables2.sql` (database `beatstream2`
   `{"success": true, "message": "...", ...}` with the new IDs (e.g. `"songID"`).
   Errors always return `{"success": false, "error": "..."}`.
 
-| Status | Meaning                                                   |
-|--------|-----------------------------------------------------------|
-| 400    | Missing or invalid parameter                              |
-| 401    | Not logged in, or invalid/expired API key                 |
-| 403    | No access, not an admin, or not the owner of the resource |
-| 404    | Resource or endpoint not found                            |
-| 405    | Route exists, but not for this HTTP method                |
-| 409    | Conflict (duplicate username/email, song already added)   |
+| Status | Meaning                                                                |
+|--------|------------------------------------------------------------------------|
+| 400    | Missing or invalid parameter                                           |
+| 401    | Not logged in, or invalid/expired API key                              |
+| 403    | No access, not an admin, or not the owner of the resource              |
+| 404    | Resource or endpoint not found                                         |
+| 405    | Route exists, but not for this HTTP method                             |
+| 409    | Conflict (duplicate username/email, song already added)                |
+| 410    | The chunked upload in `<field>Upload` has expired                      |
+| 429    | Rate limit exceeded (release image), retry after `Retry-After` seconds |
 
 ## Authentication
 
@@ -66,25 +69,28 @@ All list, search and `.../songs` / `.../albums` endpoints accept:
 Sort keys: `songID`, `title` (default), `artistName` (first credited artist), `genre`, `releaseDate`, `length`,
 `playcount`, `isrc`. Search matches title, artist names, exact ISRC and exact ID.
 
-| Field         | Type             | Description                                |
-|---------------|------------------|--------------------------------------------|
-| `songID`      | ID               |                                            |
-| `title`       | string           |                                            |
-| `artists`     | array of strings | Credited artist names, same order as below |
-| `artistIDs`   | array of IDs     |                                            |
-| `genre`       | string \| null   |                                            |
-| `releaseDate` | date \| null     |                                            |
-| `songLength`  | integer          | Milliseconds                               |
-| `audioID`     | ID \| null       | See [Audio](#audio)                        |
-| `imageID`     | ID \| null       | See [Images](#images)                      |
-| `isrc`        | string \| null   |                                            |
-| `lyricsID`    | ID \| null       | See [Lyrics](#lyrics-and-descriptions)     |
-| `playcount`   | integer          | Incremented by `POST /songs/{id}/play`     |
+| Field         | Type             | Description                                    |
+|---------------|------------------|------------------------------------------------|
+| `songID`      | ID               |                                                |
+| `title`       | string           |                                                |
+| `artists`     | array of strings | Credited artist names, same order as below     |
+| `artistIDs`   | array of IDs     |                                                |
+| `genre`       | string \| null   |                                                |
+| `releaseDate` | date \| null     |                                                |
+| `songLength`  | integer          | Milliseconds                                   |
+| `audioID`     | ID \| null       | See [Audio](#audio)                            |
+| `imageID`     | ID \| null       | See [Images](#images)                          |
+| `isrc`        | string \| null   |                                                |
+| `lyricsID`    | ID \| null       | See [Lyrics](#lyrics-and-descriptions)         |
+| `playcount`   | integer          | Number of plays, see `POST /songs/{id}/play`   |
+| `bitDepth`    | integer \| null  | Audio bit depth, 24 or more shows the HD badge |
+| `sampleRate`  | integer \| null  | Audio sample rate in Hz                        |
 
 ### Album
 
 Sort keys: `albumID`, `title` (default), `artistName`, `releaseDate`, `isSingle`, `length`, `duration`,
-`labelName`, `catalogNumber`. Search matches title, artist names, song titles, label name, exact catalog number
+`labelName`, `catalogNumber`, `playcount`. Search matches title, artist names, song titles, label name, exact catalog
+number
 and exact ID.
 
 | Field           | Type             | Description                                  |
@@ -103,6 +109,7 @@ and exact ID.
 | `labelName`     | string \| null   |                                              |
 | `catalogNumber` | string \| null   |                                              |
 | `imageID`       | ID \| null       |                                              |
+| `playcount`     | integer          | Plays of its songs that were played from it  |
 
 ### Artist
 
@@ -122,16 +129,23 @@ Sort keys: `artistID`, `name` (default), `activeSince`, `userID`. Search matches
 Sort keys: `playlistID`, `name` (default), `length`, `duration`, `creatorID`, `creatorName`.
 Search matches name, creator username and exact ID.
 
-| Field         | Type           | Description                     |
-|---------------|----------------|---------------------------------|
-| `playlistID`  | ID             |                                 |
-| `name`        | string         |                                 |
-| `songIDs`     | array of IDs   | Playlist order                  |
-| `length`      | integer        | Number of songs (calculated)    |
-| `duration`    | integer        | Total milliseconds (calculated) |
-| `imageID`     | ID \| null     |                                 |
-| `creatorID`   | ID \| null     |                                 |
-| `creatorName` | string \| null |                                 |
+| Field         | Type                    | Description                                                    |
+|---------------|-------------------------|----------------------------------------------------------------|
+| `playlistID`  | ID                      |                                                                |
+| `name`        | string                  |                                                                |
+| `songIDs`     | array of IDs            | Playlist order (Liked Music: most recently added first)        |
+| `length`      | integer                 | Number of songs (calculated)                                   |
+| `duration`    | integer                 | Total milliseconds (calculated)                                |
+| `imageID`     | ID \| null              |                                                                |
+| `creatorID`   | ID \| null              |                                                                |
+| `creatorName` | string \| null          |                                                                |
+| `isPublic`    | boolean                 | Private playlists are only visible to their creator and admins |
+| `kind`        | `"normal"` \| `"likes"` | `likes` is the creator's Liked Music, see below                |
+
+Every user has exactly one **Liked Music** playlist (`kind` `likes`). It is created with the user, private by default,
+sorted by the date songs were added (newest first), and can't be deleted or renamed. Instead of its ID, `LM` can be
+used in every playlist route for the caller's own Liked Music, e.g. `GET /playlists/LM` or
+`POST /playlists/LM/songs` (= like a song).
 
 ### User
 
@@ -175,14 +189,19 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 | GET    | `/songs/{id}`        | Access | Single song                                                                        |
 | GET    | `/songs/{id}/album`  | Access | `{"album": Album, "index": n}`, the earliest album containing the song             |
 | GET    | `/songs/{id}/albums` | Access | All albums containing the song, earliest release first                             |
-| POST   | `/songs/{id}/play`   | Access | Increment the playcount                                                            |
+| POST   | `/songs/{id}/play`   | Access | Record a play, see below                                                           |
 | POST   | `/songs`             | Access | Create a song, see below                                                           |
 | DELETE | `/songs/{id}`        | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
 
 `POST /songs` (multipart): `title`*, `artistIDs`*, `genre`*, `releaseDate`*, `audio`* (lossless file, converted to
-FLAC and Opus), `image` (file) or `imageID` (reuse an existing image), `isrc`, `lyrics` (plain text or LRC, timestamps
+every [audio format](#audio)), `image` (file) or `imageID` (reuse an existing image), `isrc`, `lyrics` (plain text or
+LRC, timestamps
 are stored as sent).
 Non-admins must be one of the credited artists. Returns `songID`, `audioID`, `imageID`.
+
+`POST /songs/{id}/play`: `albumID` (the album the song was played from). Stores the play with the caller and the time
+in the `plays` table, which song and album `playcount`s are counted from. Without `albumID`, or if the album doesn't
+contain the song, the song's earliest album is recorded.
 
 ### Albums
 
@@ -221,26 +240,31 @@ only their credit is removed.
 
 ### Playlists
 
-| Method | Route                            | Auth            | Description                   |
-|--------|----------------------------------|-----------------|-------------------------------|
-| GET    | `/playlists`                     | Access          | List playlists                |
-| GET    | `/playlists/search`              | Access          | Search playlists              |
-| GET    | `/playlists/random`              | Access          | Random playlists (default 3)  |
-| GET    | `/playlists/{id}`                | Access          | Single playlist               |
-| GET    | `/playlists/{id}/songs`          | Access          | The playlist's songs in order |
-| POST   | `/playlists`                     | Access          | Create, see below             |
-| POST   | `/playlists/{id}/songs`          | Creator / Admin | Append song: `songID`*        |
-| DELETE | `/playlists/{id}/songs/{songID}` | Creator / Admin | Remove a song                 |
-| PATCH  | `/playlists/{id}`                | Creator / Admin | Edit, see below               |
-| DELETE | `/playlists/{id}`                | Creator / Admin | Delete the playlist           |
+| Method | Route                            | Auth            | Description                                         |
+|--------|----------------------------------|-----------------|-----------------------------------------------------|
+| GET    | `/playlists`                     | Access          | List playlists                                      |
+| GET    | `/playlists/search`              | Access          | Search playlists                                    |
+| GET    | `/playlists/random`              | Access          | Random public and own playlists, no Liked Music (3) |
+| GET    | `/playlists/{id}`                | Access          | Single playlist                                     |
+| GET    | `/playlists/{id}/songs`          | Access          | The playlist's songs in order                       |
+| POST   | `/playlists`                     | Access          | Create, see below                                   |
+| POST   | `/playlists/{id}/songs`          | Creator / Admin | Append song: `songID`* (409 if it already is in it) |
+| DELETE | `/playlists/{id}/songs/{songID}` | Creator / Admin | Remove a song                                       |
+| PATCH  | `/playlists/{id}`                | Creator / Admin | Edit, see below                                     |
+| DELETE | `/playlists/{id}`                | Creator / Admin | Delete the playlist (403 for Liked Music)           |
 
-`POST /playlists`: `name`*, `songIDs`, `creatorID` (defaults to the caller, other users admin only),
-`image` (file) or `imageID`. Returns `playlistID`, `imageID`.
+`{id}` can be `LM` for the caller's Liked Music. Private playlists of other users are reported as not found (404),
+except to admins. Lists and searches return the public playlists and the caller's own ones; admins can pass
+`includePrivate=true` to get every playlist.
+
+`POST /playlists`: `name`*, `songIDs`, `isPublic` (default `false`), `creatorID` (defaults to the caller, other users
+admin only), `image` (file) or `imageID`. Returns `playlistID`, `imageID`.
 
 `PATCH /playlists/{id}` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are
-kept. `name`, `songIDs` (replaces all songs in the given order, send an empty value to clear), `image` (file) or
-`imageID`, `removeImage` (boolean, back to the default image). The creator can't be changed. The previous image is
-deleted if unused. Returns `playlistID`, `imageID`.
+kept. `name`, `isPublic`, `songIDs` (replaces all songs in the given order, send an empty value to clear, songs that
+stay keep the date they were added), `image` (file) or `imageID`, `removeImage` (boolean, back to the default image).
+The creator can't be changed, and neither can the name and image of Liked Music (400). The previous image is
+deleted if unused. Returns `playlistID`, `imageID`, `isPublic`.
 
 ### Labels
 
@@ -260,21 +284,24 @@ deleted if unused. Returns `playlistID`, `imageID`.
 | GET    | `/users`                | Access | List users                                                          |
 | GET    | `/users/search`         | Access | Search users                                                        |
 | GET    | `/users/{id}`           | Access | Single user                                                         |
-| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys)                  |
+| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys), see below       |
 | POST   | `/users`                | Admin  | `username`*, `email`*, `password`*, `hasAccess`, `isAdmin`, `image` |
 | PATCH  | `/users/{id}/access`    | Admin  | `access`* (boolean)                                                 |
 | PATCH  | `/users/{id}/admin`     | Admin  | `admin`* (boolean)                                                  |
 | DELETE | `/users/{id}`           | Admin  | Delete the user, their playlists, artist profile and API keys       |
 
+`GET /users/{id}/playlists` only returns the public playlists, unless the user is the caller or the caller is an admin.
+Deleting a user keeps their plays (without the user), so play counts don't change.
+
 ### Authentication
 
-| Method | Route          | Auth      | Description                                                                   |
-|--------|----------------|-----------|-------------------------------------------------------------------------------|
-| POST   | `/auth/login`  | –         | `email`*, `password`*. Starts a session, returns `{"success", "user"}`        |
-| POST   | `/auth/logout` | –         | Ends the session                                                              |
-| POST   | `/auth/signup` | –         | `username`*, `email`*, `password`*, `image` (file). Account has no access yet |
-| GET    | `/auth/me`     | Logged in | The current user incl. `email`, `artistID` and `viaApiKey`                    |
-| PATCH  | `/auth/me`     | Access    | Edit the own account, see below                                               |
+| Method | Route          | Auth      | Description                                                                                                    |
+|--------|----------------|-----------|----------------------------------------------------------------------------------------------------------------|
+| POST   | `/auth/login`  | –         | `email`*, `password`*. Starts a session, returns `{"success", "user"}`                                         |
+| POST   | `/auth/logout` | –         | Ends the session                                                                                               |
+| POST   | `/auth/signup` | –         | `username`*, `email`*, `password`*, `image` (file). Account has no access yet. 403 if registration is disabled |
+| GET    | `/auth/me`     | Logged in | The current user incl. `email`, `artistID` and `viaApiKey`                                                     |
+| PATCH  | `/auth/me`     | Access    | Edit the own account, see below                                                                                |
 
 `PATCH /auth/me` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept.
 `username`, `email`, `newPassword`, `image` (file), `removeImage` (boolean). Changing `email` or setting
@@ -315,17 +342,54 @@ labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. 
 
 ### Audio
 
-| Method | Route                  | Auth   | Description                                                         |
-|--------|------------------------|--------|---------------------------------------------------------------------|
-| GET    | `/audio/{id}`          | Access | Audio file, `format`: `opus` (default) or `flac`. Supports `Range`  |
-| GET    | `/audio/{id}/download` | Access | As attachment named `Artists - Title.flac`, `format` default `flac` |
-| GET    | `/audio/{id}/info`     | Access | `{"audioID", "bitDepth", "sampleRate", "formats"}`                  |
+| Method | Route                  | Auth   | Description                                                             |
+|--------|------------------------|--------|-------------------------------------------------------------------------|
+| GET    | `/audio/{id}`          | Access | Audio file, `format` below (default `opus-high`). Supports `Range`      |
+| GET    | `/audio/{id}/download` | Access | As attachment named `Artists - Title.flac`, `format` default `flac-max` |
+| GET    | `/audio/{id}/info`     | Access | `{"audioID", "bitDepth", "sampleRate", "formats"}`                      |
+
+| `format`      | Content                                                                                           |
+|---------------|---------------------------------------------------------------------------------------------------|
+| `flac-max`    | FLAC in the original bit depth and sample rate (old name: `flac`)                                 |
+| `flac-normal` | FLAC with at most 16 bit / 44.1 kHz. The same file as `flac-max` if the original isn't above that |
+| `opus-high`   | Opus 128 kbps VBR (old name: `opus`)                                                              |
+| `opus-medium` | Opus 80 kbps VBR                                                                                  |
+| `opus-low`    | Opus 32 kbps VBR                                                                                  |
+
+If the requested format is missing, the closest available one is delivered instead: another Opus quality, then FLAC.
+Lossless requests never get Opus. The `X-Audio-Format` response header names the delivered format, `formats` in
+`/info` lists the formats available without fallback.
+
+### Chunked uploads
+
+Files can also be uploaded in chunks before the actual request, so no single request is larger than a chunk. Reverse
+proxies limit the request size (Cloudflare: 100 MB), which lossless audio easily exceeds. `components/api.js` does this
+automatically for files above 16 MiB (`tools/bulk_import.mjs` as well).
+
+| Method | Route           | Auth  | Description                                                                                                             |
+|--------|-----------------|-------|-------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/uploads`      | Login | `name`* (file name, its extension matters), `size`* (bytes). Returns `{"uploadID", "chunkSize", "chunks"}` (201)        |
+| PUT    | `/uploads/{id}` | Owner | `index`* (query parameter), body: the raw bytes of chunk `index`. Returns `{"index", "received", "chunks", "complete"}` |
+| DELETE | `/uploads/{id}` | Owner | Cancels the upload                                                                                                      |
+
+1. `POST /uploads` with the file's name and size.
+2. Send every chunk with `PUT /uploads/{id}?index=N` (`Content-Type: application/octet-stream`): chunk `N` contains
+   the bytes `N * chunkSize` up to `(N + 1) * chunkSize` (the last one is shorter). Chunks can be sent in any order and
+   in parallel, a failed chunk is simply sent again.
+3. In the actual request, send `<field>Upload=<uploadID>` instead of the file field, e.g. `audioUpload` instead of
+   `audio` for `POST /songs`. Every endpoint that accepts a file accepts this.
+
+The upload is deleted after a request used it successfully. After an error response it is kept, so the corrected
+request can be sent again with the same `uploadID`. An upload that is incomplete, unknown or expired returns 400 / 410.
+Uploads expire a day after their last chunk, files can be at most 2 GiB and a user can have 10 uploads at a time.
+The chunk size is set by the server (`BEATSTREAM_UPLOAD_CHUNK_SIZE` in MiB, default 32).
 
 ## Storage layout
 
 Below the data directory (`data/`, or `BEATSTREAM_DATA_DIR`), which is not reachable over HTTP:
 
-| What   | Path                                                  |
-|--------|-------------------------------------------------------|
-| Images | `images/{large,thumbnail,jpeg,original}/<random>.ext` |
-| Audio  | `audio/{flac,opus}/<uniqid>.ext` (same as v1)         |
+| What                        | Path                                                                                                      |
+|-----------------------------|-----------------------------------------------------------------------------------------------------------|
+| Images                      | `images/{large,thumbnail,jpeg,original}/<random>.ext`                                                     |
+| Audio                       | `audio/{flac,flac-normal,opus,opus-medium,opus-low}/<random>.ext` (`flac` = FLAC Max, `opus` = Opus High) |
+| Chunked uploads in progress | `uploads/<uploadID>/` (see [Chunked uploads](#chunked-uploads))                                           |

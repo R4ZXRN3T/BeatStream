@@ -20,7 +20,9 @@ readonly class Song implements JsonSerializable
 		private ?string $imageID,
 		private ?string $isrc = null,
 		private ?string $lyricsID = null,
-		private int     $playcount = 0
+		private int     $playcount = 0,
+		private ?int    $bitDepth = null,
+		private ?int    $sampleRate = null
 	)
 	{
 		$this->releaseDate = $releaseDate ? (date_create($releaseDate) ?: null) : null;
@@ -92,9 +94,22 @@ readonly class Song implements JsonSerializable
 		return $this->lyricsID;
 	}
 
+	/** Number of plays, counted from the plays table (see PlayController). */
 	public function getPlaycount(): int
 	{
 		return $this->playcount;
+	}
+
+	/** Bit depth of the song's audio (null if unknown), 24 or more counts as hi-res. */
+	public function getBitDepth(): ?int
+	{
+		return $this->bitDepth;
+	}
+
+	/** Sample rate of the song's audio in Hz, null if unknown. */
+	public function getSampleRate(): ?int
+	{
+		return $this->sampleRate;
 	}
 
 	public function jsonSerialize(): array
@@ -112,6 +127,8 @@ readonly class Song implements JsonSerializable
 			'isrc' => $this->isrc,
 			'lyricsID' => $this->lyricsID,
 			'playcount' => $this->playcount,
+			'bitDepth' => $this->bitDepth,
+			'sampleRate' => $this->sampleRate,
 		];
 	}
 }

@@ -1,3 +1,3 @@
 <?php
-Api::requireAccess();
-Api::json(PlaylistController::getRandom(Api::randomLimit(3)));
+$auth = Api::requireAccess();
+Api::json(PlaylistController::getRandomVisible($auth["userID"], Api::randomLimit(3)));

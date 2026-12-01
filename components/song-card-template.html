@@ -15,11 +15,17 @@
 				</div>
 
 				<div class="flex-grow-1 song-info-container">
-					<h5 class="card-title mb-1 song-title"></h5>
+					<!-- Title and, for hi-res songs, the HD badge (Api.hdBadge()) -->
+					<div class="song-title-row mb-1">
+						<h5 class="card-title mb-0 song-title"></h5>
+					</div>
 					<p class="card-text mb-0 song-artist"></p>
 				</div>
 
-				<div class="ms-auto position-relative song-duration-menu-container">
+				<!-- Liked Music toggle, only visible while hovering the card (see Likes in components/likes.js) -->
+				<button class="btn song-like-btn ms-auto me-2" type="button"></button>
+
+				<div class="position-relative song-duration-menu-container">
 					<p class="card-text mb-0 song-duration"></p>
 					<div class="song-menu-container"></div>
 				</div>

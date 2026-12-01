@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -85,7 +85,7 @@
             data-setting="admin" data-value="${!user.isAdmin}" data-user-id="${user.userID}">${user.isAdmin ? '- admin' : '+ admin'}</button>
   </td>
   <td>
-    <button class="btn btn-danger delete-user" type="button" data-user-id="${user.userID}">🗑️</button>
+    <button class="btn btn-danger delete-user" type="button" title="Delete" aria-label="Delete" data-user-id="${user.userID}"><i class="bi bi-trash"></i></button>
   </td>
 </tr>`;
 	}

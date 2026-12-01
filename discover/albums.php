@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -46,6 +46,7 @@
 						<option value='artistName:desc'>Artist descending</option>
 						<option value='releaseDate:desc'>Newest first</option>
 						<option value='releaseDate:asc'>Oldest first</option>
+						<option value='playcount:desc'>Most played</option>
 					</select>
 				</form>
 			</div>

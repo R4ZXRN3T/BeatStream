@@ -109,6 +109,7 @@ class UserController extends BaseController
 	}
 
 	/**
+	 * Inserts the user together with their (private) Liked Music playlist.
 	 * @param User $user getUserPassword() must return the plain password, it is hashed here
 	 * @return string the new userID
 	 * @throws InvalidArgumentException if the username or email is already taken
@@ -119,15 +120,21 @@ class UserController extends BaseController
 		if (self::emailExists($user->getEmail())) throw new InvalidArgumentException("Email already exists");
 		if ($user->getImageID() !== null) self::assertIDsExist("image", "imageID", [$user->getImageID()], "image");
 
-		$userID = Database::generateID("users", "userID");
-		Database::execute(
-			"INSERT INTO users (userID, username, email, userPassword, hasAccess, isAdmin, isArtist, imageID) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			[
-				$userID, $user->getUsername(), $user->getEmail(), self::hashPassword($user->getUserPassword()),
-				$user->hasAccess(), $user->isAdmin(), $user->isArtist(), $user->getImageID()
-			]
-		);
-		return $userID;
+		includeController(ControllerType::PLAYLIST_CONTROLLER);
+		$passwordHash = self::hashPassword($user->getUserPassword());
+
+		return Database::transaction(function () use ($user, $passwordHash) {
+			$userID = Database::generateID("users", "userID");
+			Database::execute(
+				"INSERT INTO users (userID, username, email, userPassword, hasAccess, isAdmin, isArtist, imageID) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				[
+					$userID, $user->getUsername(), $user->getEmail(), $passwordHash,
+					$user->hasAccess(), $user->isAdmin(), $user->isArtist(), $user->getImageID()
+				]
+			);
+			PlaylistController::createLikesPlaylist($userID);
+			return $userID;
+		});
 	}
 
 	public static function usernameExists(string $username): bool
@@ -186,24 +193,27 @@ class UserController extends BaseController
 	}
 
 	/**
-	 * Deletes the user with their playlists, artist profile (see ArtistController::deleteArtist()), API keys and image.
+	 * Deletes the user with their playlists (including Liked Music), artist profile (see ArtistController::deleteArtist()),
+	 * API keys and image. Their plays are kept without the user, so play counts don't change.
 	 */
 	public static function deleteUser(string $userID): void
 	{
 		includeController(ControllerType::PLAYLIST_CONTROLLER);
 		includeController(ControllerType::ARTIST_CONTROLLER);
+		includeController(ControllerType::PLAY_CONTROLLER);
 
 		Database::transaction(function () use ($userID) {
 			$row = Database::fetchOne("SELECT imageID FROM users WHERE userID = ?", [$userID]);
 			if ($row === null) return;
 
 			foreach (Database::fetchIDs("SELECT playlistID FROM playlist WHERE creatorID = ?", [$userID]) as $playlistID) {
-				PlaylistController::deletePlaylist($playlistID);
+				PlaylistController::deletePlaylist($playlistID, true);
 			}
 			foreach (Database::fetchIDs("SELECT artistID FROM artist WHERE userID = ?", [$userID]) as $artistID) {
 				ArtistController::deleteArtist($artistID);
 			}
 
+			PlayController::anonymizeUser($userID);
 			Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
 			Database::execute("DELETE FROM users WHERE userID = ?", [$userID]);
 

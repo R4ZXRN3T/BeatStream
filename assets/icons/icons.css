@@ -14,12 +14,8 @@
 	mask: var(--bi-icon) no-repeat center / contain;
 }
 
-.bi-moon {
-	--bi-icon: url("moon.svg");
-}
-
-.bi-moon-stars {
-	--bi-icon: url("moon-stars.svg");
+.bi-image {
+	--bi-icon: url("image.svg");
 }
 
 .bi-music-note-list {
@@ -42,10 +38,6 @@
 	--bi-icon: url("skip-forward-fill.svg");
 }
 
-.bi-sun {
-	--bi-icon: url("sun.svg");
-}
-
 .bi-volume-down {
 	--bi-icon: url("volume-down.svg");
 }
@@ -64,4 +56,80 @@
 
 .bi-x-circle {
 	--bi-icon: url("x-circle.svg");
+}
+
+.bi-hd-badge {
+	--bi-icon: url("hd-badge.svg");
+}
+
+.bi-heart {
+	--bi-icon: url("heart.svg");
+}
+
+.bi-heart-fill {
+	--bi-icon: url("heart-fill.svg");
+}
+
+.bi-box-arrow-right {
+	--bi-icon: url("box-arrow-right.svg");
+}
+
+.bi-compass {
+	--bi-icon: url("compass.svg");
+}
+
+.bi-compass-fill {
+	--bi-icon: url("compass-fill.svg");
+}
+
+.bi-house-door {
+	--bi-icon: url("house-door.svg");
+}
+
+.bi-house-door-fill {
+	--bi-icon: url("house-door-fill.svg");
+}
+
+.bi-person {
+	--bi-icon: url("person.svg");
+}
+
+.bi-plus-square {
+	--bi-icon: url("plus-square.svg");
+}
+
+.bi-plus-square-fill {
+	--bi-icon: url("plus-square-fill.svg");
+}
+
+.bi-tools {
+	--bi-icon: url("tools.svg");
+}
+
+.bi-three-dot {
+	--bi-icon: url("three-dot.svg");
+}
+
+.bi-image-crossed {
+	--bi-icon: url("image-crossed.svg");
+}
+
+.bi-pencil {
+	--bi-icon: url("pencil.svg");
+}
+
+.bi-eye {
+	--bi-icon: url("eye.svg");
+}
+
+.bi-eye-crossed {
+	--bi-icon: url("eye-crossed.svg");
+}
+
+.bi-copy {
+	--bi-icon: url("copy.svg");
+}
+
+.bi-trash {
+	--bi-icon: url("trash.svg");
 }

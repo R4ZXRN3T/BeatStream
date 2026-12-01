@@ -7,7 +7,8 @@
  *  2) Deletes API keys that expired more than 30 days ago.
  *  3) Deletes `image` rows no song/album/user/playlist/artist/label references and `audio` rows no song references
  *     (including their files).
- *  4) Runs the orphaned media file cleanup (tools/cleanup_media.php).
+ *  4) Deletes expired chunked uploads (UploadController).
+ *  5) Runs the orphaned media file cleanup (tools/cleanup_media.php).
  *
  * Default is a dry run that only reports what would happen.
  *
@@ -34,6 +35,7 @@ includeController(ControllerType::SONG_CONTROLLER);
 includeController(ControllerType::ALBUM_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::AUDIO_CONTROLLER);
+includeController(ControllerType::UPLOAD_CONTROLLER);
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/tools/cleanup_media.php';
 
 $apply = false;
@@ -88,6 +90,8 @@ if ($apply) {
 }
 
 echo "$mode " . count($unusedImageIDs) . " unreferenced image(s) and " . count($unusedAudioIDs) . " unreferenced audio file set(s)\n";
+
+echo "$mode " . UploadController::deleteExpired($apply) . " expired chunked upload(s)\n";
 
 $stats = cleanupMedia($apply);
 

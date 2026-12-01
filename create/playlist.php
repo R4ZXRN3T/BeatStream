@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -29,6 +29,12 @@
 					<div class="mb-3">
 						<label for="playlistName" class="form-label">Playlist Name:</label>
 						<input type="text" class="form-control" id="playlistName" name="name" required>
+					</div>
+					<div class="form-check mb-3">
+						<input class="form-check-input" type="checkbox" id="playlistPublic" name="isPublic"
+							   value="true">
+						<label class="form-check-label" for="playlistPublic">Public (everyone can see it, otherwise only
+							you)</label>
 					</div>
 					<div class="form-group">
 						<label>Add Songs:</label>

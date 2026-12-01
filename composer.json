@@ -1,12 +1,9 @@
 {
 	"require": {
 		"ext-pdo": "*",
+		"ext-pdo_pgsql": "*",
 		"ext-fileinfo": "*",
 		"ext-zip": "*",
 		"james-heinrich/getid3": "*"
-	},
-	"suggest": {
-		"ext-pdo_pgsql": "PostgreSQL (DB_DRIVER=pgsql, default)",
-		"ext-pdo_mysql": "MySQL/MariaDB (DB_DRIVER=mysql)"
 	}
 }

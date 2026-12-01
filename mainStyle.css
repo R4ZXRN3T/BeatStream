@@ -1,35 +1,79 @@
+/*
+ * BeatStream main stylesheet. The site only has a dark theme: every page sets <html data-bs-theme="dark">, so
+ * Bootstrap components (dropdowns, forms, alerts, list groups, ...) are dark as well. The colors below are mapped onto
+ * Bootstrap's variables, so Bootstrap and our own components share one palette.
+ *
+ * The music player (bar, queue, cover panel, blurred cover background) is styled in playerStyle.css.
+ */
+
 /* Self-hosted Inter font (all subsets, loaded on demand via unicode-range) */
 @import url("assets/fonts/inter/inter.css");
 
 /* =========================
-   CSS VARIABLES
+   DESIGN TOKENS
    ========================= */
 :root {
 	/* Inter has no CJK/Arabic/etc. glyphs; those fall back per character to the OS fonts listed here */
 	--font-sans: Inter, system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "PingFang SC", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK JP", "Noto Sans", sans-serif;
-	--card-bg: #fff;
-	--primary-dark: #343a40;
-	--secondary-dark: #212529;
-	--border-color: #495057;
-	--text-muted: #6c757d !important;
-	--light-bg: #f8f9fa;
+
+	/* Colors */
+	--color-bg: #181818; /* page background */
+	--color-surface: #23272b; /* cards, sidebar, table headers */
+	--color-surface-deep: #181a1b; /* bottom of the sidebar gradient */
+	--color-surface-raised: #343a40; /* inputs, hovered/active navigation */
+	--color-navbar: #212529; /* top bar and dropdown lists of the top bar */
+	--color-border: #495057;
+	--color-hover: rgba(75, 75, 75, 0.5); /* hovered cards */
+	--color-text: #e0e0e0;
+	--color-text-strong: #fff;
+	--color-text-muted: #b0b8c1;
+	--color-accent: #0d6efd;
+	--color-accent-soft: rgba(13, 110, 253, 0.1);
+	--color-liked: #e5484d;
+
+	/* Layout */
 	--sidebar-width: 220px;
 	--navbar-height: 66px;
+	--radius-sm: 5px;
+	--radius: 10px;
+	--radius-lg: 15px;
+
+	/* Motion */
 	--transition-fast: 0.2s ease;
 	--transition-normal: 0.3s ease;
+
+	/* Shadows */
 	--shadow-light: 0 2px 8px rgba(0, 0, 0, 0.1);
 	--shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.3);
 	--shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.4);
+	--shadow-bar: #000 0 0 15px;
+
+	/* Marquee (see components/marquee.js) */
+	--marquee-fade: 24px; /* keep in sync with FADE_WIDTH in components/marquee.js */
+	--marquee-speed: 40; /* average scroll speed in px per second, read by components/marquee.js */
+	--marquee-easing: linear; /* linear or ease-in-out for a constant speed */
+	/* Set per element by components/marquee.js, these defaults equal the var() fallbacks below. */
+	--marquee-duration: 5s;
+	--marquee-offset: 0;
+}
+
+/* Bootstrap's dark theme, adjusted to the palette above. Same specificity as Bootstrap's own rules, which load first. */
+:root,
+[data-bs-theme=dark] {
+	--bs-body-font-family: var(--font-sans);
+	--bs-body-bg: var(--color-bg);
+	--bs-body-bg-rgb: 24, 24, 24;
+	--bs-body-color: var(--color-text);
+	--bs-body-color-rgb: 224, 224, 224;
+	--bs-secondary-color: var(--color-text-muted); /* .text-muted, .form-text, ... */
 }
 
 /* =========================
    BASE & LAYOUT
    ========================= */
 body {
-	background-color: var(--light-bg);
 	margin-left: var(--sidebar-width);
 	margin-top: var(--navbar-height);
-	font-family: var(--font-sans), sans-serif;
 }
 
 .main {
@@ -37,76 +81,35 @@ body {
 	margin-bottom: 300px;
 }
 
+/* Album/playlist column next to the songs on the home page */
 .a-p-column {
 	margin-left: 50px;
 }
 
-/* =========================
-   SIDEBAR
-   ========================= */
-.sidebar {
-	background: linear-gradient(180deg, var(--primary-dark), var(--secondary-dark));
-	border-right: 2px solid var(--border-color);
-	color: white;
-	margin-top: var(--navbar-height);
-	min-height: 100vh;
-	padding: 20px;
-	width: var(--sidebar-width);
-	box-shadow: #000000 0 0 15px;
-	z-index: 1000;
+h2.recommended-header {
+	font-size: 23px !important;
 }
 
-.sidebar a {
-	border-radius: 5px;
-	color: #adb5bd;
-	display: block;
-	padding: 10px 15px;
+.on-card-link,
+.custom-link {
 	text-decoration: none;
-	transition: background-color var(--transition-normal), color var(--transition-normal);
+	color: inherit;
 }
 
-.sidebar a:hover {
-	background-color: var(--border-color);
-	color: white;
-}
-
-.sidebar a.active {
-	background-color: var(--text-muted);
-	color: white;
-	font-weight: bold;
+.custom-link:hover {
+	text-decoration: underline;
+	color: inherit;
 }
 
 /* =========================
-   NAVIGATION
+   TOP BAR
    ========================= */
-.myNavbar {
-	margin-bottom: 20px;
-}
-
-.tab {
-	margin-top: 20px;
-}
-
-.nav-tabs .nav-link.active {
-	background-color: var(--primary-dark);
-	color: white;
-}
-
 .navbar {
 	z-index: 1100;
 	/* The sidebar and body are offset by --navbar-height, so the navbar must be exactly that tall (border-box) */
 	min-height: var(--navbar-height);
-	box-shadow: #000000 0 0 15px;
-	border-bottom: #495057 2px solid
-}
-
-.admin-nav {
-	z-index: unset;
-}
-
-.admin-search-box, .admin-view-header {
-	margin-right: 30px;
-	margin-left: 30px;
+	box-shadow: var(--shadow-bar);
+	border-bottom: 2px solid var(--color-border);
 }
 
 .topbar-search {
@@ -122,51 +125,174 @@ body {
 }
 
 .audio-label {
-	color: white;
+	color: var(--color-text-strong);
 }
 
 .audio-select {
-	border-color: #495057;
-	border-style: none;
-	border-bottom-style: solid;
+	border: none;
+	border-bottom: 1px solid var(--color-border);
 	font-weight: 600;
 	background: none;
-	color: white;
-	margin-left: 10px;
-	margin-right: 10px;
+	color: var(--color-text-strong);
+	margin: 0 10px;
+	cursor: pointer;
+}
+
+/* The browser draws the opened list itself; give it the navbar color instead of the page background */
+.audio-select option {
+	background-color: var(--color-navbar);
+	color: var(--color-text-strong);
 }
 
 /* =========================
-   TABLES
+   SIDEBAR
    ========================= */
-.table {
-	border-collapse: collapse;
-	margin: 0 auto;
-	width: 50%;
-	overflow: hidden;
+.sidebar {
+	background: linear-gradient(180deg, var(--color-surface), var(--color-surface-deep));
+	border-right: 2px solid var(--color-surface-raised);
+	color: var(--color-text);
+	margin-top: var(--navbar-height);
+	min-height: 100vh;
+	padding: 20px;
+	width: var(--sidebar-width);
+	box-shadow: var(--shadow-bar);
+	z-index: 1000;
 }
 
+.sidebar a {
+	border-radius: var(--radius-sm);
+	color: var(--color-text-muted);
+	display: block;
+	padding: 10px 15px;
+	text-decoration: none;
+	transition: background-color var(--transition-normal), color var(--transition-normal);
+}
+
+.sidebar a:hover,
+.sidebar a.active {
+	background-color: var(--color-surface-raised);
+	color: var(--color-text-strong);
+}
+
+.sidebar a.active {
+	font-weight: bold;
+}
+
+.sidebar-separator {
+	border-color: var(--color-border);
+	opacity: 1;
+	margin: 0.5rem 0 1rem;
+}
+
+/* =========================
+   TABS (login/sign up, admin)
+   ========================= */
+.tab {
+	margin-top: 20px;
+}
+
+.nav-tabs .nav-link.active {
+	background-color: var(--color-surface);
+	color: var(--color-text-strong);
+}
+
+/* =========================
+   ADMIN
+   ========================= */
+.admin-nav {
+	z-index: unset;
+}
+
+.admin-search-box,
+.admin-view-header {
+	margin-right: 30px;
+	margin-left: 30px;
+}
+
+/* The admin lists are plain <table>s */
 th, td {
-	border-bottom: 1px solid #ddd;
+	border-bottom: 1px solid var(--color-border);
 	padding: 7px;
 	text-align: left;
 }
 
 th {
-	background-color: var(--primary-dark);
-	color: white;
+	background-color: var(--color-surface);
+	color: var(--color-text);
 }
 
 tr:nth-child(even) {
-	background-color: #c7c7c7;
+	background-color: var(--color-surface);
 }
 
 /* =========================
-   CARD COMPONENTS
+   FORMS
    ========================= */
+.form-control,
+.form-select {
+	background-color: var(--color-surface-raised);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	color: var(--color-text);
+}
+
+.form-control {
+	font-size: 1rem;
+	padding: 10px;
+}
+
+.form-control:focus,
+.form-select:focus {
+	background-color: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.form-control::placeholder {
+	color: var(--color-text-muted);
+}
+
+.form-control::file-selector-button {
+	background-color: var(--color-surface-raised);
+	color: var(--color-text);
+	border-color: var(--color-border);
+}
+
+/* Bootstrap's hover rule for the button is very specific, hence the matching selector */
+.form-control:hover:not(:disabled):not([readonly])::file-selector-button {
+	background-color: var(--color-border);
+}
+
+/* =========================
+   CARDS (shared)
+   ========================= */
+.card {
+	--bs-card-bg: var(--color-surface);
+	--bs-card-color: var(--color-text);
+}
+
 .card-img-top {
 	height: 180px;
 	object-fit: cover;
+}
+
+.card:hover,
+.card-body[data-song-id]:hover {
+	background-color: var(--color-hover);
+	border-radius: var(--radius);
+	transition: background-color var(--transition-fast), border-radius var(--transition-fast);
+}
+
+/* Lets flex children shrink below their text width so the text gets clipped instead of widening the card. */
+.card-text-container {
+	min-width: 0;
+}
+
+/* =========================
+   SONG CARDS
+   ========================= */
+.song-card {
+	border-radius: var(--radius);
+	cursor: pointer;
 }
 
 .card-body[data-song-id] {
@@ -179,93 +305,20 @@ tr:nth-child(even) {
 	max-width: 100%;
 }
 
-.card-body[data-song-id]:hover,
-.card:hover {
-	background-color: rgba(200, 200, 200, 0.5);
-	border-radius: 10px;
-	transition: background-color var(--transition-fast), border-radius var(--transition-fast);
+/* Currently playing song, set by updateCurrentlyPlaying() in components/player.js */
+.card-body.playing {
+	background-color: var(--color-accent-soft);
+	border-left: 3px solid var(--color-accent);
+	border-radius: var(--radius);
 }
 
-.card-body:after {
-	content: "";
-	position: absolute;
-	right: 0;
-	top: 0;
-	width: 0;
-	height: 100%;
-	background: linear-gradient(to right, rgba(255, 255, 255, 0), var(--card-bg));
-	pointer-events: none;
-	border-radius: 10px;
-}
-
-.card-body.playing,
-.playing {
-	background-color: rgba(13, 110, 253, 0.1);
-	border-left: 3px solid #0d6efd;
-	border-radius: 10px;
-}
-
-/* =========================
-   SONG CARDS
-   ========================= */
-
-/* --- Menu Button --- */
-.song-menu-btn {
-	opacity: 0;
-	transition: opacity 0.2s;
-	font-size: 1.5rem;
-	background: none;
-	border: none;
-	box-shadow: none;
-}
-
-.song-menu-btn:hover {
-	color: #96a3af;
-	background: none;
-	border: none;
-	box-shadow: none;
-}
-
-.song-card {
-	border-radius: 10px;
-	cursor: pointer;
-}
-
-.song-card:hover .song-menu-btn,
-.song-menu-btn:focus {
-	opacity: 1;
-}
-
-.song-menu-dropdown,
-.dropdown-submenu {
-	position: relative;
-}
-
-.dropdown-submenu > .dropdown-menu {
-	top: 0;
-	left: 100%;
-	margin-top: -6px;
-	margin-left: 0;
-	display: none;
-	position: absolute;
-}
-
-.dropdown-submenu:hover > .dropdown-menu,
-.dropdown-submenu:focus-within > .dropdown-menu {
-	display: block;
-}
-
-.song-menu-container.menu-open {
-	display: block !important;
-}
-
-/* --- Song card elements --- */
 .song-image {
 	width: 64px;
 	height: 64px;
 	object-fit: cover;
 }
 
+/* Track number instead of the cover (album view) */
 .song-cover-index-container {
 	width: 64px;
 	height: 64px;
@@ -286,7 +339,7 @@ tr:nth-child(even) {
 	left: -10px;
 	top: 20px;
 	background: rgba(0, 0, 0, 0.6);
-	color: white;
+	color: var(--color-text-strong);
 	width: 25px;
 	height: 25px;
 	border-radius: 50%;
@@ -296,51 +349,6 @@ tr:nth-child(even) {
 	font-size: 0.8rem;
 }
 
-.song-title {
-	font-size: 1.0rem !important;
-	font-weight: 600 !important;
-}
-
-.song-artist {
-	font-size: 0.9rem;
-	color: #444b4f !important;
-	font-weight: 500;
-}
-
-.song-duration {
-	font-size: 0.8rem;
-	color: #6c757d;
-}
-
-.song-duration-menu-container .song-menu-container {
-	display: none;
-	position: absolute;
-	right: 0;
-	top: -24px;
-	z-index: 10;
-}
-
-.song-card:hover .song-duration-menu-container .song-duration {
-	display: none;
-}
-
-.song-card:hover .song-duration-menu-container .song-menu-container {
-	display: block;
-}
-
-/* When the three-dot menu is open, hide duration and keep menu/button visible */
-.song-duration-menu-container.menu-open .song-duration {
-	display: none;
-}
-
-.song-duration-menu-container.menu-open .song-menu-container {
-	display: block;
-}
-
-.song-duration-menu-container.menu-open .song-menu-btn {
-	opacity: 1;
-}
-
 .song-info-container {
 	max-width: 65%;
 	min-width: 0;
@@ -348,30 +356,210 @@ tr:nth-child(even) {
 	overflow: hidden;
 }
 
-/* =========================
-   CARD TEXT (MARQUEE)
-   ========================= */
-
-/* Lets flex children shrink below their text width so the text gets clipped instead of widening the card. */
-.card-text-container {
+/* Title and HD badge: the title shrinks (and scrolls, see .marquee), the badge always stays visible after it */
+.song-title-row {
+	display: flex;
+	align-items: center;
 	min-width: 0;
 }
 
-/* Set up by components/marquee.js: one line, fade out at the end, scroll through on hover. */
-:root {
-	--marquee-fade: 24px; /* keep in sync with FADE_WIDTH in components/marquee.js */
-	--marquee-speed: 40; /* average scroll speed in px per second, read by components/marquee.js */
-	--marquee-easing: linear; /* linear or ease-in-out for a constant speed */
-	/* Set per element by components/marquee.js, these defaults equal the var() fallbacks below. */
-	--marquee-duration: 5s;
-	--marquee-offset: 0;
+.song-title-row > .song-title {
+	flex: 0 1 auto;
 }
 
+.song-title {
+	font-size: 1rem !important;
+	font-weight: 600 !important;
+}
+
+.song-artist {
+	font-size: 0.9rem;
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.song-duration {
+	font-size: 0.8rem;
+}
+
+/* HD badge of hi-res songs (24 bit or more), see Api.hdBadge() in components/api.js. Scales with the font size. */
+.hd-badge {
+	flex: none;
+	width: 1.5em;
+	height: 1em;
+	margin-left: 0.4em;
+	vertical-align: -0.15em;
+	opacity: 0.75;
+}
+
+/* --- Duration / three-dot menu ---
+   Duration and menu share one grid cell and are swapped with visibility, so the container always is as wide as the
+   wider of the two and the like button to its left never ends up below the menu */
+.song-duration-menu-container {
+	display: grid;
+	align-items: center;
+	justify-items: end;
+}
+
+.song-duration-menu-container > .song-duration,
+.song-duration-menu-container > .song-menu-container {
+	grid-area: 1 / 1;
+}
+
+.song-duration-menu-container .song-menu-container {
+	visibility: hidden;
+	position: relative;
+	z-index: 10;
+}
+
+.song-card:hover .song-duration-menu-container .song-duration,
+.song-duration-menu-container.menu-open .song-duration {
+	visibility: hidden;
+}
+
+.song-card:hover .song-duration-menu-container .song-menu-container,
+.song-duration-menu-container.menu-open .song-menu-container {
+	visibility: visible;
+}
+
+/* =========================
+   SONG MENU (three dots, see addMenuContent.js)
+   ========================= */
+.song-menu-btn {
+	opacity: 0;
+	transition: opacity var(--transition-fast);
+	font-size: 1.2rem;
+	color: var(--color-text-muted);
+	background: none;
+	border: none;
+	box-shadow: none;
+}
+
+.song-menu-btn:hover,
+.song-menu-btn:focus {
+	color: var(--color-text);
+	background: none;
+	border: none;
+	box-shadow: none;
+}
+
+.song-card:hover .song-menu-btn,
+.song-menu-btn:focus,
+.song-duration-menu-container.menu-open .song-menu-btn {
+	opacity: 1;
+}
+
+.song-menu-container.menu-open {
+	display: block !important;
+}
+
+/* =========================
+   LIKE BUTTON (Liked Music, see components/likes.js)
+   ========================= */
+.like-btn {
+	background: none;
+	border: none;
+	box-shadow: none;
+	line-height: 1;
+}
+
+.like-btn.liked,
+.like-btn.liked:hover {
+	color: var(--color-liked);
+}
+
+.like-btn-inactive {
+	cursor: default;
+	opacity: 0.5;
+}
+
+/* On song cards it is only visible while hovering the card */
+.song-like-btn {
+	opacity: 0;
+	transition: opacity var(--transition-fast), color var(--transition-fast);
+	font-size: 1.1rem;
+	padding: 0.25rem;
+}
+
+.song-like-btn:not(.liked) {
+	color: var(--color-text-muted);
+}
+
+.song-like-btn:not(.liked):hover {
+	color: var(--color-text);
+	background: none;
+	border: none;
+}
+
+.song-card:hover .song-like-btn,
+.song-like-btn:focus-visible {
+	opacity: 1;
+}
+
+.song-card:hover .song-like-btn.like-btn-inactive {
+	opacity: 0.5;
+}
+
+/* =========================
+   ADD TO PLAYLIST DIALOG (see addMenuContent.js)
+   ========================= */
+.playlist-dialog-backdrop {
+	position: fixed;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0, 0, 0, 0.5);
+	z-index: 1050;
+}
+
+.playlist-dialog {
+	background: var(--color-surface);
+	min-width: 320px;
+	max-width: 90vw;
+	border: 1px solid var(--color-border);
+	border-radius: 8px;
+	overflow: hidden;
+	box-shadow: var(--shadow-heavy);
+}
+
+.playlist-dialog-header {
+	padding: 12px 16px;
+	font-weight: 600;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.playlist-dialog-body {
+	padding: 16px;
+}
+
+.playlist-dialog-footer {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+	padding: 12px 16px;
+	border-top: 1px solid var(--color-border);
+}
+
+/* =========================
+   MARQUEE (card text, see components/marquee.js)
+   One line, fades out at the end, scrolls through on hover.
+   ========================= */
 .marquee {
 	display: block;
 	overflow: hidden;
 	white-space: nowrap;
 	min-width: 0;
+	/* overflow: hidden (and the fade-out mask) clip at the padding box, which is exactly one line high. The underline
+	   of hovered links lies at its bottom edge, so depending on where the line lands on the pixel grid Firefox clipped
+	   it away (e.g. song titles on the home page). The padding gives it room, the negative margin keeps the layout.
+	   !important and the .mb-1 variant: the marquee elements carry Bootstrap's mb-0/mb-1, which use !important. */
+	padding-bottom: 0.25em;
+	margin-bottom: -0.25em !important;
+}
+
+.marquee.mb-1 {
+	margin-bottom: calc(0.25rem - 0.25em) !important;
 }
 
 .marquee-content {
@@ -406,40 +594,14 @@ tr:nth-child(even) {
 }
 
 /* =========================
-   ALBUM COMPONENTS
+   ALBUM / PLAYLIST / ARTIST CARDS
    ========================= */
 .album-card,
 .playlist-card,
 .artist-card {
-	border-radius: 10px;
+	border-radius: var(--radius);
 	cursor: pointer;
 	transition: background-color var(--transition-fast), transform var(--transition-fast);
-}
-
-.album-card:hover,
-.playlist-card:hover,
-.artist-card:hover {
-	background-color: rgba(93, 93, 93, 0.5);
-	border-radius: 10px;
-	transition: background-color var(--transition-fast), border-radius var(--transition-fast);
-}
-
-.album-card-large,
-.playlist-card-large {
-	width: 100%;
-}
-
-.album-card-large .album-image {
-	width: 100%;
-	height: 200px;
-	object-fit: cover;
-	border-radius: 10px 10px 0 0;
-}
-
-.album-card-standard .album-image {
-	width: 80px;
-	height: 80px;
-	object-fit: cover;
 }
 
 .album-title,
@@ -453,7 +615,7 @@ tr:nth-child(even) {
 .album-info,
 .playlist-creator {
 	font-size: 0.9rem;
-	color: var(--text-muted);
+	color: var(--color-text-muted);
 	margin-bottom: 0;
 }
 
@@ -466,14 +628,20 @@ tr:nth-child(even) {
 	margin-top: -50px;
 }
 
+.album-card-large,
+.playlist-card-large {
+	width: 100%;
+}
+
+.album-card-large .album-image,
 .playlist-card-large .playlist-image {
 	width: 100%;
 	height: 200px;
 	object-fit: cover;
-	border-radius: 10px 10px 0 0;
+	border-radius: var(--radius) var(--radius) 0 0;
 }
 
-.playlist-card-standard .playlist-image,
+.album-card-standard .album-image,
 .playlist-image {
 	width: 80px;
 	height: 80px;
@@ -481,13 +649,13 @@ tr:nth-child(even) {
 }
 
 /* =========================
-   ARTIST COMPONENTS
+   ARTIST & LABEL PAGES
    ========================= */
 .artist-header {
-	background-color: #ffffff;
+	background-color: rgba(35, 39, 43, 0.55);
 	margin-bottom: 2rem;
 	padding: 2rem 0;
-	border-radius: 15px;
+	border-radius: var(--radius-lg);
 }
 
 .artist-image {
@@ -500,21 +668,11 @@ tr:nth-child(even) {
 
 /* Same as .artist-image, but square (labels) */
 .label-image {
-	border-radius: 15px;
+	border-radius: var(--radius-lg);
 	box-shadow: var(--shadow-light);
 	height: 200px;
 	object-fit: cover;
 	width: 200px;
-}
-
-/* =========================
-   FORMS
-   ========================= */
-.form-control {
-	border: 1px solid #ced4da;
-	border-radius: 5px;
-	font-size: 1rem;
-	padding: 10px;
 }
 
 /* =========================
@@ -530,7 +688,7 @@ tr:nth-child(even) {
 }
 
 .result-count {
-	color: var(--text-muted);
+	color: var(--color-text-muted);
 	font-size: 0.9rem;
 	margin-bottom: 1rem;
 }
@@ -538,26 +696,26 @@ tr:nth-child(even) {
 .no-results {
 	text-align: center;
 	padding: 2rem;
-	color: var(--text-muted);
+	color: var(--color-text-muted);
 }
 
 /* =========================
-   EDIT PLAYLIST
+   EDIT PLAYLIST (song items are created by the script in create/editPlaylist.php)
    ========================= */
 .edit-playlist .song-list {
 	height: 400px;
 	overflow-y: auto;
-	border: 2px solid #e9ecef;
-	border-radius: 10px;
+	border: 2px solid var(--color-border);
+	border-radius: var(--radius);
 	padding: 15px;
-	background: var(--light-bg);
+	background: var(--color-bg);
 }
 
 .edit-playlist .song-image {
 	width: 50px;
 	height: 50px;
 	object-fit: cover;
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 }
 
 .edit-playlist .search-box {
@@ -565,14 +723,14 @@ tr:nth-child(even) {
 	position: sticky;
 	top: 0;
 	z-index: 10;
-	background: var(--light-bg);
+	background: var(--color-bg);
 	padding: 10px 0;
 }
 
 .edit-playlist .search-box input {
 	border-radius: 25px;
 	padding: 10px 15px;
-	border: 2px solid #e9ecef;
+	border: 2px solid var(--color-border);
 	transition: border-color var(--transition-fast);
 }
 
@@ -581,7 +739,6 @@ tr:nth-child(even) {
 	box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
 }
 
-/* The song items are created by the script in create/editPlaylist.php. */
 .edit-playlist .song-item {
 	display: flex;
 	align-items: center;
@@ -605,230 +762,4 @@ tr:nth-child(even) {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-/* =========================
-   UTILITY CLASSES
-   ========================= */
-.rcorners1 {
-	border-radius: 10px;
-	height: 40px;
-	padding: 0;
-	width: 40px;
-}
-
-.ul {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
-.text-start {
-	text-align: left;
-}
-
-.on-card-link,
-.custom-link {
-	text-decoration: none;
-	color: inherit;
-}
-
-.custom-link:hover {
-	text-decoration: underline;
-	color: inherit;
-}
-
-.codec-image {
-	height: 30px;
-	object-fit: cover;
-	margin-right: 10px;
-}
-
-h2.recommended-header {
-	font-size: 23px !important;
-}
-
-/* =========================
-   ANIMATIONS
-   ========================= */
-@keyframes pulse {
-	0% {
-		transform: scale(1);
-	}
-	50% {
-		transform: scale(1.05);
-	}
-	100% {
-		transform: scale(1);
-	}
-}
-
-.controls .btn:active {
-	animation: pulse 0.2s ease;
-}
-
-/* =========================
-   RESPONSIVE DESIGN
-   ========================= */
-@media (max-width: 768px) {
-	.controls {
-		gap: 0.5rem !important;
-	}
-
-	.controls .btn {
-		width: 32px !important;
-		height: 32px !important;
-	}
-
-	#playPauseBtn {
-		width: 42px !important;
-		height: 42px !important;
-	}
-}
-
-@media (max-height: 680px) {
-	#coverPanel {
-		display: none;
-	}
-
-	#playerCoverLarge {
-		display: none;
-	}
-}
-
-/* =========================
-   DARK MODE
-   ========================= */
-body.dark-mode {
-	--card-bg: #23272b;
-	--light-bg: #181818;
-	--text-muted: #b0b8c1;
-	background-color: var(--light-bg) !important;
-	color: #e0e0e0;
-}
-
-/* --- Sidebar --- */
-body.dark-mode .sidebar {
-	background: linear-gradient(180deg, #23272b, #181a1b);
-	border-right: 2px solid var(--primary-dark);
-	color: #e0e0e0;
-}
-
-body.dark-mode .sidebar a {
-	color: var(--text-muted);
-}
-
-body.dark-mode .sidebar a:hover,
-body.dark-mode .sidebar a.active {
-	background-color: var(--primary-dark);
-	color: #fff;
-}
-
-/* --- Navigation --- */
-body.dark-mode .nav-tabs .nav-link.active {
-	background-color: #23272b;
-	color: #fff;
-}
-
-body.dark-mode .navbar-expand-lg .navbar-dark .navbar-nav .nav-link {
-	color: #646464;
-}
-
-/* --- Tables --- */
-body.dark-mode th {
-	background-color: #23272b;
-	color: #e0e0e0;
-}
-
-body.dark-mode tr:nth-child(even) {
-	background-color: #23272b;
-}
-
-/* --- Cards --- */
-body.dark-mode .card {
-	background-color: #23272b;
-	color: #e0e0e0;
-}
-
-body.dark-mode .card-title,
-body.dark-mode .card-text {
-	color: #e0e0e0;
-}
-
-body.dark-mode .card-body:after {
-	background: linear-gradient(to right, rgba(35, 39, 43, 0), var(--card-bg));
-}
-
-body.dark-mode .card-body[data-song-id]:hover,
-body.dark-mode .card:hover {
-	background-color: rgba(75, 75, 75, 0.5) !important;
-}
-
-/* --- Albums --- */
-body.dark-mode .album-card,
-body.dark-mode .playlist-card,
-body.dark-mode .artist-card {
-	background-color: #23272b;
-	color: #e0e0e0;
-}
-
-body.dark-mode .album-card:hover,
-body.dark-mode .playlist-card:hover,
-body.dark-mode .artist-card:hover {
-	background-color: rgba(93, 93, 93, 0.5);
-	border-radius: 10px;
-	transition: background-color var(--transition-fast), border-radius var(--transition-fast);
-}
-
-body.dark-mode .album-title,
-body.dark-mode .album-artist,
-body.dark-mode .album-info,
-body.dark-mode .playlist-title,
-body.dark-mode .playlist-creator {
-	color: #e0e0e0;
-}
-
-body.dark-mode .album-artist,
-body.dark-mode .album-info,
-body.dark-mode .playlist-creator,
-body.dark-mode .song-artist {
-	color: var(--text-muted) !important;
-}
-
-/* --- Artist --- */
-body.dark-mode .artist-header {
-	background-color: #23272b8c;
-}
-
-/* --- Forms --- */
-body.dark-mode .form-control {
-	background-color: var(--primary-dark);
-	color: #e0e0e0;
-}
-
-body.dark-mode .form-control::placeholder {
-	color: #e0e0e0;
-}
-
-body.dark-mode .form-control::file-selector-button {
-	background-color: var(--primary-dark);
-	color: #e0e0e0;
-	border: 1px solid var(--border-color);
-}
-
-body.dark-mode .form-control::file-selector-button:hover {
-	background-color: var(--border-color) !important;
-	color: #e0e0e0 !important;
-}
-
-/* Dark mode: Song menu button */
-body.dark-mode .song-menu-btn {
-	color: var(--text-muted);
-	background: none;
-}
-
-body.dark-mode .song-menu-btn:hover,
-body.dark-mode .song-menu-btn:focus {
-	color: #e0e0e0;
-	background: none;
 }

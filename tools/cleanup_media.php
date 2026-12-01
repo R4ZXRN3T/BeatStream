@@ -8,7 +8,7 @@
  *     They are only deleted with --delete, the default is a dry run.
  *
  * Only these directories below the data directory ($GLOBALS['DATA_DIR'], see globals.php) are scanned (flat, no recursion):
- *   images/large, images/thumbnail, images/jpeg, images/original, audio/flac, audio/opus
+ *   images/large, images/thumbnail, images/jpeg, images/original and one audio/ directory per AudioFormat
  *
  * Usage:
  *   php tools/cleanup_media.php            (dry run)
@@ -31,16 +31,19 @@ if (!isset($GLOBALS['PROJECT_ROOT_DIR']) || $GLOBALS['PROJECT_ROOT_DIR'] === '' 
 	$GLOBALS['PROJECT_ROOT_DIR'] = dirname(__DIR__);
 }
 includeController(ControllerType::DATABASE);
+includeObject(ObjectType::AUDIO);
 
 /** Media directory (relative to the data directory) => [table, column]. */
-const MEDIA_DIRECTORIES = [
+define('MEDIA_DIRECTORIES', [
 	'images/large' => ['image', 'largeName'],
 	'images/thumbnail' => ['image', 'thumbnailName'],
 	'images/jpeg' => ['image', 'jpegImageName'],
 	'images/original' => ['image', 'originalImageName'],
-	'audio/flac' => ['audio', 'flacFilename'],
-	'audio/opus' => ['audio', 'opusFilename'],
-];
+	...array_combine(
+		array_map(fn(AudioFormat $format) => 'audio/' . $format->directory(), AudioFormat::cases()),
+		array_map(fn(AudioFormat $format) => ['audio', $format->column()], AudioFormat::cases())
+	),
+]);
 
 /** File names inside the media directories that are never orphans. */
 const IGNORED_FILE_NAMES = ['! placeholder', '.gitkeep', '.htaccess'];

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -135,7 +135,12 @@
 			submit.disabled = true;
 			submit.textContent = 'Uploading...';
 			try {
-				const result = await Api.post('songs', formData);
+				// Large files are uploaded in chunks first (components/api.js), then the server converts the audio
+				const result = await Api.post('songs', formData, {
+					onUploadProgress: ({loaded, total}) => submit.textContent = loaded >= total
+						? 'Processing...'
+						: `Uploading... ${Math.floor(loaded / total * 100)} %`
+				});
 				successBox.textContent = result.message ?? 'Song uploaded successfully!';
 				successBox.classList.remove('d-none');
 				form.reset();

@@ -135,15 +135,16 @@ class ImageController
 		return $imageID;
 	}
 
-	/**
-	 * Runs the libvips CLI (`vips <arguments...>`, e.g. ['thumbnail', $in, $out, '640']) without a shell and waits for it.
-	 *
-	 * @throws VipsException if the operation fails
-	 * @throws RuntimeException if the vips command is not available
-	 */
-	private static function vips(array $arguments, bool $untrustedInput = false): void
+	private static function prepareDirectory(ImageSize $size): string
 	{
-		self::waitVips(self::startVips($arguments, $untrustedInput));
+		$directory = self::directory($size);
+		if (!is_dir($directory)) mkdir($directory, 0777, true);
+		return $directory;
+	}
+
+	private static function directory(ImageSize $size): string
+	{
+		return $GLOBALS['DATA_DIR'] . "/images/" . $size->directory() . "/";
 	}
 
 	/**
@@ -171,6 +172,17 @@ class ImageController
 	}
 
 	/**
+	 * Runs the libvips CLI (`vips <arguments...>`, e.g. ['thumbnail', $in, $out, '640']) without a shell and waits for it.
+	 *
+	 * @throws VipsException if the operation fails
+	 * @throws RuntimeException if the vips command is not available
+	 */
+	private static function vips(array $arguments, bool $untrustedInput = false): void
+	{
+		self::waitVips(self::startVips($arguments, $untrustedInput));
+	}
+
+	/**
 	 * Waits for a process started by startVips().
 	 *
 	 * @param array{process: resource, errors: resource, operation: string} $job
@@ -190,22 +202,10 @@ class ImageController
 		}
 	}
 
-	private static function prepareDirectory(ImageSize $size): string
-	{
-		$directory = self::directory($size);
-		if (!is_dir($directory)) mkdir($directory, 0777, true);
-		return $directory;
-	}
-
-	private static function directory(ImageSize $size): string
-	{
-		return $GLOBALS['DATA_DIR'] . "/images/" . $size->directory() . "/";
-	}
-
 	/**
 	 * 64 bit difference hash (dHash) as 16 hex characters. Visually similar images have a small Hamming distance.
 	 *
-	 * @param string $source  path of the sRGB intermediate image
+	 * @param string $source path of the sRGB intermediate image
 	 * @param string $tmpFile scratch path ending in .ppm
 	 * @throws VipsException
 	 */

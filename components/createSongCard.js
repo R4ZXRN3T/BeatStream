@@ -58,6 +58,8 @@ function createSongCard(song, options = {}) {
 		event.stopPropagation();
 	});
 	element.querySelector('.song-title').replaceChildren(titleLink);
+	const badge = Api.hdBadge(song);
+	if (badge) element.querySelector('.song-title-row').append(badge);
 
 	// Artists
 	const artistContainer = element.querySelector('.song-artist');
@@ -70,6 +72,9 @@ function createSongCard(song, options = {}) {
 
 	marquee(element.querySelector('.song-title'));
 	marquee(artistContainer);
+
+	// Liked Music toggle
+	Likes.bind(element.querySelector('.song-like-btn'), song.songID);
 
 	// Duration
 	const durationContainer = element.querySelector(
@@ -189,7 +194,9 @@ function toQueueSong(song, album = null) {
 		artistIDs: normalized.artistIDs,
 		audioID: normalized.audioID ?? null,
 		imageID: normalized.imageID ?? null,
-		songLength: normalized.songLength ?? 0
+		songLength: normalized.songLength ?? 0,
+		bitDepth: normalized.bitDepth ?? null,
+		sampleRate: normalized.sampleRate ?? null
 	};
 	if (album && album.albumID !== undefined && album.albumID !== null) {
 		entry.albumID = album.albumID;
