@@ -1,0 +1,63 @@
+# BeatStream production stack with the release image (see docker-bake.hcl): BeatStream (nginx + PHP-FPM) + PostgreSQL
+#
+#   docker compose -f compose.prod.yaml up -d      then open http://localhost:80
+#
+# The code is inside the image. Media (data/images, data/audio) and the database files (data/postgres, or
+# POSTGRES_DATA) are bind-mounted from the same directories as the development stack in compose.yaml, so only run
+# one of the two at a time: two PostgreSQL servers on the same data directory corrupt it.
+# Set at least DB_PASSWORD in a .env file next to this one. Put a TLS reverse proxy in front of it for public
+# access (and set PHP_SESSION_COOKIE_SECURE=1).
+# The beatstream container creates the database tables itself and applies new migrations when it starts
+# (database/migrate.php), so updating is just: docker compose -f compose.prod.yaml pull && ... up -d
+
+name: beatstream-prod
+
+services:
+    beatstream:
+        image: ${BEATSTREAM_NAMESPACE:-r4zxrn3t}/beatstream:${BEATSTREAM_VERSION:-latest}
+        restart: unless-stopped
+        ports:
+            - "${HTTP_PORT:-80}:80"
+        environment:
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_NAME: ${DB_NAME:-beatstream}
+            DB_USER: ${DB_USER:-beatstream}
+            DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+            PHP_SESSION_COOKIE_SECURE: ${PHP_SESSION_COOKIE_SECURE:-0}
+            PHP_FPM_PM_MAX_CHILDREN: ${PHP_FPM_PM_MAX_CHILDREN:-20}
+            # MiB per request of chunked uploads, must stay below the request size limit of your reverse proxy
+            BEATSTREAM_UPLOAD_CHUNK_SIZE: ${BEATSTREAM_UPLOAD_CHUNK_SIZE:-32}
+            # 0: only admins can create accounts
+            BEATSTREAM_ALLOW_REGISTRATION: ${BEATSTREAM_ALLOW_REGISTRATION:-1}
+            # Rate limits per client IP and the reverse proxies whose client IP header is trusted. Empty = default,
+            # see .env.example and docker/nginx/beatstream-nginx-config.sh
+            BEATSTREAM_RATE_LIMIT: ${BEATSTREAM_RATE_LIMIT:-}
+            BEATSTREAM_RATE_LIMIT_RPS: ${BEATSTREAM_RATE_LIMIT_RPS:-}
+            BEATSTREAM_RATE_LIMIT_BURST: ${BEATSTREAM_RATE_LIMIT_BURST:-}
+            BEATSTREAM_RATE_LIMIT_AUTH: ${BEATSTREAM_RATE_LIMIT_AUTH:-}
+            BEATSTREAM_RATE_LIMIT_AUTH_BURST: ${BEATSTREAM_RATE_LIMIT_AUTH_BURST:-}
+            BEATSTREAM_TRUSTED_PROXIES: ${BEATSTREAM_TRUSTED_PROXIES:-}
+            BEATSTREAM_REAL_IP_HEADER: ${BEATSTREAM_REAL_IP_HEADER:-}
+        volumes:
+            - ./data/images:/srv/beatstream/data/images
+            - ./data/audio:/srv/beatstream/data/audio
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    postgres:
+        image: postgres:${POSTGRES_VERSION:-19}-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_NAME:-beatstream}
+            POSTGRES_USER: ${DB_USER:-beatstream}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+            POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8"
+        volumes:
+            - ${POSTGRES_DATA:-./data/postgres}:/var/lib/postgresql
+        healthcheck:
+            test: [ "CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
+            interval: 5s
+            timeout: 3s
+            retries: 20
