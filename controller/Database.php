@@ -3,20 +3,13 @@
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/dbConnection.php";
 
 /**
- * Thin helper around the shared PDO connection (PostgreSQL or MySQL/MariaDB, see DBConn).
+ * Thin helper around the shared PostgreSQL connection (see DBConn).
  *
  * Parameter types are inferred automatically (int, bool, null, everything else as string),
  * so callers only pass the values: Database::fetchAll("SELECT ... WHERE id = ?", [$id]).
  *
- * Queries must run unchanged on both databases. Rules of thumb:
- *  - no ILIKE: LOWER(column) LIKE LOWER(?)
- *  - no NULLS FIRST/LAST: ORDER BY (column IS NULL) DESC, column
- *  - no database specific functions or INTERVAL literals: compute dates in PHP, use random() for random order
- *  - identifiers unquoted (no backticks or double quotes) and no reserved words as names ("user")
- *  - TRUE/FALSE for booleans, never 0/1
- *
- * PostgreSQL folds unquoted identifiers to lower case (songID -> songid). Result rows get their camelCase keys
- * back from COLUMN_NAMES, so new camelCase columns or aliases must be added there.
+ * Identifiers are unquoted (no double quotes) and PostgreSQL folds them to lower case (songID -> songid).
+ * Result rows get their camelCase keys back from COLUMN_NAMES, so new camelCase columns or aliases must be added there.
  */
 final class Database
 {
@@ -30,11 +23,12 @@ final class Database
 	/** Every camelCase column name and alias that appears in result rows, see the class comment. */
 	private const COLUMN_NAMES = [
 		// columns
-		"activeSince", "adminAccess", "albumID", "apiKey", "artistID", "artistIndex", "audioID", "bitDepth", "canExpire",
-		"catalogNumber", "creatorID", "descriptionID", "expirationDate", "flacFilename", "hasAccess", "imageID", "isAdmin",
-		"isArtist", "isSingle", "ISRC", "jpegImageName", "labelID", "largeName", "lyricsID", "opusFilename",
-		"originalImageName", "pHash", "playlistID", "releaseDate", "sampleRate", "sha256Hash", "songID", "songIndex",
-		"songLength", "thumbnailName", "userID", "userPassword",
+		"activeSince", "addDate", "adminAccess", "appliedAt", "albumID", "apiKey", "artistID", "artistIndex", "audioID", "bitDepth",
+		"canExpire", "catalogNumber", "creatorID", "descriptionID", "expirationDate", "flacFilename", "flacNormalFilename",
+		"hasAccess", "imageID", "isAdmin", "isArtist", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID",
+		"largeName", "lyricsID", "opusFilename", "opusLowFilename", "opusMediumFilename",
+		"originalImageName", "pHash", "playedDate", "playID", "playlistID", "releaseDate", "sampleRate", "sha256Hash",
+		"songID", "songIndex", "songLength", "thumbnailName", "userID", "userPassword",
 		// aliases
 		"creatorName", "labelName", "nextIndex",
 	];
@@ -68,12 +62,8 @@ final class Database
 	private static function run(string $sql, array $params): PDOStatement
 	{
 		$stmt = self::conn()->prepare($sql);
-		$isPostgres = self::isPostgres();
 
 		foreach (array_values($params) as $i => $param) {
-			// MySQL booleans are TINYINT(1), PostgreSQL does not compare BOOLEAN with integers
-			if (is_bool($param) && !$isPostgres) $param = (int)$param;
-
 			$stmt->bindValue($i + 1, $param, match (true) {
 				is_bool($param) => PDO::PARAM_BOOL,
 				is_int($param) => PDO::PARAM_INT,
@@ -91,36 +81,21 @@ final class Database
 		return DBConn::getConn();
 	}
 
-	public static function isPostgres(): bool
-	{
-		return self::conn()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
-	}
-
-	/**
-	 * Random sort expression, the only function without a common name: ORDER BY " . Database::random() . "
-	 */
-	public static function random(): string
-	{
-		return self::isPostgres() ? "RANDOM()" : "RAND()";
-	}
-
-	/**
-	 * Sorts NULLs like MySQL does on both databases (first when ascending, last when descending).
-	 * $expression must be trusted SQL (never user input).
-	 */
-	public static function orderBy(string $expression, bool $descending = false): string
-	{
-		return $descending
-			? "($expression IS NULL) ASC, $expression DESC"
-			: "($expression IS NULL) DESC, $expression ASC";
-	}
-
 	/**
 	 * Executes a statement and returns the number of affected rows.
 	 */
 	public static function execute(string $sql, array $params = []): int
 	{
 		return self::run($sql, $params)->rowCount();
+	}
+
+	/**
+	 * Sort expression with missing values (NULL) first when ascending and last when descending.
+	 * $expression must be trusted SQL (never user input).
+	 */
+	public static function orderBy(string $expression, bool $descending = false): string
+	{
+		return $descending ? "$expression DESC NULLS LAST" : "$expression ASC NULLS FIRST";
 	}
 
 	public static function placeholders(int $count): string
@@ -130,7 +105,8 @@ final class Database
 
 	/**
 	 * Generates a random unused primary key of ID_LENGTH lowercase alphanumeric characters
-	 * (cryptographically secure, so IDs can not be guessed or enumerated). The tables do not use AUTO_INCREMENT.
+	 * (cryptographically secure, so IDs can not be guessed or enumerated). The tables do not use sequences,
+	 * except for plays, whose rows are never addressed by ID.
 	 * $table and $column must be trusted identifiers (never user input).
 	 */
 	public static function generateID(string $table, string $column): string

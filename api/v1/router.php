@@ -6,6 +6,13 @@ require_once __DIR__ . '/Api.php';
 
 class Router
 {
+	/**
+	 * Values route parameters accept besides IDs (case-insensitive, passed to the endpoint in upper case).
+	 * LM = the caller's Liked Music, e.g. /playlists/LM/songs (see PlaylistController::resolveID()).
+	 * Endpoints of other entities simply don't find an entity with that ID.
+	 */
+	public const PARAMETER_ALIASES = ['LM'];
+
 	private array $routes = [];
 
 	public function __construct(private readonly string $prefix = '/api/v1')
@@ -92,13 +99,10 @@ class Router
 		} catch (InvalidArgumentException $e) {
 			$this->error($e->getMessage(), 400);
 		} catch (PDOException $e) {
-			// PostgreSQL has a SQLSTATE per violation, MySQL/MariaDB report most as 23000 with a driver error code
-			$sqlState = (string)($e->errorInfo[0] ?? $e->getCode());
-			$driverCode = (int)($e->errorInfo[1] ?? 0);
-			match (true) {
-				$sqlState === '23505' || $driverCode === 1062 => $this->error('Duplicate entry: ' . $e->getMessage(), 409),
-				$sqlState === '23503' || in_array($driverCode, [1451, 1452], true) => $this->error('Foreign key constraint failed: ' . $e->getMessage(), 409),
-				$sqlState === '23514' || in_array($driverCode, [3819, 4025], true) => $this->error('Check constraint failed: ' . $e->getMessage(), 400),
+			match ((string)($e->errorInfo[0] ?? $e->getCode())) {
+				'23505' => $this->error('Duplicate entry: ' . $e->getMessage(), 409),
+				'23503' => $this->error('Foreign key constraint failed: ' . $e->getMessage(), 409),
+				'23514' => $this->error('Check constraint failed: ' . $e->getMessage(), 400),
 				default => $this->error('Database error: ' . $e->getMessage(), 500),
 			};
 		} catch (Throwable $e) {
@@ -107,22 +111,27 @@ class Router
 	}
 
 	/**
-	 * Matches patterns like /songs/{id} or /playlists/{id}/songs/{songID}. Parameters only match IDs (see Database::isValidID()).
+	 * Matches patterns like /songs/{id} or /playlists/{id}/songs/{songID}. Parameters only match IDs (see Database::isValidID())
+	 * and the PARAMETER_ALIASES.
 	 */
 	private function match(string $pattern, string $path): ?array
 	{
 		$parameterNames = [];
+		$aliases = implode('|', array_map(fn(string $alias) => preg_quote($alias, '#'), self::PARAMETER_ALIASES));
 
-		$regex = preg_replace_callback('#\{([a-zA-Z_][a-zA-Z0-9_]*)}#', function ($matches) use (&$parameterNames) {
+		$regex = preg_replace_callback('#\{([a-zA-Z_][a-zA-Z0-9_]*)}#', function ($matches) use (&$parameterNames, $aliases) {
 			$parameterNames[] = $matches[1];
-			return '([0-9A-Za-z]{' . Database::ID_LENGTH . '})';
+			return '([0-9A-Za-z]{' . Database::ID_LENGTH . '}|(?i:' . $aliases . '))';
 		}, $pattern);
 
 		if (!preg_match('#^' . $regex . '/?$#', $path, $matches)) return null;
 		array_shift($matches);
 
 		$params = [];
-		foreach ($parameterNames as $index => $name) $params[$name] = Database::normalizeID($matches[$index]);
+		foreach ($parameterNames as $index => $name) {
+			$value = $matches[$index];
+			$params[$name] = in_array(strtoupper($value), self::PARAMETER_ALIASES, true) ? strtoupper($value) : Database::normalizeID($value);
+		}
 		return $params;
 	}
 
