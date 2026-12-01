@@ -42,6 +42,7 @@ services:
         volumes:
             - ./data/images:/srv/beatstream/data/images
             - ./data/audio:/srv/beatstream/data/audio
+            - ./data/uploads:/srv/beatstream/data/uploads
         depends_on:
             postgres:
                 condition: service_healthy
