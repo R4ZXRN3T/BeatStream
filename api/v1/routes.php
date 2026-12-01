@@ -79,6 +79,11 @@ $router->delete('/api-keys', 'api_keys/delete.php');
 $router->get('/lyrics/{id}', 'lyrics/get.php');
 $router->get('/descriptions/{id}', 'descriptions/get.php');
 
+// Chunked uploads of large files, used instead of a file field by sending <field>Upload=<uploadID> (see UploadController)
+$router->post('/uploads', 'uploads/create.php');
+$router->put('/uploads/{id}', 'uploads/chunk.php');
+$router->delete('/uploads/{id}', 'uploads/delete.php');
+
 // Audio (files are only reachable through these endpoints, songs reference them by audioID)
 $router->get('/audio/{id}', 'audio/get.php');
 $router->get('/audio/{id}/download', 'audio/download.php');

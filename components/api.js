@@ -31,7 +31,9 @@
  * @property {?string} imageID
  * @property {?string} isrc
  * @property {?string} lyricsID
- * @property {number} playcount
+ * @property {number} playcount number of plays (rows in the plays table)
+ * @property {?number} bitDepth bit depth of the audio, null if unknown. See isHiRes().
+ * @property {?number} sampleRate sample rate of the audio in Hz, null if unknown
  */
 
 /**
@@ -50,6 +52,7 @@
  * @property {?string} labelName
  * @property {?string} catalogNumber
  * @property {?string} imageID
+ * @property {number} playcount plays of the album's songs that were played from this album
  */
 
 /**
@@ -66,12 +69,14 @@
  * @typedef {Object} Playlist
  * @property {string} playlistID
  * @property {string} name
- * @property {string[]} songIDs playlist order
+ * @property {string[]} songIDs playlist order (Liked Music: most recently added first)
  * @property {number} length number of songs
  * @property {number} duration total milliseconds
  * @property {?string} imageID
  * @property {?string} creatorID
  * @property {?string} creatorName
+ * @property {boolean} isPublic private playlists are only visible to their creator and admins
+ * @property {'normal'|'likes'} kind 'likes' = the creator's Liked Music (also reachable as playlists/LM)
  */
 
 /**
@@ -183,15 +188,182 @@
 		return url.pathname + url.search;
 	}
 
+	/*
+	 * Chunked uploads: files in a FormData that are larger than DIRECT_UPLOAD_LIMIT are uploaded in chunks first
+	 * (POST /uploads, PUT /uploads/{id}?index=N, see controller/UploadController.php) and the request then only
+	 * contains "<field>Upload=<uploadID>" instead of the file. So no request is larger than a chunk, which keeps
+	 * large lossless files below the request size limit of reverse proxies (Cloudflare: 100 MB).
+	 */
+
+	/** Files up to this size are sent inside the request itself. */
+	const DIRECT_UPLOAD_LIMIT = 16 * 1024 * 1024;
+	/** Chunks sent at the same time, so the connection stays busy between the requests of the chunks. */
+	const PARALLEL_CHUNKS = 3;
+	/** Attempts per chunk on network errors and 5xx responses. */
+	const CHUNK_ATTEMPTS = 4;
+
+	/**
+	 * Completed (or running) uploads: File -> Promise<uploadID>. If the request fails (e.g. a missing form field),
+	 * sending the form again reuses the upload instead of uploading the file again.
+	 * @type {WeakMap<File, Promise<string>>}
+	 */
+	const uploads = new WeakMap();
+
+	/**
+	 * @callback UploadProgress
+	 * @param {{loaded: number, total: number}} progress bytes of the chunked uploads of the request
+	 */
+
+	/**
+	 * Sends one chunk, retrying network errors and server errors with a growing pause.
+	 * XMLHttpRequest instead of fetch() because only it reports the upload progress.
+	 * @param {function(number): void} onProgress bytes of this chunk sent so far
+	 */
+	function sendChunk(uploadID, index, blob, onProgress) {
+		const attempt = number => new Promise((resolve, reject) => {
+			const xhr = new XMLHttpRequest();
+			xhr.open('PUT', buildUrl(`uploads/${encodeURIComponent(uploadID)}`, {index}));
+			xhr.withCredentials = true;
+			xhr.setRequestHeader('Accept', 'application/json');
+			xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+			xhr.upload.onprogress = event => onProgress(event.loaded);
+			xhr.onload = () => {
+				let data = null;
+				try {
+					data = xhr.responseText === '' ? null : JSON.parse(xhr.responseText);
+				} catch (error) {
+					data = null;
+				}
+				if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+				else reject(new ApiError(data?.error ?? `Upload failed (${xhr.status})`, xhr.status, data));
+			};
+			xhr.onerror = () => reject(new ApiError('Network error during the upload, please try again.', 0));
+			xhr.send(blob);
+		}).catch(async error => {
+			const retry = error.status === 0 || error.status >= 500 || error.status === 408 || error.status === 429;
+			if (!retry || number >= CHUNK_ATTEMPTS) throw error;
+			onProgress(0);
+			await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** (number - 1)));
+			return attempt(number + 1);
+		});
+		return attempt(1);
+	}
+
+	/**
+	 * Uploads a file in chunks and returns its uploadID.
+	 * @param {File} file
+	 * @param {function(number): void} onProgress bytes uploaded so far
+	 * @returns {Promise<string>}
+	 */
+	async function uploadInChunks(file, onProgress) {
+		const {uploadID, chunkSize, chunks} = await send('POST', 'uploads', {body: {name: file.name, size: file.size}});
+		const loaded = new Array(chunks).fill(0);
+		let next = 0;
+		let failed = false;
+
+		// Each worker sends one chunk after the other, PARALLEL_CHUNKS workers run at the same time
+		const worker = async () => {
+			while (!failed && next < chunks) {
+				const index = next++;
+				const blob = file.slice(index * chunkSize, Math.min(file.size, (index + 1) * chunkSize));
+				await sendChunk(uploadID, index, blob, bytes => {
+					loaded[index] = bytes;
+					onProgress(loaded.reduce((sum, value) => sum + value, 0));
+				});
+				loaded[index] = blob.size;
+			}
+		};
+		try {
+			await Promise.all(Array.from({length: Math.min(PARALLEL_CHUNKS, chunks)}, worker));
+		} catch (error) {
+			failed = true;
+			send('DELETE', `uploads/${encodeURIComponent(uploadID)}`).catch(() => {
+			});
+			throw error;
+		}
+		onProgress(file.size);
+		return uploadID;
+	}
+
+	/** Large files of the FormData, see DIRECT_UPLOAD_LIMIT. */
+	function largeFiles(formData) {
+		return [...formData.values()].filter(value => value instanceof File && value.size > DIRECT_UPLOAD_LIMIT);
+	}
+
+	/**
+	 * Replaces the large files of formData with uploadIDs of chunked uploads.
+	 * Without login (e.g. the profile picture at sign up) chunked uploads aren't possible, then the file is sent as it is.
+	 * @param {FormData} formData
+	 * @param {?UploadProgress} onUploadProgress
+	 * @returns {Promise<FormData>}
+	 */
+	async function uploadLargeFiles(formData, onUploadProgress) {
+		const files = largeFiles(formData);
+		const total = files.reduce((sum, file) => sum + file.size, 0);
+		const loaded = new Map(files.map(file => [file, 0]));
+		const report = () => onUploadProgress?.({
+			loaded: [...loaded.values()].reduce((sum, value) => sum + value, 0),
+			total
+		});
+
+		const result = new FormData();
+		for (const [key, value] of formData) {
+			if (!files.includes(value)) {
+				result.append(key, value);
+				continue;
+			}
+			let upload = uploads.get(value);
+			if (upload === undefined) {
+				upload = uploadInChunks(value, bytes => {
+					loaded.set(value, bytes);
+					report();
+				});
+				uploads.set(value, upload);
+				upload.catch(() => uploads.delete(value));
+			}
+			try {
+				result.append(`${key}Upload`, await upload);
+				loaded.set(value, value.size);
+				report();
+			} catch (error) {
+				if (error.status !== 401) throw error;
+				result.append(key, value);
+			}
+		}
+		return result;
+	}
+
 	/**
 	 * @param {string} method
 	 * @param {string} path   e.g. 'songs/5' (relative to /api/v1)
 	 * @param {object} [options]
 	 * @param {object} [options.params] query parameters
-	 * @param {FormData|object} [options.body] FormData is sent as multipart, plain objects as JSON
+	 * @param {FormData|object} [options.body] FormData is sent as multipart, plain objects as JSON. Large files in a
+	 *     FormData are uploaded in chunks first (see DIRECT_UPLOAD_LIMIT).
+	 * @param {?UploadProgress} [options.onUploadProgress] progress of the chunked uploads, e.g. for a progress bar
 	 * @returns {Promise<any>} the parsed JSON response (null for an empty body), see the typedefs above
 	 */
-	async function request(method, path, {params = null, body = null} = {}) {
+	async function request(method, path, {params = null, body = null, onUploadProgress = null} = {}) {
+		if (!(body instanceof FormData) || largeFiles(body).length === 0) return send(method, path, {params, body});
+
+		const files = largeFiles(body);
+		const forget = () => files.forEach(file => uploads.delete(file));
+		for (let attempt = 1; ; attempt++) {
+			const data = await uploadLargeFiles(body, onUploadProgress);
+			try {
+				const result = await send(method, path, {params, body: data});
+				forget(); // the server deleted the uploads after using them
+				return result;
+			} catch (error) {
+				// 410: an upload expired in the meantime, upload the files again
+				if (error.status !== 410 || attempt > 1) throw error;
+				forget();
+			}
+		}
+	}
+
+	/** request() without chunked uploads. */
+	async function send(method, path, {params = null, body = null} = {}) {
 		const init = {method, credentials: 'same-origin', headers: {'Accept': 'application/json'}};
 		if (body instanceof FormData) {
 			init.body = body;
@@ -289,13 +461,61 @@
 		return `${BASE}/images/${encodeURIComponent(imageID)}?size=${encodeURIComponent(size)}`;
 	}
 
+	/** Cover of Liked Music in large views: the filled heart on a gradient. */
+	const LIKED_MUSIC_COVER = '/assets/images/likedMusic.svg';
+
+	/**
+	 * Cover of a playlist. Liked Music has no image of its own and shows LIKED_MUSIC_COVER in the large size.
+	 * @param {Playlist} playlist
+	 * @param {'thumbnail'|'large'|'jpeg'|'original'} size
+	 */
+	function playlistImageUrl(playlist, size = 'thumbnail') {
+		if (playlist.kind === 'likes' && size === 'large') return ROOT + LIKED_MUSIC_COVER;
+		return imageUrl(playlist.imageID, size, 'playlist');
+	}
+
+	/** Songs with at least this bit depth are hi-res and get the HD badge. */
+	const HI_RES_BIT_DEPTH = 24;
+
+	/** @param {{bitDepth?: ?number}} song API song or queue entry */
+	function isHiRes(song) {
+		return Number(song?.bitDepth) >= HI_RES_BIT_DEPTH;
+	}
+
+	/**
+	 * HD badge shown next to the title of hi-res songs (song cards, player, queue), null for other songs.
+	 * The tooltip shows bit depth and sample rate, e.g. "Hi-Res: 24 bit / 96 kHz". Styles: .hd-badge in mainStyle.css.
+	 * @param {{bitDepth?: ?number, sampleRate?: ?number}} song
+	 * @returns {?HTMLElement}
+	 */
+	function hdBadge(song) {
+		if (!isHiRes(song)) return null;
+		const badge = document.createElement('i');
+		badge.className = 'bi bi-hd-badge hd-badge';
+		const sampleRate = Number(song.sampleRate) > 0
+			? ` / ${(Number(song.sampleRate) / 1000).toLocaleString('en-US', {maximumFractionDigits: 3})} kHz`
+			: '';
+		badge.title = `Hi-Res: ${Number(song.bitDepth)} bit${sampleRate}`;
+		badge.setAttribute('role', 'img');
+		badge.setAttribute('aria-label', badge.title);
+		return badge;
+	}
+
 	function imageDownloadUrl(imageID, size = 'original') {
 		return `${BASE}/images/${encodeURIComponent(imageID)}/download?size=${encodeURIComponent(size)}`;
 	}
 
-	/** Preferred format from the top bar toggle ('opus' or 'flac'). */
+	/** Values of the API's format parameter, see AudioFormat in objects/Audio.php. */
+	const AUDIO_FORMATS = ['flac-max', 'flac-normal', 'opus-high', 'opus-medium', 'opus-low'];
+	const DEFAULT_AUDIO_FORMAT = 'flac-normal';
+	/** Values saved before the qualities existed. */
+	const OLD_AUDIO_FORMATS = {flac: 'flac-max', opus: 'opus-high'};
+
+	/** Preferred format from the top bar selector, one of AUDIO_FORMATS. */
 	function audioFormat() {
-		return localStorage.getItem('audioFormat') === 'flac' ? 'flac' : 'opus';
+		const saved = localStorage.getItem('audioFormat');
+		const format = OLD_AUDIO_FORMATS[saved] ?? saved;
+		return AUDIO_FORMATS.includes(format) ? format : DEFAULT_AUDIO_FORMAT;
 	}
 
 	function audioUrl(audioID, format = audioFormat()) {
@@ -303,7 +523,7 @@
 		return `${BASE}/audio/${encodeURIComponent(audioID)}?format=${encodeURIComponent(format)}`;
 	}
 
-	function audioDownloadUrl(audioID, format = 'flac') {
+	function audioDownloadUrl(audioID, format = 'flac-max') {
 		return `${BASE}/audio/${encodeURIComponent(audioID)}/download?format=${encodeURIComponent(format)}`;
 	}
 
@@ -354,10 +574,20 @@
 		return typeof value === 'string' && /^[0-9a-z]{7}$/i.test(value);
 	}
 
+	/** Can be used instead of the ID of the current user's Liked Music playlist, e.g. Api.get('playlists/LM'). */
+	const LIKES_ALIAS = 'LM';
+
+	/** Whether value is a playlist ID or LIKES_ALIAS (case-insensitive). */
+	function isPlaylistID(value) {
+		return isValidID(value) || (typeof value === 'string' && value.toUpperCase() === LIKES_ALIAS);
+	}
+
 	window.ApiError = ApiError;
 	window.Api = {
 		ROOT,
 		BASE,
+		AUDIO_FORMATS,
+		LIKES_ALIAS,
 		request,
 		/**
 		 * @param {string} path
@@ -368,15 +598,17 @@
 		/**
 		 * @param {string} path
 		 * @param {FormData|object} [body]
+		 * @param {{onUploadProgress?: UploadProgress}} [options] progress of chunked uploads of large files
 		 * @returns {Promise<any>}
 		 */
-		post: (path, body) => request('POST', path, {body: body ?? {}}),
+		post: (path, body, options = {}) => request('POST', path, {body: body ?? {}, ...options}),
 		/**
 		 * @param {string} path
 		 * @param {FormData|object} [body]
+		 * @param {{onUploadProgress?: UploadProgress}} [options] progress of chunked uploads of large files
 		 * @returns {Promise<any>}
 		 */
-		patch: (path, body) => request('PATCH', path, {body: body ?? {}}),
+		patch: (path, body, options = {}) => request('PATCH', path, {body: body ?? {}, ...options}),
 		/**
 		 * @param {string} path
 		 * @param {FormData|object} [body]
@@ -387,7 +619,10 @@
 		requireAccess,
 		loginUrl,
 		imageUrl,
+		playlistImageUrl,
 		imageDownloadUrl,
+		isHiRes,
+		hdBadge,
 		audioFormat,
 		audioUrl,
 		audioDownloadUrl,
@@ -395,6 +630,7 @@
 		formatDuration,
 		loadDescription,
 		pageParam,
-		isValidID
+		isValidID,
+		isPlaylistID
 	};
 })(window);

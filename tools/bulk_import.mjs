@@ -223,19 +223,32 @@ class BeatStreamApi {
 		this.apiKey = apiKey;
 	}
 
-	async request(method, route, {query, body} = {}) {
+	/**
+	 * @param {object} [options] body (FormData or Blob, with contentType) or json (object sent as JSON)
+	 * @throws {Error & {status?: number}} status is missing for network errors
+	 */
+	async request(method, route, {query, body, json, contentType} = {}) {
 		const url = new URL(this.baseUrl + route);
 		for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
 
-		const res = await fetch(url, {method, headers: {'X-API-Key': this.apiKey, Accept: 'application/json'}, body});
+		const headers = {'X-API-Key': this.apiKey, Accept: 'application/json'};
+		if (json !== undefined) {
+			body = JSON.stringify(json);
+			contentType = 'application/json';
+		}
+		if (contentType) headers['Content-Type'] = contentType;
+
+		const res = await fetch(url, {method, headers, body});
 		const text = await res.text();
 		let data;
 		try {
 			data = text === '' ? null : JSON.parse(text);
 		} catch {
-			throw new Error(`${method} ${route}: HTTP ${res.status}, invalid JSON response: ${text.slice(0, 200)}`);
+			throw Object.assign(new Error(`${method} ${route}: HTTP ${res.status}, invalid JSON response: ${text.slice(0, 200)}`), {status: res.status});
 		}
-		if (!res.ok || data?.success === false) throw new Error(`${method} ${route}: ${data?.error ?? `HTTP ${res.status}`}`);
+		if (!res.ok || data?.success === false) {
+			throw Object.assign(new Error(`${method} ${route}: ${data?.error ?? `HTTP ${res.status}`}`), {status: res.status});
+		}
 		return data;
 	}
 
@@ -247,18 +260,61 @@ class BeatStreamApi {
 		return this.request('DELETE', route);
 	}
 
-	/** Multipart POST. Values that are Blobs are sent as files ({blob, name}), arrays as name[]=..., undefined is skipped. */
-	post(route, fields) {
+	/**
+	 * Multipart POST. Values that are Blobs are sent as files ({blob, name}), arrays as name[]=..., undefined is skipped.
+	 * Files above DIRECT_UPLOAD_LIMIT are uploaded in chunks first and sent as <field>Upload=<uploadID>, like
+	 * components/api.js does (keeps every request below the size limit of reverse proxies, Cloudflare: 100 MB).
+	 */
+	async post(route, fields) {
 		const form = new FormData();
 		for (const [k, v] of Object.entries(fields)) {
 			if (v === undefined || v === null) continue;
 			if (Array.isArray(v)) v.forEach(item => form.append(`${k}[]`, String(item)));
+			else if (v?.blob instanceof Blob && v.blob.size > DIRECT_UPLOAD_LIMIT) form.append(`${k}Upload`, await this.uploadInChunks(v.blob, v.name));
 			else if (v?.blob instanceof Blob) form.append(k, v.blob, v.name);
 			else form.append(k, String(v));
 		}
 		return this.request('POST', route, {body: form});
 	}
+
+	/** Chunked upload (see controller/UploadController.php), returns the uploadID. */
+	async uploadInChunks(blob, name) {
+		const {uploadID, chunkSize, chunks} = await this.request('POST', '/uploads', {
+			json: {name, size: blob.size}
+		});
+		try {
+			let next = 0;
+			const worker = async () => {
+				while (next < chunks) {
+					const index = next++;
+					const chunk = blob.slice(index * chunkSize, Math.min(blob.size, (index + 1) * chunkSize));
+					for (let attempt = 1; ; attempt++) {
+						try {
+							await this.request('PUT', `/uploads/${uploadID}`, {
+								query: {index},
+								body: chunk,
+								contentType: 'application/octet-stream'
+							});
+							break;
+						} catch (e) {
+							if (attempt >= 4 || (e.status !== undefined && e.status < 500)) throw e;
+							await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** (attempt - 1)));
+						}
+					}
+				}
+			};
+			await Promise.all(Array.from({length: Math.min(3, chunks)}, worker));
+		} catch (e) {
+			await this.request('DELETE', `/uploads/${uploadID}`).catch(() => {
+			});
+			throw e;
+		}
+		return uploadID;
+	}
 }
+
+/** Files up to this size are sent inside the request, larger ones in chunks (same as components/api.js). */
+const DIRECT_UPLOAD_LIMIT = 16 * 1024 * 1024;
 
 async function fileField(p) {
 	return {blob: await openAsBlob(p), name: path.basename(p)};

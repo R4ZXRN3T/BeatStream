@@ -51,8 +51,9 @@ final class Api
 
 	/**
 	 * Streams a file, supporting HTTP range requests (needed for seeking in <audio> elements).
+	 * $immutable: the URL always returns this file, so browsers may cache it for a year.
 	 */
-	public static function sendFile(?string $path, string $mimeType, ?string $downloadName = null): never
+	public static function sendFile(?string $path, string $mimeType, ?string $downloadName = null, bool $immutable = true): never
 	{
 		if ($path === null || !is_file($path)) self::error("File not found", 404);
 
@@ -62,7 +63,7 @@ final class Api
 
 		header('Content-Type: ' . $mimeType);
 		header('Accept-Ranges: bytes');
-		header('Cache-Control: private, max-age=31536000, immutable');
+		header($immutable ? 'Cache-Control: private, max-age=31536000, immutable' : 'Cache-Control: private, no-cache');
 		if ($downloadName !== null) {
 			$fallback = preg_replace('/[^A-Za-z0-9._ -]/', '_', $downloadName);
 			header("Content-Disposition: attachment; filename=\"$fallback\"; filename*=UTF-8''" . rawurlencode($downloadName));
@@ -189,6 +190,7 @@ final class Api
 			self::$auth = false;
 			return null;
 		}
+		self::keepSessionAlive();
 
 		return self::$auth = [
 			"user" => $user,
@@ -209,6 +211,21 @@ final class Api
 
 		$key = self::$body['api_key'] ?? $_POST['api_key'] ?? $_GET['api_key'] ?? null;
 		return is_string($key) && $key !== '' ? $key : null;
+	}
+
+	/**
+	 * read_and_close never writes the session, so its modification time would stay at the login and the garbage
+	 * collector would delete it session.gc_maxlifetime seconds later, even while the user is active. Every few minutes
+	 * the session is therefore opened for writing (holding the lock only for this moment) to mark it as used.
+	 */
+	private static function keepSessionAlive(): void
+	{
+		$refreshed = (int)($_SESSION['refreshedAt'] ?? 0);
+		if (time() - $refreshed < 300 || headers_sent() || session_status() !== PHP_SESSION_NONE) return;
+
+		session_start();
+		$_SESSION['refreshedAt'] = time();
+		session_write_close();
 	}
 
 	/**
@@ -289,19 +306,6 @@ final class Api
 		return $ids;
 	}
 
-	/** Single ID, e.g. a labelID or imageID in the request body. */
-	public static function id(string $key, bool $required = false): ?string
-	{
-		$value = self::input($key);
-		if ($value === null || $value === '') {
-			if ($required) self::error("Missing required parameter: $key");
-			return null;
-		}
-		$value = is_string($value) ? trim($value) : $value;
-		if (!Database::isValidID($value)) self::error("Parameter '$key' must be an ID");
-		return Database::normalizeID($value);
-	}
-
 	/** Date in YYYY-MM-DD format. */
 	public static function date(string $key, bool $required = false): ?string
 	{
@@ -324,12 +328,16 @@ final class Api
 	}
 
 	/**
-	 * Uploaded file from $_FILES, null if none was sent.
+	 * Uploaded file from $_FILES, null if none was sent. Instead of the file, the request may contain
+	 * "<key>Upload=<uploadID>" of a completed chunked upload (see UploadController), e.g. audioUpload for audio.
+	 * The result has the same format in both cases.
 	 */
 	public static function file(string $key, bool $required = false): ?array
 	{
 		$file = $_FILES[$key] ?? null;
 		if ($file === null || is_array($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+			$uploadID = self::id($key . 'Upload');
+			if ($uploadID !== null) return self::chunkedUpload($key, $uploadID);
 			if ($required) self::error("Missing required file: $key");
 			return null;
 		}
@@ -341,6 +349,35 @@ final class Api
 			};
 			self::error($message);
 		}
+		return $file;
+	}
+
+	/** Single ID, e.g. a labelID or imageID in the request body. */
+	public static function id(string $key, bool $required = false): ?string
+	{
+		$value = self::input($key);
+		if ($value === null || $value === '') {
+			if ($required) self::error("Missing required parameter: $key");
+			return null;
+		}
+		$value = is_string($value) ? trim($value) : $value;
+		if (!Database::isValidID($value)) self::error("Parameter '$key' must be an ID");
+		return Database::normalizeID($value);
+	}
+
+	private static function chunkedUpload(string $key, string $uploadID): array
+	{
+		$auth = self::requireLogin();
+		// 410: components/api.js uploads the file again and repeats the request
+		$upload = UploadController::get($uploadID, $auth['userID'])
+			?? self::error("The upload of '$key' was not found or has expired, upload the file again", 410);
+		$file = UploadController::file($upload);
+
+		// Used up once the request succeeded. After an error it is kept (until it expires), so the client can send the
+		// corrected request again without uploading the file again.
+		register_shutdown_function(static function () use ($uploadID): void {
+			if (http_response_code() < 400) UploadController::delete($uploadID);
+		});
 		return $file;
 	}
 
