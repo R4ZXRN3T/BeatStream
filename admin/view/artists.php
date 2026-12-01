@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -73,7 +73,7 @@
   <td>${e(artist.activeSince ?? '')}</td>
   <td>${artist.userID ?? ''}</td>
   <td>
-    <button class="btn btn-danger delete-artist" type="button" data-artist-id="${artist.artistID}">🗑️</button>
+    <button class="btn btn-danger delete-artist" type="button" title="Delete" aria-label="Delete" data-artist-id="${artist.artistID}"><i class="bi bi-trash"></i></button>
   </td>
 </tr>`;
 	}

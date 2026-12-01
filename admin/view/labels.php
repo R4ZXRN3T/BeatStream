@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -69,7 +69,7 @@
   <td>${e(label.name)}</td>
   <td>${AdminList.descriptionCell(label.descriptionID)}</td>
   <td>
-    <button class="btn btn-danger delete-label" type="button" data-label-id="${label.labelID}">🗑️</button>
+    <button class="btn btn-danger delete-label" type="button" title="Delete" aria-label="Delete" data-label-id="${label.labelID}"><i class="bi bi-trash"></i></button>
   </td>
 </tr>`;
 	}

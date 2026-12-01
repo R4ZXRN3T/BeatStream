@@ -33,13 +33,13 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.prevBtn = document.getElementById('prevBtn');
 			this.nextBtn = document.getElementById('nextBtn');
 			this.killPlayerBtn = document.getElementById('killPlayerBtn');
-			this.bgModeBtn = document.getElementById('bgModeBtn');
-			this.bgModeIcon = document.getElementById('bgModeIcon');
+			this.coverBgBtn = document.getElementById('coverBgBtn');
 			this.queueBtn = document.getElementById('queueBtn');
 			this.queuePanel = document.getElementById('queuePanel');
 			this.queueList = document.getElementById('queueList');
 			this.clearQueueBtn = document.getElementById('clearQueueBtn');
 			this.coverPanel = document.getElementById('coverPanel');
+			this.likeBtn = document.getElementById('playerLikeBtn');
 
 			this.icons = {
 				play: '<i class="bi bi-play-fill"></i>',
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queue = [];
 			this.currentIndex = -1;
 
-			// Playcount: POST songs/{id}/play once the song was actually listened to for
+			// Plays: POST songs/{id}/play once the song was actually listened to for
 			// at least 40% of its length or 2 minutes (whichever comes first). Seeking does not count.
 			this._playPending = false;
 			this._listenedSeconds = 0;
@@ -74,16 +74,11 @@ document.addEventListener('DOMContentLoaded', function () {
 		}
 
 		init() {
+			Likes.bind(this.likeBtn, null);
 			this.restoreVolume();
 			this.playerUI.classList.add('d-none');
 			this.setupEventListeners();
-			// restore background mode preference first so icon reflects state
-			try {
-				this.bgMode = localStorage.getItem('playerBgMode') || 'dark';
-				if (this.bgMode === 'light') document.body.classList.add('player-bg--light');
-				if (this.bgModeIcon) this.bgModeIcon.className = (this.bgMode === 'light') ? 'bi bi-sun' : 'bi bi-moon-stars';
-			} catch (err) {
-			}
+			this.setCoverBackground(localStorage.getItem('playerCoverBackground') !== 'off');
 			this.restoreState();
 		}
 
@@ -106,7 +101,9 @@ document.addEventListener('DOMContentLoaded', function () {
 				artistIDs,
 				audioID: song.audioID ?? null,
 				imageID: song.imageID ?? null,
-				songLength: song.songLength ?? 0
+				songLength: song.songLength ?? 0,
+				bitDepth: song.bitDepth ?? null,
+				sampleRate: song.sampleRate ?? null
 			};
 			// Album context (set when the queue was started from an album view)
 			if (song.albumID !== undefined && song.albumID !== null) {
@@ -184,7 +181,12 @@ document.addEventListener('DOMContentLoaded', function () {
 			});
 			this.volumeIcon.addEventListener('click', () => this.toggleMute());
 			this.killPlayerBtn.addEventListener('click', () => this.killPlayer());
-			if (this.bgModeBtn) this.bgModeBtn.addEventListener('click', () => this.toggleBackgroundMode());
+			this.coverBgBtn.addEventListener('click', () => this.setCoverBackground(!this.coverBackground));
+
+			// API-rendered song lists can arrive after the current song was highlighted
+			document.addEventListener('songsRendered', () => {
+				if (window.currentPlayingSongId) this.updateCurrentlyPlaying(window.currentPlayingSongId);
+			});
 
 			// Switch the current song to the other format when the top bar toggle is used
 			document.addEventListener('audioFormatChanged', () => this.reloadCurrentSource());
@@ -233,24 +235,19 @@ document.addEventListener('DOMContentLoaded', function () {
 			window.addEventListener('beforeunload', () => this.savePlayProgress());
 		}
 
-		setBackgroundMode(mode) {
-			try {
-				this.bgMode = mode === 'light' ? 'light' : 'dark';
-				localStorage.setItem('playerBgMode', this.bgMode);
-				if (this.bgMode === 'light') {
-					document.body.classList.add('player-bg--light');
-					if (this.bgModeIcon) this.bgModeIcon.className = 'bi bi-sun';
-				} else {
-					document.body.classList.remove('player-bg--light');
-					if (this.bgModeIcon) this.bgModeIcon.className = 'bi bi-moon-stars';
-				}
-			} catch (err) {
-				// ignore
-			}
-		}
-
-		toggleBackgroundMode() {
-			this.setBackgroundMode(this.bgMode === 'light' ? 'dark' : 'light');
+		/**
+		 * Shows or hides the blurred cover of the current song behind the page (see "Cover background" in
+		 * playerStyle.css). The choice is saved in this browser.
+		 */
+		setCoverBackground(enabled) {
+			this.coverBackground = enabled;
+			document.body.classList.toggle('player-bg-off', !enabled);
+			this.coverBgBtn.setAttribute('aria-pressed', String(enabled));
+			this.coverBgBtn.title = enabled ? 'Hide cover background' : 'Show cover background';
+			const icon = this.coverBgBtn.querySelector('i');
+			icon.classList.toggle('bi-image', enabled);
+			icon.classList.toggle('bi-image-crossed', !enabled);
+			localStorage.setItem('playerCoverBackground', enabled ? 'on' : 'off');
 		}
 
 		saveQueue() {
@@ -384,6 +381,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queue = [];
 			this.currentIndex = -1;
 			this.updateQueueDisplay();
+			Likes.bind(this.likeBtn, null);
 			this.playerCoverLarge.classList.add('d-none');
 			this.coverPanel.classList.add('d-none');
 			this.updateDocumentTitle();
@@ -467,14 +465,18 @@ document.addEventListener('DOMContentLoaded', function () {
 			if (this._listenedSeconds >= threshold) this.registerPlay(); else if (Math.floor(this._listenedSeconds) % 5 === 0) this.savePlayProgress();
 		}
 
-		/** Sends the playcount increment once per song once the listening threshold is reached. */
+		/**
+		 * Records the play once per song once the listening threshold is reached, with the album it was queued from
+		 * (without one, the server uses the song's earliest album).
+		 */
 		registerPlay() {
 			if (!this._playPending) return;
 			const song = this.queue[this.currentIndex];
 			this._playPending = false;
 			this.savePlayProgress();
 			if (!song) return;
-			Api.post(`songs/${encodeURIComponent(song.songID)}/play`).catch(() => {
+			const body = song.albumID !== undefined && song.albumID !== null ? {albumID: song.albumID} : {};
+			Api.post(`songs/${encodeURIComponent(song.songID)}/play`, body).catch(() => {
 			});
 		}
 
@@ -512,7 +514,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this._lastPlaybackPos = null;
 			this.audio.src = this.audioSource(song);
 			this.currentSongSrc = this.audio.src;
-			this.playerTitle.replaceChildren(this.createSongLink(song));
+			this.playerTitle.replaceChildren(...[this.createSongLink(song), Api.hdBadge(song)].filter(Boolean));
+			Likes.bind(this.likeBtn, song.songID);
 			if (song.artistIDs && song.artistIDs.length > 0) {
 				this.playerArtist.innerHTML = this.generateArtistLinks(song.artists, song.artistIDs);
 			} else {
@@ -630,6 +633,7 @@ document.addEventListener('DOMContentLoaded', function () {
 					this.audio.pause();
 					this.playerTitle.textContent = 'No song selected';
 					this.playerArtist.textContent = '';
+					Likes.bind(this.likeBtn, null);
 					this.playerCoverLarge.classList.add('d-none');
 					this.playerCoverSmall.src = this.defaultCover;
 				} else {
@@ -664,7 +668,7 @@ document.addEventListener('DOMContentLoaded', function () {
 				} catch (err) {
 				}
 				const emptyMessage = document.createElement('li');
-				emptyMessage.className = 'list-group-item bg-dark text-white';
+				emptyMessage.className = 'list-group-item';
 				emptyMessage.textContent = 'Queue is empty';
 				this.queueList.appendChild(emptyMessage);
 				this.updateCurrentlyPlaying(null);
@@ -673,7 +677,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 			this.queue.forEach((song, index) => {
 				const li = document.createElement('li');
-				li.className = `list-group-item bg-dark text-white d-flex align-items-center ${index === this.currentIndex ? 'active' : ''}`;
+				li.className = `list-group-item d-flex align-items-center ${index === this.currentIndex ? 'active' : ''}`;
 
 				const img = document.createElement('img');
 				img.src = this.coverUrl(song, 'thumbnail');
@@ -684,9 +688,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
 				const info = document.createElement('div');
 				info.className = 'flex-grow-1';
+				info.style.minWidth = '0';
+				// Title truncated on its own so the HD badge stays visible after it
 				const titleDiv = document.createElement('div');
-				titleDiv.className = 'text-truncate';
-				titleDiv.appendChild(this.createSongLink(song));
+				titleDiv.className = 'd-flex align-items-center';
+				const titleText = document.createElement('span');
+				titleText.className = 'text-truncate';
+				titleText.appendChild(this.createSongLink(song));
+				titleDiv.appendChild(titleText);
+				const badge = Api.hdBadge(song);
+				if (badge) titleDiv.appendChild(badge);
 				const small = document.createElement('small');
 				small.style.color = 'rgb(200,200,200)';
 				if (song.artistIDs && song.artistIDs.length > 0) {

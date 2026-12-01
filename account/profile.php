@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 	<meta charset="UTF-8">
 	<title>Profile - BeatStream</title>
@@ -28,14 +28,16 @@
 							<div class="card-body">
 								<h4 class="card-title" id="profileUsername"></h4>
 								<p class="card-text" id="profileEmail"></p>
-								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/edit.php" class="btn btn-primary">Edit
-									Profile</a>
+								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/edit.php" class="btn btn-primary">
+									<i class="bi bi-pencil me-2"></i>
+									Edit Profile</a>
 							</div>
 						</div>
 						<div class="card mt-3 d-none" id="artistProfileCard">
 							<div class="card-body">
 								<h5 class="card-title">Your Artist profile:</h5>
-								<a href="#" id="artistProfileLink" class="btn btn-primary">View Artist Profile</a>
+								<a href="#" id="artistProfileLink" class="btn btn-primary"><i
+										class="bi bi-person me-2"></i>View Artist Profile</a>
 							</div>
 						</div>
 						<div class="card mt-3 d-none" id="becomeArtistCard">
@@ -43,8 +45,9 @@
 								<h5 class="card-title">Become an Artist</h5>
 								<p class="card-text">Create your artist profile to share your music with the
 									world.</p>
-								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/artist.php" class="btn btn-primary">Create
-									Artist Profile</a>
+								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/artist.php" class="btn btn-primary">
+									<i class="bi bi-plus-square me-2"></i>
+									Create Artist Profile</a>
 							</div>
 						</div>
 						<div class="card mt-3" id="apiKeyCard">
@@ -53,7 +56,8 @@
 									<h5 class="card-title mb-0">API Keys</h5>
 									<button class="btn btn-sm btn-outline-secondary" type="button" id="apiKeyToggle"
 											data-bs-toggle="collapse" data-bs-target="#apiKeySection"
-											aria-expanded="false" aria-controls="apiKeySection">Show
+											aria-expanded="false" aria-controls="apiKeySection">
+										<i class="bi bi-eye me-2"></i>Show
 									</button>
 								</div>
 								<div class="collapse" id="apiKeySection">
@@ -75,7 +79,8 @@
 											<input class="form-check-input" type="checkbox" id="apiKeyAdminAccess">
 											<label class="form-check-label" for="apiKeyAdminAccess">Admin access</label>
 										</div>
-										<button type="submit" class="btn btn-primary btn-sm mt-3">Create API Key
+										<button type="submit" class="btn btn-primary btn-sm mt-3"><i
+												class="bi bi-plus-square me-2"></i>Create API Key
 										</button>
 									</form>
 								</div>
@@ -87,13 +92,14 @@
 						<div class="d-flex justify-content-between align-items-center mb-3">
 							<h3>Your Playlists</h3>
 							<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/playlist.php" class="btn btn-primary d-none"
-							   id="createPlaylistTop">Create New Playlist</a>
+							   id="createPlaylistTop"><i class="bi bi-plus-square me-2"></i>Create New Playlist</a>
 						</div>
 						<?php includeComponent('collection-card-templates.html'); ?>
 						<div id="profilePlaylistList" class="row g-3"></div>
 						<div class="text-center mt-3 d-none" id="createPlaylistBottom">
-							<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/playlist.php" class="btn btn-primary">Create
-								Your First Playlist</a>
+							<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/playlist.php" class="btn btn-primary">
+								<i class="bi bi-plus-square me-2"></i>
+								Create Your First Playlist</a>
 						</div>
 					</div>
 				</div>
@@ -159,12 +165,15 @@
 
 		neverExpires.addEventListener('change', () => expiresGroup.classList.toggle('d-none', neverExpires.checked));
 
+		/** Sets a button's content to an icon followed by a label (both are fixed strings, never user input) */
+		const setButtonContent = (button, icon, label) => button.innerHTML = `<i class="bi ${icon} me-2"></i>${label}`;
+
 		// Keys are only fetched once the section is opened for the first time
 		section.addEventListener('show.bs.collapse', () => {
-			toggle.textContent = 'Hide';
+			setButtonContent(toggle, 'bi-eye-crossed', 'Hide');
 			if (!loaded) loadKeys();
 		});
-		section.addEventListener('hide.bs.collapse', () => toggle.textContent = 'Show');
+		section.addEventListener('hide.bs.collapse', () => setButtonContent(toggle, 'bi-eye', 'Show'));
 
 		function showMessage(text, type = 'danger') {
 			message.textContent = text;
@@ -232,22 +241,25 @@
 			const revealButton = document.createElement('button');
 			revealButton.type = 'button';
 			revealButton.className = 'btn btn-sm btn-outline-secondary';
-			revealButton.textContent = revealed ? 'Hide' : 'Show';
+			const updateReveal = () => {
+				code.textContent = revealed ? key.apiKey : masked;
+				setButtonContent(revealButton, revealed ? 'bi-eye-crossed' : 'bi-eye', revealed ? 'Hide' : 'Show');
+			};
+			updateReveal();
 			revealButton.addEventListener('click', () => {
 				revealed = !revealed;
-				code.textContent = revealed ? key.apiKey : masked;
-				revealButton.textContent = revealed ? 'Hide' : 'Show';
+				updateReveal();
 			});
 
 			const copyButton = document.createElement('button');
 			copyButton.type = 'button';
 			copyButton.className = 'btn btn-sm btn-outline-secondary';
-			copyButton.textContent = 'Copy';
+			setButtonContent(copyButton, 'bi-copy', 'Copy');
 			copyButton.addEventListener('click', async () => {
 				try {
 					await navigator.clipboard.writeText(key.apiKey);
-					copyButton.textContent = 'Copied!';
-					setTimeout(() => copyButton.textContent = 'Copy', 1500);
+					setButtonContent(copyButton, 'bi-copy', 'Copied!');
+					setTimeout(() => setButtonContent(copyButton, 'bi-copy', 'Copy'), 1500);
 				} catch (error) {
 					showMessage('Copying failed, please copy the key manually.');
 				}
@@ -256,7 +268,7 @@
 			const deleteButton = document.createElement('button');
 			deleteButton.type = 'button';
 			deleteButton.className = 'btn btn-sm btn-outline-danger ms-auto';
-			deleteButton.textContent = 'Delete';
+			setButtonContent(deleteButton, 'bi-trash', 'Delete');
 			deleteButton.addEventListener('click', async () => {
 				if (!confirm('Delete this API key? Applications using it will stop working.')) return;
 				deleteButton.disabled = true;

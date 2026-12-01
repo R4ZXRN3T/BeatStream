@@ -1,43 +1,48 @@
-/* ===== MUSIC PLAYER ===== */
-:root {
-	--card-bg: #fff;
-	--primary-dark: #343a40;
-	--secondary-dark: #212529;
-	--border-color: #495057;
-	--text-muted: #6c757d;
-	--light-bg: #f8f9fa;
-	--sidebar-width: 220px;
-	--navbar-height: 67px;
-	--transition-fast: 0.2s ease;
-	--transition-normal: 0.3s ease;
-	--shadow-light: 0 2px 8px rgba(0, 0, 0, 0.1);
-	--shadow-medium: 0 4px 12px rgba(0, 0, 0, 0.3);
-	--shadow-heavy: 0 8px 32px rgba(0, 0, 0, 0.4);
+/*
+ * Music player (components/player.php, components/player.js): player bar, cover panel, queue panel and the blurred
+ * cover background. Uses the design tokens from mainStyle.css, which every page loads first.
+ */
+
+/* =========================
+   COVER BACKGROUND
+   The cover of the current song, blurred behind the whole page. player.js sets --player-bg and the player-bg class
+   on <body>; the background button in the player toggles player-bg-off.
+   ========================= */
+body::before,
+body::after {
+	content: "";
+	position: fixed;
+	inset: 0;
+	opacity: 0;
+	z-index: -1;
+	pointer-events: none;
+	transition: opacity 0.45s ease;
 }
 
-#musicPlayer {
-	background: linear-gradient(135deg, rgba(33, 37, 41, 0.8), rgba(52, 58, 64, 0.8)) !important;
-	backdrop-filter: blur(20px);
-	-webkit-backdrop-filter: blur(20px);
-	border-top: 1px solid rgba(255, 255, 255, 0.15);
-	box-shadow: var(--shadow-heavy);
-	padding: 0.75rem 0 !important;
-	transition: all var(--transition-normal);
+body::before {
+	background: var(--player-bg, none) no-repeat center / cover;
+	filter: blur(32px) brightness(0.45) saturate(0.95);
+	transform: scale(1.06);
 }
 
-#playerCoverLarge {
-	width: 250px !important;
-	height: 250px !important;
-	object-fit: cover !important;
-	border-radius: 8px !important;
-	box-shadow: #000000 10px 10px 30px;
+/* Dark overlay so the text stays legible */
+body::after {
+	background: rgba(0, 0, 0, 0.25);
 }
 
-#coverPanel h6, #coverPanel small {
-	text-align: center;
-	color: #fff;
+body.player-bg::before,
+body.player-bg::after {
+	opacity: 1;
 }
 
+body.player-bg.player-bg-off::before,
+body.player-bg.player-bg-off::after {
+	opacity: 0;
+}
+
+/* =========================
+   COVER PANEL (large cover, bottom left)
+   ========================= */
 #coverPanel {
 	left: 20px;
 	bottom: 115px;
@@ -50,53 +55,85 @@
 	transition: opacity var(--transition-normal);
 }
 
-/* Player elements */
+#playerCoverLarge {
+	width: 250px;
+	height: 250px;
+	object-fit: cover;
+	border-radius: 8px;
+	box-shadow: #000 10px 10px 30px;
+}
+
+/* =========================
+   PLAYER BAR
+   ========================= */
+#musicPlayer {
+	background: linear-gradient(135deg, rgba(24, 24, 24, 0.2), rgba(35, 39, 43, 0.2));
+	backdrop-filter: blur(20px);
+	-webkit-backdrop-filter: blur(20px);
+	border-top: 1px solid rgba(255, 255, 255, 0.1);
+	box-shadow: var(--shadow-heavy);
+	padding: 0.75rem 0;
+	transition: all var(--transition-normal);
+}
+
+/* --- Song info --- */
 #playerCoverSmall {
-	border-radius: 6px !important;
+	width: 64px;
+	height: 64px;
+	object-fit: cover;
+	border-radius: 6px;
 	box-shadow: var(--shadow-light);
+	margin: 3px 20px 3px 8px;
 	transition: transform var(--transition-normal);
-	width: 64px !important;
-	height: 64px !important;
-	object-fit: cover !important;
-	margin: 3px 20px 3px 8px !important;
 }
 
 #playerTitle {
-	font-weight: 600 !important;
-	font-size: 1rem !important;
-	color: #ffffff !important;
+	font-weight: 600;
+	font-size: 1rem;
+	color: var(--color-text-strong);
 	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-	margin-bottom: 0.1rem !important;
-	line-height: 1.2 !important;
+	margin-bottom: 0.1rem;
+	line-height: 1.2;
 }
 
 #playerArtist {
 	font-size: 1rem;
-	color: #93a8ad !important;
+	color: #93a8ad;
 	font-weight: 500;
-	line-height: 1.2 !important;
+	line-height: 1.2;
 }
 
-/* Player controls */
+/* Liked Music toggle next to the song info */
+#musicPlayer .player-like-btn {
+	color: var(--color-text-strong);
+	font-size: 1.1rem;
+	padding: 0.25rem 0.4rem;
+}
+
+#musicPlayer .player-like-btn:not(.liked):hover {
+	color: #adb5bd;
+}
+
+#musicPlayer .player-like-btn.liked,
+#musicPlayer .player-like-btn.liked:hover {
+	color: var(--color-liked);
+}
+
+/* --- Playback controls --- */
 .controls {
-	display: flex !important;
-	align-items: center !important;
-	justify-content: center !important;
-	gap: 0.5rem !important;
+	gap: 0.5rem;
 }
 
 .controls .btn {
-	width: 35px !important;
-	height: 35px !important;
-	border-radius: 50% !important;
-	display: flex !important;
-	align-items: center !important;
-	justify-content: center !important;
-	transition: all var(--transition-normal) !important;
-	border: 2px solid transparent !important;
-	position: relative !important;
-	overflow: hidden !important;
-	flex-shrink: 0 !important;
+	width: 35px;
+	height: 35px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	position: relative;
+	overflow: hidden;
+	flex-shrink: 0;
+	transition: all var(--transition-normal);
 }
 
 .controls .btn:hover {
@@ -104,64 +141,65 @@
 	box-shadow: var(--shadow-medium);
 }
 
+.controls .btn:active {
+	animation: pulse 0.2s ease;
+}
+
+@keyframes pulse {
+	0%, 100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.05);
+	}
+}
+
+#prevBtn,
+#nextBtn {
+	background: rgba(255, 255, 255, 0.1);
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	color: var(--color-text-strong);
+}
+
+#prevBtn:hover,
+#nextBtn:hover {
+	background: rgba(255, 255, 255, 0.2);
+	border-color: rgba(255, 255, 255, 0.4);
+}
+
 #playPauseBtn {
-	background: linear-gradient(135deg, #007bff, #0056b3) !important;
-	border: none !important;
-	width: 40px !important;
-	height: 40px !important;
+	width: 40px;
+	height: 40px;
+	background: linear-gradient(135deg, #007bff, #0056b3);
+	border: none;
+	color: var(--color-text-strong);
 	box-shadow: 0 4px 15px rgba(0, 123, 255, 0.4);
 }
 
 #playPauseBtn:hover {
-	background: linear-gradient(135deg, #0056b3, #004085) !important;
+	background: linear-gradient(135deg, #0056b3, #004085);
 	box-shadow: 0 6px 20px rgba(0, 123, 255, 0.6);
 }
 
-#prevBtn, #nextBtn {
-	background: rgba(255, 255, 255, 0.1) !important;
-	border: 1px solid rgba(255, 255, 255, 0.2) !important;
-	color: white !important;
-}
-
-#prevBtn:hover, #nextBtn:hover {
-	background: rgba(255, 255, 255, 0.2) !important;
-	border-color: rgba(255, 255, 255, 0.4) !important;
-}
-
-#queueBtn {
-	background: rgba(0, 0, 0, 0) !important;
-	border: 1px solid rgba(0, 0, 0, 0) !important;
-	color: rgba(255, 255, 255, 0.9) !important;
-	margin-left: 30px !important;
-	width: auto !important;
-	height: auto !important;
-	font-size: 1.3rem;
-	transition: all var(--transition-normal) !important;
-}
-
-#queueBtn:hover {
-	background: rgba(255, 255, 255, 0.15) !important;
-	border-color: rgba(255, 255, 255, 0.3) !important;
-}
-
-/* Progress bar */
-.progress {
-	background-color: rgba(255, 255, 255, 0.2) !important;
-	border-radius: 10px !important;
-	height: 6px !important;
-	overflow: hidden !important;
+/* --- Progress bar --- */
+#musicPlayer .progress {
+	height: 6px;
+	background-color: rgba(255, 255, 255, 0.2);
+	border-radius: var(--radius);
 	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+	cursor: pointer;
 }
 
-.progress-bar {
-	background: linear-gradient(90deg, #007bff, #28a745) !important;
-	border-radius: 10px !important;
-	transition: width 0.1s ease !important;
-	position: relative !important;
-	pointer-events: none !important;
+#progressBar {
+	position: relative;
+	background: linear-gradient(90deg, #007bff, #28a745);
+	border-radius: var(--radius);
+	transition: width 0.1s ease;
+	pointer-events: none;
 }
 
-.progress-bar::after {
+/* Knob, shown while hovering the bar */
+#progressBar::after {
 	content: '';
 	position: absolute;
 	top: 50%;
@@ -174,44 +212,80 @@
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 	opacity: 0;
 	transition: opacity var(--transition-fast);
-	pointer-events: none !important;
+	pointer-events: none;
 }
 
-.progress:hover .progress-bar::after {
+#musicPlayer .progress:hover #progressBar::after {
 	opacity: 1;
 }
 
-/* Time display */
-#currentTime, #totalTime {
-	color: rgba(255, 255, 255, 0.8) !important;
-	font-size: 0.75rem !important;
-	font-weight: 500 !important;
+#currentTime,
+#totalTime {
+	color: rgba(255, 255, 255, 0.8);
+	font-size: 0.75rem;
+	font-weight: 500;
 	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-/* Volume control */
-.volume-container {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
+/* --- Queue, background and menu buttons --- */
+#musicPlayer .player-icon-btn {
+	background: transparent;
+	border: 1px solid transparent;
+	color: rgba(255, 255, 255, 0.9);
+	font-size: 1.3rem;
+	transition: all var(--transition-normal);
 }
 
+#musicPlayer .player-icon-btn:hover {
+	background: rgba(255, 255, 255, 0.15);
+	border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Toggle buttons (aria-pressed) look dimmed while off */
+#musicPlayer .player-icon-btn[aria-pressed="false"] {
+	color: rgba(255, 255, 255, 0.4);
+}
+
+#queueBtn {
+	margin-left: 30px;
+}
+
+/* Player-level three-dot menu (see addMenuContent.js), always visible, opens above the button */
+#playerMenuContainer {
+	position: relative;
+}
+
+#playerMenuContainer .song-menu-btn {
+	opacity: 1;
+}
+
+#playerMenuContainer .song-dropdown-menu {
+	position: absolute;
+	bottom: 100%;
+	right: 0;
+	top: auto;
+	margin-bottom: 4px;
+	z-index: 1100; /* above the player */
+}
+
+/* --- Volume --- */
 #volumeIcon {
-	color: rgba(255, 255, 255, 0.9) !important;
-	cursor: pointer !important;
-	transition: color var(--transition-normal) !important;
-	font-size: 1.1rem !important;
+	color: rgba(255, 255, 255, 0.9);
+	cursor: pointer;
+	font-size: 1.1rem;
+	transition: color var(--transition-normal);
 }
 
 #volumeIcon:hover {
-	color: #007bff !important;
+	color: #007bff;
 }
 
 #volumeControl {
-	accent-color: #007bff !important;
-	background: rgba(255, 255, 255, 0.2) !important;
-	border-radius: 10px !important;
-	height: 4px !important;
+	width: 100px;
+	height: 4px;
+	accent-color: #007bff;
+	background: rgba(255, 255, 255, 0.2);
+	border-radius: var(--radius);
 }
 
 #volumeControl::-webkit-slider-thumb {
@@ -229,76 +303,86 @@
 	transform: scale(1.2);
 }
 
-/* three dot menu */
-#playerMenuContainer .song-dropdown-menu,
-.player-menu-container .song-dropdown-menu {
-	position: absolute;
-	bottom: 100%; /* place menu above the button */
-	right: 0; /* align to right edge */
-	top: auto; /* cancel any top from other rules */
-	margin-bottom: 4px; /* small gap between button and menu */
-	z-index: 1100; /* above the player */
-	opacity: 1 !important;
-}
-
-#playerMenuContainer,
-.player-menu-container {
-	position: relative;
-}
-
-#musicPlayer #playerMenuContainer .song-menu-btn {
-	opacity: 1 !important;
-}
-
-/* Queue panel */
+/* =========================
+   QUEUE PANEL
+   ========================= */
 #queuePanel {
-	position: fixed !important;
-	bottom: 105px !important;
-	right: 5px !important;
-	width: 600px !important;
-	max-width: calc(100vw - 40px) !important;
-	max-height: 400px !important;
-	overflow-y: auto !important;
-	z-index: 1050 !important;
-	background: linear-gradient(135deg, rgba(33, 37, 41, 0.95), rgba(52, 58, 64, 0.95)) !important;
-	backdrop-filter: blur(20px) !important;
-	-webkit-backdrop-filter: blur(20px) !important;
-	border: 1px solid rgba(255, 255, 255, 0.1) !important;
-	border-radius: 12px !important;
-	box-shadow: var(--shadow-heavy) !important;
+	bottom: 105px;
+	right: 5px;
+	width: 600px;
+	max-width: calc(100vw - 40px);
+	max-height: 400px;
+	overflow-y: auto;
+	z-index: 1050;
+	background: linear-gradient(135deg, rgba(24, 24, 24, 0.2), rgba(35, 39, 43, 0.2));
+	backdrop-filter: blur(20px);
+	-webkit-backdrop-filter: blur(20px);
+	border: 1px solid rgba(255, 255, 255, 0.05);
+	border-radius: 12px;
+	box-shadow: var(--shadow-heavy);
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.02);
 }
 
-/* Responsive positioning for smaller screens */
-@media (max-width: 768px) {
-	#queuePanel {
-		bottom: 70px !important;
-		right: 10px !important;
-		left: 10px !important;
-		width: auto !important;
-		max-width: none !important;
-	}
+#queuePanel h6 {
+	color: var(--color-text-strong);
+	font-weight: 600;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-/* Custom scrollbar for queue panel */
+#clearQueueBtn {
+	background: rgba(220, 53, 69, 0.2);
+	border: 1px solid rgba(220, 53, 69, 0.4);
+	color: #dc3545;
+	border-radius: 6px;
+	transition: all var(--transition-normal);
+}
+
+#clearQueueBtn:hover {
+	background: rgba(220, 53, 69, 0.3);
+	border-color: #dc3545;
+	color: white;
+}
+
+#queueList .list-group-item {
+	color: var(--color-text-strong);
+	background-color: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 8px;
+	margin-bottom: 0.25rem;
+	transition: all var(--transition-normal);
+}
+
+#queueList .list-group-item:hover {
+	background-color: rgba(255, 255, 255, 0.1);
+	transform: translateX(4px);
+}
+
+#queueList .list-group-item.active {
+	background: linear-gradient(135deg, rgba(0, 123, 255, 0.3), rgba(0, 86, 179, 0.3));
+	border-color: rgba(0, 123, 255, 0.5);
+}
+
+/* Scrollbar in Chromium/Safari (Firefox uses scrollbar-color above) */
 #queuePanel::-webkit-scrollbar {
 	width: 8px;
 }
 
 #queuePanel::-webkit-scrollbar-track {
-	background: rgba(255, 255, 255, 0.05);
-	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.02);
+	border-radius: var(--radius);
 	margin: 8px 0;
 }
 
 #queuePanel::-webkit-scrollbar-thumb {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.15));
-	border-radius: 10px;
-	border: 1px solid rgba(255, 255, 255, 0.1);
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1));
+	border-radius: var(--radius);
+	border: 1px solid rgba(255, 255, 255, 0.05);
 	transition: background var(--transition-fast);
 }
 
 #queuePanel::-webkit-scrollbar-thumb:hover {
-	background: linear-gradient(180deg, rgba(0, 123, 255, 0.6), rgba(0, 86, 179, 0.4));
+	background: linear-gradient(180deg, rgba(0, 123, 255, 0.5), rgba(0, 86, 179, 0.3));
 	border-color: rgba(0, 123, 255, 0.3);
 }
 
@@ -306,77 +390,31 @@
 	background: transparent;
 }
 
-#queuePanel h6 {
-	color: white !important;
-	font-weight: 600 !important;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-#clearQueueBtn {
-	background: rgba(220, 53, 69, 0.2) !important;
-	border: 1px solid rgba(220, 53, 69, 0.4) !important;
-	color: #dc3545 !important;
-	border-radius: 6px !important;
-	transition: all var(--transition-normal) !important;
-}
-
-#clearQueueBtn:hover {
-	background: rgba(220, 53, 69, 0.3) !important;
-	border-color: #dc3545 !important;
-	color: white !important;
-}
-
-#queueList .list-group-item {
-	background-color: rgba(255, 255, 255, 0.05) !important;
-	border: 1px solid rgba(255, 255, 255, 0.1) !important;
-	border-radius: 8px !important;
-	margin-bottom: 0.25rem !important;
-	transition: all var(--transition-normal) !important;
-}
-
-#queueList .list-group-item:hover {
-	background-color: rgba(255, 255, 255, 0.1) !important;
-	transform: translateX(4px);
-}
-
-#queueList .list-group-item.active {
-	background: linear-gradient(135deg, rgba(0, 123, 255, 0.3), rgba(0, 86, 179, 0.3)) !important;
-	border-color: rgba(0, 123, 255, 0.5) !important;
-}
-
-/* Dark mode music player */
-body.dark-mode #musicPlayer {
-	background: linear-gradient(135deg, rgba(24, 24, 24, 0.2), rgba(35, 39, 43, 0.2)) !important;
-	border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-body.dark-mode #queuePanel {
-	background: linear-gradient(135deg, rgba(24, 24, 24, 0.2), rgba(35, 39, 43, 0.2)) !important;
-	border-color: rgba(255, 255, 255, 0.05) !important;
-}
-
-/* Dark mode scrollbar adjustments */
-body.dark-mode #queuePanel::-webkit-scrollbar-track {
-	background: rgba(255, 255, 255, 0.02);
-}
-
-body.dark-mode #queuePanel::-webkit-scrollbar-thumb {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1));
-	border-color: rgba(255, 255, 255, 0.05);
-}
-
-body.dark-mode #queuePanel::-webkit-scrollbar-thumb:hover {
-	background: linear-gradient(180deg, rgba(0, 123, 255, 0.5), rgba(0, 86, 179, 0.3));
-}
-
-/* Firefox scrollbar styling */
-@supports (scrollbar-width: thin) {
-	#queuePanel {
-		scrollbar-width: thin;
-		scrollbar-color: rgba(255, 255, 255, 0.3) rgba(255, 255, 255, 0.05);
+/* =========================
+   RESPONSIVE
+   ========================= */
+@media (max-width: 768px) {
+	.controls .btn {
+		width: 32px;
+		height: 32px;
 	}
 
-	body.dark-mode #queuePanel {
-		scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.02);
+	#playPauseBtn {
+		width: 42px;
+		height: 42px;
+	}
+
+	#queuePanel {
+		bottom: 70px;
+		right: 10px;
+		left: 10px;
+		width: auto;
+		max-width: none;
+	}
+}
+
+@media (max-height: 680px) {
+	#coverPanel {
+		display: none;
 	}
 }

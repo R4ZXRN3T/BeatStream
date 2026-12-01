@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -81,7 +81,7 @@
   <td>${song.playcount}</td>
   <td>${song.audioID ?? ''}</td>
   <td>
-    <button class="btn btn-danger delete-song" type="button" data-song-id="${song.songID}">🗑️</button>
+    <button class="btn btn-danger delete-song" type="button" title="Delete" aria-label="Delete" data-song-id="${song.songID}"><i class="bi bi-trash"></i></button>
   </td>
 </tr>`;
 	}

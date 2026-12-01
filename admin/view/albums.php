@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -84,7 +84,7 @@
   <td>${e(album.labelName ?? '')}</td>
   <td>${e(album.catalogNumber ?? '')}</td>
   <td>
-    <button class="btn btn-danger delete-album" type="button" data-album-id="${album.albumID}">🗑️</button>
+    <button class="btn btn-danger delete-album" type="button" title="Delete" aria-label="Delete" data-album-id="${album.albumID}"><i class="bi bi-trash"></i></button>
   </td>
 </tr>`;
 	}
