@@ -159,12 +159,12 @@
 	const BASE = `${ROOT}/api/v1`;
 
 	const DEFAULT_IMAGES = {
-		song: '/assets/images/defaultSong.webp',
-		album: '/assets/images/defaultAlbum.webp',
-		playlist: '/assets/images/defaultPlaylist.webp',
-		artist: '/assets/images/defaultArtist.webp',
-		user: '/assets/images/defaultUser.webp',
-		label: '/assets/images/defaultAlbum.webp'
+		song: '/assets/images/defaultSong.svg',
+		album: '/assets/images/defaultAlbum.svg',
+		playlist: '/assets/images/defaultPlaylist.svg',
+		artist: '/assets/images/defaultArtist.svg',
+		user: '/assets/images/defaultUser.svg',
+		label: '/assets/images/defaultAlbum.svg'
 	};
 
 	class ApiError extends Error {
@@ -461,16 +461,16 @@
 		return `${BASE}/images/${encodeURIComponent(imageID)}?size=${encodeURIComponent(size)}`;
 	}
 
-	/** Cover of Liked Music in large views: the filled heart on a gradient. */
+	/** Cover of Liked Music: the filled heart on a gradient. */
 	const LIKED_MUSIC_COVER = '/assets/images/likedMusic.svg';
 
 	/**
-	 * Cover of a playlist. Liked Music has no image of its own and shows LIKED_MUSIC_COVER in the large size.
+	 * Cover of a playlist. Liked Music has no image of its own and always shows LIKED_MUSIC_COVER.
 	 * @param {Playlist} playlist
 	 * @param {'thumbnail'|'large'|'jpeg'|'original'} size
 	 */
 	function playlistImageUrl(playlist, size = 'thumbnail') {
-		if (playlist.kind === 'likes' && size === 'large') return ROOT + LIKED_MUSIC_COVER;
+		if (playlist.kind === 'likes') return ROOT + LIKED_MUSIC_COVER;
 		return imageUrl(playlist.imageID, size, 'playlist');
 	}
 

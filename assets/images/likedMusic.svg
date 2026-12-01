@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
-	<!-- Cover of the Liked Music playlist in large views, see Api.playlistImageUrl() in components/api.js.
+	<!-- Cover of the Liked Music playlist, see Api.playlistImageUrl() in components/api.js.
 	     The heart is the path of assets/icons/heart-fill.svg (Bootstrap Icons, MIT). -->
 	<defs>
 		<linearGradient id="likedMusicGradient" x1="0" y1="0" x2="1" y2="1">

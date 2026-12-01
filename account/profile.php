@@ -22,7 +22,7 @@
 					<!-- Profile Info -->
 					<div class="col-md-4">
 						<div class="card">
-							<img id="profileImage" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultUser.webp"
+							<img id="profileImage" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultUser.svg"
 								 class="card-img-top" alt="Profile Image"
 								 style="object-fit: cover; height: 300px; width: 100%;">
 							<div class="card-body">

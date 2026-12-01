@@ -36,7 +36,7 @@
 				<div class="container mt-4">
 					<div class="row">
 						<div class="col-md-4 text-center">
-							<img id="playlist-image" src="../assets/images/defaultPlaylist.webp"
+							<img id="playlist-image" src="../assets/images/defaultPlaylist.svg"
 								 class="img-fluid rounded shadow" alt="" style="max-width: 300px;">
 						</div>
 						<div class="col-md-8">
