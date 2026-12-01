@@ -8,10 +8,10 @@ includeObject(ObjectType::ARTIST);
 /** @extends BaseController<Artist> */
 class ArtistController extends BaseController
 {
-	protected const TABLE = "artist";
-	protected const ID = "artistID";
-	public const DEFAULT_SORT = "name";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "artist";
+	protected const string ID = "artistID";
+	public const string DEFAULT_SORT = "name";
+	public const array SORT_COLUMNS = [
 		"artistid" => "artist.artistID",
 		"name" => "artist.name",
 		"activesince" => "artist.activeSince",
@@ -42,11 +42,6 @@ class ArtistController extends BaseController
 			);
 		}
 		return $artists;
-	}
-
-	public static function getArtistByID(string $artistID): ?Artist
-	{
-		return self::getByID($artistID);
 	}
 
 	/**

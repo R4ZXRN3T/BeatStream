@@ -5,20 +5,20 @@ includeObject(ObjectType::IMAGE);
 
 class ImageController
 {
-	private const LARGE_SIZE = 640;
-	private const THUMBNAIL_SIZE = 80;
-	private const ORIGINAL_MAX_SIZE = 9000;
-	private const JPEG_MAX_SIZE = 640;
-	private const WEBP_QUALITY = 80;
-	private const JPEG_QUALITY = 90;
+	private const int LARGE_SIZE = 640;
+	private const int THUMBNAIL_SIZE = 80;
+	private const int ORIGINAL_MAX_SIZE = 9000;
+	private const int JPEG_MAX_SIZE = 640;
+	private const int WEBP_QUALITY = 80;
+	private const int JPEG_QUALITY = 90;
 	/**
 	 * Lossless original. Adaptive row filtering ("all") matters far more than the zlib level: on real covers level 2
 	 * with filtering is as fast as libvips' default (level 6, no filtering) and ~8% smaller, higher levels gain <2%.
 	 */
-	private const PNG_OPTIONS = 'compression=2,filter=all';
+	private const string PNG_OPTIONS = 'compression=2,filter=all';
 
 	/** Every table that references image.imageID. */
-	private const REFERENCING_TABLES = ['song', 'album', 'users', 'playlist', 'artist', 'label'];
+	private const array REFERENCING_TABLES = ['song', 'album', 'users', 'playlist', 'artist', 'label'];
 
 	public static function idExists(string $imageID): bool
 	{
@@ -272,8 +272,8 @@ class ImageController
 	{
 		if ($imageID === null) return false;
 
-		foreach (self::REFERENCING_TABLES as $table) {
-			if (Database::fetchOne("SELECT 1 FROM $table WHERE imageID = ? LIMIT 1", [$imageID]) !== null) return false;
+		if (array_any(self::REFERENCING_TABLES, fn($table) => Database::fetchOne("SELECT 1 FROM $table WHERE imageID = ? LIMIT 1", [$imageID]) !== null)) {
+			return false;
 		}
 
 		$image = self::getImage($imageID);
@@ -291,7 +291,10 @@ class ImageController
 	{
 		$distance = 0;
 		foreach (str_split(hex2bin($hash1) ^ hex2bin($hash2)) as $char) {
-			$distance += substr_count(decbin(ord($char)), "1");
+			$distance += $char
+					|> ord(...)
+					|> decbin(...)
+					|> (fn($x) => substr_count($x, "1"));
 		}
 		return $distance;
 	}

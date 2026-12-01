@@ -114,6 +114,27 @@
  */
 
 /**
+ * State of one scrobbling service in GET /integrations.
+ * @typedef {Object} IntegrationState
+ * @property {boolean} available whether the server supports it (secret key, Last.fm API key)
+ * @property {boolean} connected
+ * @property {?string} remoteUsername user name at the service
+ * @property {boolean} isEnabled
+ * @property {?string} lastError last failed submission, cleared by the next successful one
+ * @property {?string} lastErrorAt 'YYYY-MM-DD HH:MM:SS'
+ * @property {?string} connectedAt 'YYYY-MM-DD HH:MM:SS'
+ */
+
+/**
+ * GET /integrations
+ * @typedef {Object} Integrations
+ * @property {boolean} available false if the server has no BEATSTREAM_SECRET_KEY
+ * @property {IntegrationState & {apiUrl: ?string, defaultApiUrl: string, allowedHosts: ?string[]}} listenbrainz
+ *     allowedHosts: ListenBrainz servers users may use, null = any
+ * @property {IntegrationState} lastfm
+ */
+
+/**
  * GET /songs/{id}/album
  * @typedef {Object} SongAlbum
  * @property {Album} album
@@ -159,12 +180,12 @@
 	const BASE = `${ROOT}/api/v1`;
 
 	const DEFAULT_IMAGES = {
-		song: '/assets/images/defaultSong.webp',
-		album: '/assets/images/defaultAlbum.webp',
-		playlist: '/assets/images/defaultPlaylist.webp',
-		artist: '/assets/images/defaultArtist.webp',
-		user: '/assets/images/defaultUser.webp',
-		label: '/assets/images/defaultAlbum.webp'
+		song: '/assets/images/defaultSong.svg',
+		album: '/assets/images/defaultAlbum.svg',
+		playlist: '/assets/images/defaultPlaylist.svg',
+		artist: '/assets/images/defaultArtist.svg',
+		user: '/assets/images/defaultUser.svg',
+		label: '/assets/images/defaultAlbum.svg'
 	};
 
 	class ApiError extends Error {
@@ -217,6 +238,9 @@
 	/**
 	 * Sends one chunk, retrying network errors and server errors with a growing pause.
 	 * XMLHttpRequest instead of fetch() because only it reports the upload progress.
+	 * @param uploadID
+	 * @param index
+	 * @param blob
 	 * @param {function(number): void} onProgress bytes of this chunk sent so far
 	 */
 	function sendChunk(uploadID, index, blob, onProgress) {
@@ -461,16 +485,16 @@
 		return `${BASE}/images/${encodeURIComponent(imageID)}?size=${encodeURIComponent(size)}`;
 	}
 
-	/** Cover of Liked Music in large views: the filled heart on a gradient. */
+	/** Cover of Liked Music: the filled heart on a gradient. */
 	const LIKED_MUSIC_COVER = '/assets/images/likedMusic.svg';
 
 	/**
-	 * Cover of a playlist. Liked Music has no image of its own and shows LIKED_MUSIC_COVER in the large size.
+	 * Cover of a playlist. Liked Music has no image of its own and always shows LIKED_MUSIC_COVER.
 	 * @param {Playlist} playlist
 	 * @param {'thumbnail'|'large'|'jpeg'|'original'} size
 	 */
 	function playlistImageUrl(playlist, size = 'thumbnail') {
-		if (playlist.kind === 'likes' && size === 'large') return ROOT + LIKED_MUSIC_COVER;
+		if (playlist.kind === 'likes') return ROOT + LIKED_MUSIC_COVER;
 		return imageUrl(playlist.imageID, size, 'playlist');
 	}
 
@@ -511,12 +535,45 @@
 	/** Values saved before the qualities existed. */
 	const OLD_AUDIO_FORMATS = {flac: 'flac-max', opus: 'opus-high'};
 
-	/** Preferred format from the top bar selector, one of AUDIO_FORMATS. */
+	/*
+	 * Playback preferences of this browser (localStorage), changed from the top bar / player and the settings page.
+	 * Changes are announced with the events 'audioFormatChanged' ({format}) and 'coverBackgroundChanged' ({enabled}),
+	 * also when another tab changed them.
+	 */
+
+	/** Preferred streaming format, one of AUDIO_FORMATS. */
 	function audioFormat() {
 		const saved = localStorage.getItem('audioFormat');
 		const format = OLD_AUDIO_FORMATS[saved] ?? saved;
 		return AUDIO_FORMATS.includes(format) ? format : DEFAULT_AUDIO_FORMAT;
 	}
+
+	/** @param {string} format one of AUDIO_FORMATS */
+	function setAudioFormat(format) {
+		if (!AUDIO_FORMATS.includes(format) || format === localStorage.getItem('audioFormat')) return;
+		localStorage.setItem('audioFormat', format);
+		document.dispatchEvent(new CustomEvent('audioFormatChanged', {detail: {format}}));
+	}
+
+	/** Whether the blurred cover of the current song is shown behind the page (see playerStyle.css). */
+	function coverBackground() {
+		return localStorage.getItem('playerCoverBackground') !== 'off';
+	}
+
+	/** @param {boolean} enabled */
+	function setCoverBackground(enabled) {
+		localStorage.setItem('playerCoverBackground', enabled ? 'on' : 'off');
+		document.dispatchEvent(new CustomEvent('coverBackgroundChanged', {detail: {enabled}}));
+	}
+
+	// Changes from other tabs
+	window.addEventListener('storage', event => {
+		if (event.key === 'audioFormat') {
+			document.dispatchEvent(new CustomEvent('audioFormatChanged', {detail: {format: audioFormat()}}));
+		} else if (event.key === 'playerCoverBackground') {
+			document.dispatchEvent(new CustomEvent('coverBackgroundChanged', {detail: {enabled: coverBackground()}}));
+		}
+	});
 
 	function audioUrl(audioID, format = audioFormat()) {
 		if (audioID === null || audioID === undefined) return null;
@@ -614,6 +671,12 @@
 		 * @param {FormData|object} [body]
 		 * @returns {Promise<any>}
 		 */
+		put: (path, body) => request('PUT', path, {body: body ?? {}}),
+		/**
+		 * @param {string} path
+		 * @param {FormData|object} [body]
+		 * @returns {Promise<any>}
+		 */
 		del: (path, body) => request('DELETE', path, {body: body ?? null}),
 		me,
 		requireAccess,
@@ -621,9 +684,11 @@
 		imageUrl,
 		playlistImageUrl,
 		imageDownloadUrl,
-		isHiRes,
 		hdBadge,
 		audioFormat,
+		setAudioFormat,
+		coverBackground,
+		setCoverBackground,
 		audioUrl,
 		audioDownloadUrl,
 		escapeHtml,

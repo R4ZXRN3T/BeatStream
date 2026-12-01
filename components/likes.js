@@ -123,5 +123,5 @@
 		void load();
 	}
 
-	window.Likes = {load, isLiked, setLiked, toggle, bind, refreshButtons};
+	window.Likes = {load, toggle, bind};
 })(window);

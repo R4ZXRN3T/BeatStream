@@ -11,17 +11,17 @@ includeObject(ObjectType::AUDIO);
  */
 class Converter
 {
-	private const ALLOWED_EXTENSIONS = [
+	private const array ALLOWED_EXTENSIONS = [
 		'wav', 'flac', 'ape', 'wv', 'tta', 'aiff', 'aif', 'au', 'snd', 'caf', 'w64', 'rf64', 'bwf', 'tak', 'als',
 		'mp3', 'aac', 'm4a', 'ogg', 'oga', 'opus', 'wma', 'ac3', 'eac3', 'dts', 'amr', 'awb', 'gsm', 'qcp', 'evrc',
 		'mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ogv', '3gp', '3g2', 'asf', 'vob', 'ts', 'mts', 'm2ts',
 		'ra', 'rm', 'shn', 'mlp', 'truehd', 'atrac', 'vqf', 'spx', 'mka', 'mpc', 'mp2', 'mp1', 'mpga'
 	];
-	public const LOSSLESS_EXTENSIONS = ['wav', 'flac', 'caf', 'aiff', 'aif', 'ape', 'wv', 'tta', 'shn', 'pcm', 'au', 'snd', 'w64', 'rf64', 'bwf', 'tak', 'als'];
-	private const FLAC_COMPRESSION_LEVEL = 5;
+	public const array LOSSLESS_EXTENSIONS = ['wav', 'flac', 'caf', 'aiff', 'aif', 'ape', 'wv', 'tta', 'shn', 'pcm', 'au', 'snd', 'w64', 'rf64', 'bwf', 'tak', 'als'];
+	private const int FLAC_COMPRESSION_LEVEL = 5;
 	/** Limits of FLAC Normal. Originals that don't exceed them are not converted, FLAC Max is delivered instead. */
-	public const NORMAL_BIT_DEPTH = 16;
-	public const NORMAL_SAMPLE_RATE = 44100;
+	public const int NORMAL_BIT_DEPTH = 16;
+	public const int NORMAL_SAMPLE_RATE = 44100;
 
 	/**
 	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat in {DATA_DIR}/audio/.
@@ -136,10 +136,10 @@ class Converter
 	 */
 	public static function probe(string $path): array
 	{
-		$output = shell_exec(sprintf(
-			'ffprobe -v quiet -select_streams a:0 -show_entries stream=sample_rate,bits_per_raw_sample,bits_per_sample -of json %s',
-			escapeshellarg($path)
-		));
+		$output = $path
+				|> escapeshellarg(...)
+				|> (fn($x) => sprintf('ffprobe -v quiet -select_streams a:0 -show_entries stream=sample_rate,bits_per_raw_sample,bits_per_sample -of json %s', $x))
+				|> shell_exec(...);
 		$stream = json_decode((string)$output, true)['streams'][0] ?? [];
 
 		$bitDepth = (int)($stream['bits_per_raw_sample'] ?? 0) ?: (int)($stream['bits_per_sample'] ?? 0);

@@ -15,10 +15,10 @@ includeObject(ObjectType::PLAYLIST);
  */
 class PlaylistController extends BaseController
 {
-	protected const TABLE = "playlist";
-	protected const ID = "playlistID";
-	public const DEFAULT_SORT = "name";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "playlist";
+	protected const string ID = "playlistID";
+	public const string DEFAULT_SORT = "name";
+	public const array SORT_COLUMNS = [
 		"playlistid" => "playlist.playlistID",
 		"name" => "playlist.name",
 		"length" => "playlist.length",
@@ -26,13 +26,13 @@ class PlaylistController extends BaseController
 		"creatorid" => "playlist.creatorID",
 		"creatorname" => "sort_user.username",
 	];
-	protected const SORT_JOINS = "LEFT JOIN users sort_user ON sort_user.userID = playlist.creatorID";
+	protected const string SORT_JOINS = "LEFT JOIN users sort_user ON sort_user.userID = playlist.creatorID";
 
-	public const KIND_NORMAL = "normal";
-	public const KIND_LIKES = "likes";
+	public const string KIND_NORMAL = "normal";
+	public const string KIND_LIKES = "likes";
 	/** Can be used instead of the ID of the current user's Liked Music, e.g. /api/v1/playlists/LM or view/playlist.php?id=LM. */
-	public const LIKES_ALIAS = "LM";
-	public const LIKES_NAME = "Liked Music";
+	public const string LIKES_ALIAS = "LM";
+	public const string LIKES_NAME = "Liked Music";
 
 	public static function getPlaylistByID(string $playlistID): ?Playlist
 	{

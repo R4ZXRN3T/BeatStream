@@ -226,6 +226,8 @@ class BeatStreamApi {
 	/**
 	 * @param {object} [options] body (FormData or Blob, with contentType) or json (object sent as JSON)
 	 * @throws {Error & {status?: number}} status is missing for network errors
+	 * @param method
+	 * @param route
 	 */
 	async request(method, route, {query, body, json, contentType} = {}) {
 		const url = new URL(this.baseUrl + route);

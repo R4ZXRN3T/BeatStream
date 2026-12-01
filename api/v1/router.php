@@ -11,7 +11,7 @@ class Router
 	 * LM = the caller's Liked Music, e.g. /playlists/LM/songs (see PlaylistController::resolveID()).
 	 * Endpoints of other entities simply don't find an entity with that ID.
 	 */
-	public const PARAMETER_ALIASES = ['LM'];
+	public const array PARAMETER_ALIASES = ['LM'];
 
 	private array $routes = [];
 

@@ -1,17 +1,11 @@
 const audioSelector = document.getElementById('audioFormatSelector');
 
-// Api.audioFormat() also converts the values saved before the qualities existed ('flac', 'opus')
+// Shortcut for the setting on the settings page. Api.audioFormat() also converts the values saved before the
+// qualities existed ('flac', 'opus').
 audioSelector.value = Api.audioFormat();
-localStorage.setItem('audioFormat', audioSelector.value);
-
-audioSelector.onchange = function () {
-	localStorage.setItem('audioFormat', audioSelector.value);
-
-	// Trigger custom event for other parts of your app to listen to
-	document.dispatchEvent(new CustomEvent('audioFormatChanged', {
-		detail: {format: audioSelector.value}
-	}));
-};
+audioSelector.onchange = () => Api.setAudioFormat(audioSelector.value);
+// Changed on the settings page or in another tab
+document.addEventListener('audioFormatChanged', () => audioSelector.value = Api.audioFormat());
 
 Api.me().then(user => {
 	if (user === null) return;
@@ -34,6 +28,7 @@ Api.me().then(user => {
 				</button>
 				<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
 					<li><a class="dropdown-item" href="${Api.ROOT}/account/profile.php"><i class="bi bi-person me-2"></i>View Profile</a></li>
+					<li><a class="dropdown-item" href="${Api.ROOT}/account/settings.php"><i class="bi bi-gear me-2"></i>Settings</a></li>
 					<li><hr class="dropdown-divider"></li>
 					<li><a class="dropdown-item text-danger" href="${Api.ROOT}/account/logout.php"><i class="bi bi-box-arrow-right me-2"></i>Log Out</a></li>
 				</ul>`;

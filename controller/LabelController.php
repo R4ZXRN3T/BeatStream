@@ -8,10 +8,10 @@ includeObject(ObjectType::LABEL);
 /** @extends BaseController<Label> */
 class LabelController extends BaseController
 {
-	protected const TABLE = "label";
-	protected const ID = "labelID";
-	public const DEFAULT_SORT = "name";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "label";
+	protected const string ID = "labelID";
+	public const string DEFAULT_SORT = "name";
+	public const array SORT_COLUMNS = [
 		"labelid" => "label.labelID",
 		"name" => "label.name",
 	];
@@ -33,11 +33,6 @@ class LabelController extends BaseController
 			$labels[] = new Label((string)$row["labelID"], $row["name"] ?? "", self::nullableID($row["descriptionID"]), self::nullableID($row["imageID"]));
 		}
 		return $labels;
-	}
-
-	public static function getLabelByID(string $labelID): ?Label
-	{
-		return self::getByID($labelID);
 	}
 
 	/**

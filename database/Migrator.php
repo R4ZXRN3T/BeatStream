@@ -13,12 +13,12 @@ require_once dirname(__DIR__) . "/dbConnection.php";
  */
 final class Migrator
 {
-	public const TABLE = 'schema_migrations';
-	public const DIRECTORY = __DIR__ . '/migrations';
+	public const string TABLE = 'schema_migrations';
+	public const string DIRECTORY = __DIR__ . '/migrations';
 
-	private const FILE_PATTERN = '/^(\d+)_([A-Za-z0-9_\-]+)\.(sql|php)$/';
+	private const string FILE_PATTERN = '/^(\d+)_([A-Za-z0-9_\-]+)\.(sql|php)$/';
 	/** Arbitrary key for pg_advisory_lock(), the same for every BeatStream instance */
-	private const LOCK_KEY = 4_242_017_031;
+	private const int LOCK_KEY = 4_242_017_031;
 
 	/** @var callable(string): void */
 	private $log;
@@ -159,7 +159,7 @@ final class Migrator
 	public function available(): array
 	{
 		$files = scandir($this->directory);
-		if ($files === false) throw new RuntimeException("Migration directory {$this->directory} is not readable");
+		if ($files === false) throw new RuntimeException("Migration directory $this->directory is not readable");
 
 		$migrations = [];
 		foreach ($files as $file) {
@@ -186,7 +186,10 @@ final class Migrator
 	/** Line endings don't count, so a Windows checkout has the same checksums as the image. */
 	private static function checksum(string $path): string
 	{
-		return hash('sha256', str_replace("\r\n", "\n", file_get_contents($path)));
+		return $path
+				|> file_get_contents(...)
+				|> (fn($x) => str_replace("\r\n", "\n", $x))
+				|> (fn($x) => hash('sha256', $x));
 	}
 
 	private function createTable(): void

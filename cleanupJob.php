@@ -9,6 +9,9 @@
  *     (including their files).
  *  4) Deletes expired chunked uploads (UploadController).
  *  5) Runs the orphaned media file cleanup (tools/cleanup_media.php).
+ *  6) Deletes listens that were started but never completed (PlayController::LISTEN_EXPIRY_SECONDS).
+ *  7) Submits plays waiting for ListenBrainz/Last.fm whose next attempt is due (IntegrationController), only with
+ *     --apply. Users' own plays retry them too, run this regularly so they also go out when someone stops listening.
  *
  * Default is a dry run that only reports what would happen.
  *
@@ -36,6 +39,8 @@ includeController(ControllerType::ALBUM_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::AUDIO_CONTROLLER);
 includeController(ControllerType::UPLOAD_CONTROLLER);
+includeController(ControllerType::PLAY_CONTROLLER);
+includeController(ControllerType::INTEGRATION_CONTROLLER);
 require_once $GLOBALS['PROJECT_ROOT_DIR'] . '/tools/cleanup_media.php';
 
 $apply = false;
@@ -94,6 +99,24 @@ echo "$mode " . count($unusedImageIDs) . " unreferenced image(s) and " . count($
 echo "$mode " . UploadController::deleteExpired($apply) . " expired chunked upload(s)\n";
 
 $stats = cleanupMedia($apply);
+
+echo "$mode " . PlayController::deleteExpiredListens($apply) . " expired listen(s)
+";
+
+if ($apply) {
+	$scrobbles = ['sent' => 0, 'retry' => 0, 'dropped' => 0];
+	// In batches, until nothing is due anymore (failed entries are pushed into the future, so this ends)
+	do {
+		$batch = IntegrationController::processQueue();
+		foreach ($batch as $key => $count) $scrobbles[$key] += $count;
+	} while (array_sum($batch) > 0);
+	echo "Scrobbles: {$scrobbles['sent']} submitted, {$scrobbles['retry']} failed and will be retried, {$scrobbles['dropped']} given up
+";
+} else {
+	$queued = (int)Database::fetchOne("SELECT COUNT(*) AS n FROM scrobble_queue")['n'];
+	echo "Would submit the due ones of $queued queued scrobble(s)
+";
+}
 
 echo $apply ? "Cleanup job completed successfully.\n" : "Dry run finished, run with --apply to delete.\n";
 exit($stats['failed'] > 0 ? 2 : 0);

@@ -4,6 +4,8 @@
 		"ext-pdo_pgsql": "*",
 		"ext-fileinfo": "*",
 		"ext-zip": "*",
-		"james-heinrich/getid3": "*"
+		"james-heinrich/getid3": "*",
+		"ext-sodium": "*",
+		"ext-ctype": "*"
 	}
 }

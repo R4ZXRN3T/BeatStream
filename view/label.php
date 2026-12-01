@@ -34,7 +34,7 @@
 					<div class="container">
 						<div class="row align-items-center">
 							<div class="col-md-4 text-center">
-								<img id="label-image" src="../assets/images/defaultAlbum.webp" alt=""
+								<img id="label-image" src="../assets/images/defaultAlbum.svg" alt=""
 									 class="label-image mb-3">
 							</div>
 							<div class="col-md-8">

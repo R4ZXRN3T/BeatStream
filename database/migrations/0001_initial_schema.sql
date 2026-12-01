@@ -9,13 +9,11 @@
 -- IDs are 7 lowercase alphanumeric characters (Database::generateID()). PostgreSQL compares case-sensitively,
 -- so the CHECK constraints guarantee that lowercased user input (Database::normalizeID()) always matches.
 
-CREATE
-EXTENSION IF NOT EXISTS citext; -- case-insensitive username and email
+CREATE EXTENSION IF NOT EXISTS citext; -- case-insensitive username and email
 
 CREATE TABLE image
 (
-	imageID VARCHAR(7) PRIMARY KEY CHECK (imageID ~ '^[0-9a-z]{7}$'
-) ,
+	imageID           VARCHAR(7) PRIMARY KEY CHECK (imageID ~ '^[0-9a-z]{7}$'),
 	pHash             VARCHAR(255) NOT NULL,
 	sha256Hash        VARCHAR(255) NOT NULL,
 	largeName         VARCHAR(255),
@@ -27,12 +25,9 @@ CREATE INDEX image_sha256hash_idx ON image (sha256Hash);
 
 CREATE TABLE audio
 (
-	audioID VARCHAR(7) PRIMARY KEY CHECK (audioID ~ '^[0-9a-z]{7}$'
-) ,
-	bitDepth     INT,
-	sampleRate   INT,
-	-- One file per format, see AudioFormat in objects/Audio.php. flacFilename is the original quality (FLAC Max),
-	-- opusFilename Opus High. flacNormalFilename is NULL if the original already is 16 bit / 44.1 kHz or less.
+	audioID            VARCHAR(7) PRIMARY KEY CHECK (audioID ~ '^[0-9a-z]{7}$'),
+	bitDepth           INT,
+	sampleRate         INT,
 	flacFilename       VARCHAR(255),
 	flacNormalFilename VARCHAR(255),
 	opusFilename       VARCHAR(255),
@@ -42,23 +37,20 @@ CREATE TABLE audio
 
 CREATE TABLE lyrics
 (
-	lyricsID VARCHAR(7) PRIMARY KEY CHECK (lyricsID ~ '^[0-9a-z]{7}$'
-) ,
+	lyricsID VARCHAR(7) PRIMARY KEY CHECK (lyricsID ~ '^[0-9a-z]{7}$'),
 	content  TEXT NOT NULL
 );
 
 CREATE TABLE description
 (
-	descriptionID VARCHAR(7) PRIMARY KEY CHECK (descriptionID ~ '^[0-9a-z]{7}$'
-) ,
+	descriptionID VARCHAR(7) PRIMARY KEY CHECK (descriptionID ~ '^[0-9a-z]{7}$'),
 	content       TEXT NOT NULL
 );
 
 -- "user" is a reserved word in PostgreSQL
 CREATE TABLE users
 (
-	userID VARCHAR(7) PRIMARY KEY CHECK (userID ~ '^[0-9a-z]{7}$'
-) ,
+	userID       VARCHAR(7) PRIMARY KEY CHECK (userID ~ '^[0-9a-z]{7}$'),
 	username     CITEXT       NOT NULL UNIQUE,
 	email        CITEXT       NOT NULL UNIQUE,
 	userPassword VARCHAR(255) NOT NULL,
@@ -70,8 +62,7 @@ CREATE TABLE users
 
 CREATE TABLE label
 (
-	labelID VARCHAR(7) PRIMARY KEY CHECK (labelID ~ '^[0-9a-z]{7}$'
-) ,
+	labelID       VARCHAR(7) PRIMARY KEY CHECK (labelID ~ '^[0-9a-z]{7}$'),
 	name          VARCHAR(255),
 	descriptionID VARCHAR(7) REFERENCES description (descriptionID),
 	imageID       VARCHAR(7) REFERENCES image (imageID)
@@ -79,8 +70,7 @@ CREATE TABLE label
 
 CREATE TABLE song
 (
-	songID VARCHAR(7) PRIMARY KEY CHECK (songID ~ '^[0-9a-z]{7}$'
-) ,
+	songID      VARCHAR(7) PRIMARY KEY CHECK (songID ~ '^[0-9a-z]{7}$'),
 	title       VARCHAR(255) NOT NULL,
 	genre       VARCHAR(255),
 	releaseDate DATE,
@@ -95,8 +85,7 @@ CREATE INDEX song_imageid_idx ON song (imageID);
 
 CREATE TABLE album
 (
-	albumID VARCHAR(7) PRIMARY KEY CHECK (albumID ~ '^[0-9a-z]{7}$'
-) ,
+	albumID       VARCHAR(7) PRIMARY KEY CHECK (albumID ~ '^[0-9a-z]{7}$'),
 	title         VARCHAR(255),
 	length        INT,
 	duration      INT,
@@ -111,8 +100,7 @@ CREATE INDEX album_labelid_idx ON album (labelID);
 
 CREATE TABLE artist
 (
-	artistID VARCHAR(7) PRIMARY KEY CHECK (artistID ~ '^[0-9a-z]{7}$'
-) ,
+	artistID      VARCHAR(7) PRIMARY KEY CHECK (artistID ~ '^[0-9a-z]{7}$'),
 	name          VARCHAR(255) NOT NULL,
 	activeSince   DATE,
 	descriptionID VARCHAR(7) REFERENCES description (descriptionID),
@@ -123,13 +111,11 @@ CREATE INDEX artist_userid_idx ON artist (userID);
 
 CREATE TABLE playlist
 (
-	playlistID VARCHAR(7) PRIMARY KEY CHECK (playlistID ~ '^[0-9a-z]{7}$'
-) ,
+	playlistID VARCHAR(7) PRIMARY KEY CHECK (playlistID ~ '^[0-9a-z]{7}$'),
 	name       VARCHAR(255),
 	length     INT,
 	duration   INT,
 	isPublic   BOOLEAN     NOT NULL DEFAULT FALSE,
-	-- 'normal' or 'likes' (the user's Liked Music, created with the user, see PlaylistController)
 	kind       VARCHAR(16) NOT NULL DEFAULT 'normal',
 	imageID    VARCHAR(7) REFERENCES image (imageID),
 	creatorID  VARCHAR(7) REFERENCES users (userID),
@@ -137,7 +123,6 @@ CREATE TABLE playlist
 	CONSTRAINT playlist_likes_creator_check CHECK (kind <> 'likes' OR creatorID IS NOT NULL)
 );
 CREATE INDEX playlist_creatorid_idx ON playlist (creatorID);
--- At most one Liked Music playlist per user
 CREATE UNIQUE INDEX playlist_likes_creatorid_idx ON playlist (creatorID) WHERE kind = 'likes';
 
 CREATE TABLE releases_song
@@ -182,7 +167,6 @@ CREATE TABLE api_key
 	apiKey         VARCHAR(255) PRIMARY KEY,
 	userID         VARCHAR(7) REFERENCES users (userID),
 	canExpire      BOOLEAN      DEFAULT FALSE,
-	-- TIMESTAMP(0): no fractional seconds, so values keep the "Y-m-d H:i:s" format the PHP and JS code expect
 	expirationDate TIMESTAMP(0) DEFAULT (LOCALTIMESTAMP(0) + INTERVAL '30 days'),
 	adminAccess    BOOLEAN      DEFAULT FALSE
 );

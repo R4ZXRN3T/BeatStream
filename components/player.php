@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/icons/icons.css">
 
 <div id="coverPanel" class="position-fixed d-none">
-	<img id="playerCoverLarge" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.webp" alt="Song Cover"
+	<img id="playerCoverLarge" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.svg" alt="Song Cover"
 		 loading="lazy">
 </div>
 
@@ -13,7 +13,7 @@
 		<div class="row align-items-center">
 			<!-- Song Info -->
 			<div class="col-md-3 d-flex align-items-center">
-				<img id="playerCoverSmall" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.webp"
+				<img id="playerCoverSmall" src="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/images/defaultSong.svg"
 					 alt="Song Cover">
 				<div class="player-song-info">
 					<h6 id="playerTitle">No song selected</h6>
@@ -56,7 +56,7 @@
 						<button id="queueBtn" class="btn btn-sm player-icon-btn" title="Queue">
 							<i class="bi bi-music-note-list"></i>
 						</button>
-						<!-- Shows/hides the blurred cover behind the page, see setCoverBackground() in player.js -->
+						<!-- Shows/hides the blurred cover behind the page, see applyCoverBackground() in player.js -->
 						<button id="coverBgBtn" class="btn btn-sm player-icon-btn ms-1" aria-pressed="true"
 								title="Hide cover background">
 							<i class="bi bi-image"></i>

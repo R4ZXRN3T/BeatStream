@@ -12,6 +12,7 @@ $router->get('/songs/{id}', 'songs/get.php');
 $router->delete('/songs/{id}', 'songs/delete.php');
 $router->get('/songs/{id}/album', 'songs/album.php');
 $router->get('/songs/{id}/albums', 'songs/albums.php');
+$router->post('/songs/{id}/listen', 'songs/listen.php');
 $router->post('/songs/{id}/play', 'songs/play.php');
 
 // Albums
@@ -74,6 +75,14 @@ $router->patch('/auth/me', 'auth/update.php');
 $router->get('/api-keys', 'api_keys/list.php');
 $router->post('/api-keys', 'api_keys/create.php');
 $router->delete('/api-keys', 'api_keys/delete.php');
+
+// Scrobbling services (ListenBrainz, Last.fm), see IntegrationController
+$router->get('/integrations', 'integrations/list.php');
+$router->patch('/integrations', 'integrations/update.php');
+$router->delete('/integrations', 'integrations/delete.php');
+$router->put('/integrations/listenbrainz', 'integrations/listenbrainz.php');
+$router->get('/integrations/lastfm/authorize', 'integrations/lastfm_authorize.php');
+$router->put('/integrations/lastfm', 'integrations/lastfm.php');
 
 // Long texts (songs reference lyrics by lyricsID, albums/artists/labels descriptions by descriptionID)
 $router->get('/lyrics/{id}', 'lyrics/get.php');

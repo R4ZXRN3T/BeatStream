@@ -10,10 +10,10 @@ includeObject(ObjectType::ALBUM);
 /** @extends BaseController<Album> */
 class AlbumController extends BaseController
 {
-	protected const TABLE = "album";
-	protected const ID = "albumID";
-	public const DEFAULT_SORT = "title";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "album";
+	protected const string ID = "albumID";
+	public const string DEFAULT_SORT = "title";
+	public const array SORT_COLUMNS = [
 		"albumid" => "album.albumID",
 		"title" => "album.title",
 		"artistname" => "sort_artist.name",
@@ -25,18 +25,13 @@ class AlbumController extends BaseController
 		"catalognumber" => "album.catalogNumber",
 		"playcount" => PlayController::ALBUM_PLAYCOUNT_SQL,
 	];
-	protected const SORT_JOINS = "
+	protected const string SORT_JOINS = "
 		LEFT JOIN releases_album sort_ra ON sort_ra.albumID = album.albumID AND sort_ra.artistIndex = 0
 		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_ra.artistID
 		LEFT JOIN label sort_label ON sort_label.labelID = album.labelID";
-	protected const RANDOM_WHERE = "album.isSingle = FALSE";
+	protected const string RANDOM_WHERE = "album.isSingle = FALSE";
 	/** Earliest release first, albums without release date last. */
-	private const EARLIEST_FIRST = "(album.releaseDate IS NULL) ASC, album.releaseDate ASC, album.albumID ASC";
-
-	public static function getAlbumByID(string $albumID): ?Album
-	{
-		return self::getByID($albumID);
-	}
+	private const string EARLIEST_FIRST = "(album.releaseDate IS NULL) ASC, album.releaseDate ASC, album.albumID ASC";
 
 	/** @return Album[] */
 	public static function getArtistAlbums(string $artistID, ?string $sortBy = "releasedate", string $sortOrder = "DESC", ?int $limit = null, ?int $offset = null): array
@@ -179,10 +174,14 @@ class AlbumController extends BaseController
 				]
 			);
 
-			foreach (array_values(array_unique($album->getArtistIDs())) as $index => $artistID) {
+			foreach ($album->getArtistIDs()
+						 |> array_unique(...)
+						 |> array_values(...) as $index => $artistID) {
 				Database::execute("INSERT INTO releases_album (artistID, albumID, artistIndex) VALUES (?, ?, ?)", [$artistID, $albumID, $index]);
 			}
-			foreach (array_values(array_unique($album->getSongIDs())) as $index => $songID) {
+			foreach ($album->getSongIDs()
+						 |> array_unique(...)
+						 |> array_values(...) as $index => $songID) {
 				Database::execute("INSERT INTO in_album (songID, albumID, songIndex) VALUES (?, ?, ?)", [$songID, $albumID, $index]);
 			}
 

@@ -20,13 +20,13 @@ includeController(ControllerType::DATABASE);
 final class UploadController
 {
 	/** Largest file that can be uploaded (2 GiB: about 30 minutes of 24 bit / 192 kHz stereo as WAV) */
-	public const MAX_SIZE = 2 * 1024 ** 3;
+	public const int|float MAX_SIZE = 2 * 1024 ** 3;
 	/** Chunk size in MiB if BEATSTREAM_UPLOAD_CHUNK_SIZE is not set */
-	private const DEFAULT_CHUNK_SIZE_MIB = 32;
+	private const int DEFAULT_CHUNK_SIZE_MIB = 32;
 	/** Unfinished or unused uploads are deleted after a day without new chunks */
-	private const EXPIRY = 86400;
+	private const int EXPIRY = 86400;
 	/** Uploads a user may have at the same time, so nobody can fill the disk */
-	private const MAX_PER_USER = 10;
+	private const int MAX_PER_USER = 10;
 
 	/**
 	 * Starts an upload of a file with $size bytes.
@@ -36,7 +36,10 @@ final class UploadController
 	public static function create(string $userID, string $name, int $size): array
 	{
 		// File name of the original, only used for its extension (see Converter::uploadAudio())
-		$name = trim(preg_replace('/[\x00-\x1F\x7F]/', '', basename(str_replace('\\', '/', $name))));
+		$name = str_replace('\\', '/', $name)
+				|> basename(...)
+				|> (fn($x) => preg_replace('/[\x00-\x1F\x7F]/', '', $x))
+				|> trim(...);
 		if ($name === '' || strlen($name) > 255) throw new InvalidArgumentException("Invalid file name");
 		if ($size < 1) throw new InvalidArgumentException("The file is empty");
 		if ($size > self::MAX_SIZE) throw new InvalidArgumentException("The file is too large (at most " . self::MAX_SIZE / 1024 ** 3 . " GiB)");
@@ -66,7 +69,7 @@ final class UploadController
 			file_put_contents("$directory/meta.json", json_encode($meta, JSON_THROW_ON_ERROR), LOCK_EX);
 		} catch (Throwable $e) {
 			self::deleteDirectory($directory);
-			throw $e;
+			throw new RuntimeException($e);
 		}
 
 		return ['uploadID' => $uploadID, 'chunkSize' => $chunkSize, 'chunks' => self::chunkCount($meta)];

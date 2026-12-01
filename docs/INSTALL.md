@@ -127,6 +127,28 @@ in `docs/DOCUMENTATION.md`), so behind Cloudflare (at most 100 MB per request) o
 limit large lossless files can still be uploaded. Keep it below the proxy's limit. Unfinished uploads are kept in
 `uploads/` of the data directory for a day.
 
+### Scrobbling (ListenBrainz, Last.fm)
+
+Users can connect ListenBrainz and Last.fm in *Settings → Scrobbling*. BeatStream then sends "now playing" when a song
+starts and submits it once it was listened to for half its length or 4 minutes (the same point at which it counts as a
+play). Their tokens are stored encrypted in the database.
+
+| Setting                           | Default                | Meaning                                                                                        |
+|-----------------------------------|------------------------|------------------------------------------------------------------------------------------------|
+| `BEATSTREAM_SECRET_KEY`           | –                      | Encrypts the tokens, at least 32 characters (`openssl rand -base64 32`). Required              |
+| `BEATSTREAM_LISTENBRAINZ_HOSTS`   | `api.listenbrainz.org` | ListenBrainz servers users may use (hosts, optionally `host:port`, space separated), `*` = any |
+| `BEATSTREAM_LASTFM_API_KEY`       | –                      | [Last.fm API account](https://www.last.fm/api/account/create), Last.fm is hidden without it    |
+| `BEATSTREAM_LASTFM_SHARED_SECRET` | –                      | Shared secret of the Last.fm API account                                                       |
+
+Without `BEATSTREAM_SECRET_KEY` scrobbling is turned off. Keep it with your backups: if it changes, the stored tokens
+can't be decrypted anymore and users have to reconnect. The server sends requests to the ListenBrainz servers users
+enter, so `BEATSTREAM_LISTENBRAINZ_HOSTS` only allows the official one by default. Add the self-hosted servers you
+trust,
+`*` allows every server (including addresses in your local network, so only use it if you trust all users).
+
+Plays that could not be submitted (service down) are retried with the user's next play and by
+`php cleanupJob.php --apply`, so run it regularly (e.g. hourly from cron) for timely retries.
+
 ### Registration and rate limits
 
 `BEATSTREAM_ALLOW_REGISTRATION=0` turns off sign ups (also works in development): the sign up links disappear and
