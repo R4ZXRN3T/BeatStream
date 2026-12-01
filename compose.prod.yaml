@@ -39,6 +39,11 @@ services:
             BEATSTREAM_RATE_LIMIT_AUTH_BURST: ${BEATSTREAM_RATE_LIMIT_AUTH_BURST:-}
             BEATSTREAM_TRUSTED_PROXIES: ${BEATSTREAM_TRUSTED_PROXIES:-}
             BEATSTREAM_REAL_IP_HEADER: ${BEATSTREAM_REAL_IP_HEADER:-}
+            BEATSTREAM_AUTO_MIGRATE: ${BEATSTREAM_AUTO_MIGRATE:-1}
+            BEATSTREAM_DB_WAIT: ${BEATSTREAM_DB_WAIT:-60}
+            PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-1G}
+            PHP_OPCACHE_MEMORY: ${PHP_OPCACHE_MEMORY:-128}
+            PHP_OPCACHE_JIT: ${PHP_OPCACHE_JIT:-tracing}
         volumes:
             - ./data/images:/srv/beatstream/data/images
             - ./data/audio:/srv/beatstream/data/audio
