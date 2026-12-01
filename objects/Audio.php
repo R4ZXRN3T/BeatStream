@@ -14,7 +14,7 @@ enum AudioFormat: string
 	case OPUS_LOW = 'opus-low';
 
 	/** Old format names (before FLAC Normal and the Opus qualities existed), still accepted by the API. */
-	private const ALIASES = ['flac' => self::FLAC_MAX, 'opus' => self::OPUS_HIGH];
+	private const array ALIASES = ['flac' => self::FLAC_MAX, 'opus' => self::OPUS_HIGH];
 
 	/** Case-insensitive, accepts the ALIASES. */
 	public static function fromName(string $name): ?self
@@ -182,10 +182,9 @@ readonly class Audio implements JsonSerializable
 			'bitDepth' => $this->bitDepth,
 			'sampleRate' => $this->sampleRate,
 			// Formats that can be delivered without falling back to another quality
-			'formats' => array_values(array_map(
-				fn(AudioFormat $f) => $f->value,
-				array_filter(AudioFormat::cases(), fn(AudioFormat $f) => $this->storedFormat($f) !== null)
-			)),
+			'formats' => array_filter(AudioFormat::cases(), fn(AudioFormat $f) => $this->storedFormat($f) !== null)
+					|> (fn($x) => array_map(fn(AudioFormat $f) => $f->value, $x))
+					|> array_values(...),
 		];
 	}
 }

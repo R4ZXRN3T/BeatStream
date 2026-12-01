@@ -24,15 +24,21 @@ final class LastFm
 	/** 4 invalid token, 9 invalid session key, 14 token not authorized, 15 token expired */
 	private const array AUTH_ERRORS = [4, 9, 14, 15];
 
-	public static function isConfigured(): bool
-	{
-		return self::apiKey() !== null && self::secret() !== null;
-	}
-
-	/** Last.fm page where the user allows BeatStream to scrobble, redirects to $callbackUrl?...&token=... afterwards. */
+	/** Last.fm page where the user allows BeatStream to scrobble, redirects to $callbackUrl?...&token=... afterward. */
 	public static function authUrl(string $callbackUrl): string
 	{
 		return self::AUTH_URL . '?' . http_build_query(['api_key' => self::apiKey(), 'cb' => $callbackUrl]);
+	}
+
+	private static function apiKey(): ?string
+	{
+		return self::env('BEATSTREAM_LASTFM_API_KEY');
+	}
+
+	private static function env(string $name): ?string
+	{
+		$value = getenv($name);
+		return $value === false || trim($value) === '' ? null : trim($value);
 	}
 
 	/**
@@ -46,44 +52,6 @@ final class LastFm
 		$name = $data['session']['name'] ?? null;
 		if (!is_string($key) || !is_string($name)) throw new ScrobbleException("Unexpected answer from Last.fm", true);
 		return ['key' => $key, 'name' => $name];
-	}
-
-	/** @throws ScrobbleException */
-	public static function nowPlaying(string $sessionKey, array $track): void
-	{
-		if (!self::isScrobblable($track)) return;
-		$params = ['sk' => $sessionKey, 'artist' => $track['artist'], 'track' => $track['title']];
-		if ($track['album'] !== null) $params['album'] = $track['album'];
-		if ($track['trackNumber'] !== null) $params['trackNumber'] = $track['trackNumber'];
-		if ($track['durationMs'] > 0) $params['duration'] = intdiv($track['durationMs'], 1000);
-		self::call('track.updateNowPlaying', $params);
-	}
-
-	/**
-	 * @param array[] $tracks with listenedAt, at most MAX_LISTENS_PER_REQUEST
-	 * @throws ScrobbleException
-	 */
-	public static function submit(string $sessionKey, array $tracks): void
-	{
-		$tracks = array_values(array_filter($tracks, self::isScrobblable(...)));
-		if ($tracks === []) return;
-
-		$params = ['sk' => $sessionKey];
-		foreach ($tracks as $i => $track) {
-			$params["artist[$i]"] = $track['artist'];
-			$params["track[$i]"] = $track['title'];
-			$params["timestamp[$i]"] = $track['listenedAt'];
-			if ($track['album'] !== null) $params["album[$i]"] = $track['album'];
-			if ($track['trackNumber'] !== null) $params["trackNumber[$i]"] = $track['trackNumber'];
-			if ($track['durationMs'] > 0) $params["duration[$i]"] = intdiv($track['durationMs'], 1000);
-		}
-		self::call('track.scrobble', $params);
-	}
-
-	/** Songs of unknown length are sent, Last.fm decides. */
-	private static function isScrobblable(array $track): bool
-	{
-		return $track['durationMs'] <= 0 || $track['durationMs'] >= self::MIN_DURATION_MS;
 	}
 
 	/**
@@ -115,6 +83,16 @@ final class LastFm
 		return $data;
 	}
 
+	public static function isConfigured(): bool
+	{
+		return self::apiKey() !== null && self::secret() !== null;
+	}
+
+	private static function secret(): ?string
+	{
+		return self::env('BEATSTREAM_LASTFM_SHARED_SECRET');
+	}
+
 	/** md5 of all parameters (except format and callback) sorted by name as <name><value>, followed by the shared secret. */
 	private static function signature(array $params): string
 	{
@@ -125,19 +103,41 @@ final class LastFm
 		return md5($string . self::secret());
 	}
 
-	private static function apiKey(): ?string
+	/** @throws ScrobbleException */
+	public static function nowPlaying(string $sessionKey, array $track): void
 	{
-		return self::env('BEATSTREAM_LASTFM_API_KEY');
+		if (!self::isScrobblable($track)) return;
+		$params = ['sk' => $sessionKey, 'artist' => $track['artist'], 'track' => $track['title']];
+		if ($track['album'] !== null) $params['album'] = $track['album'];
+		if ($track['trackNumber'] !== null) $params['trackNumber'] = $track['trackNumber'];
+		if ($track['durationMs'] > 0) $params['duration'] = intdiv($track['durationMs'], 1000);
+		self::call('track.updateNowPlaying', $params);
 	}
 
-	private static function secret(): ?string
+	/** Songs of unknown length are sent, Last.fm decides. */
+	private static function isScrobblable(array $track): bool
 	{
-		return self::env('BEATSTREAM_LASTFM_SHARED_SECRET');
+		return $track['durationMs'] <= 0 || $track['durationMs'] >= self::MIN_DURATION_MS;
 	}
 
-	private static function env(string $name): ?string
+	/**
+	 * @param array[] $tracks with listenedAt, at most MAX_LISTENS_PER_REQUEST
+	 * @throws ScrobbleException
+	 */
+	public static function submit(string $sessionKey, array $tracks): void
 	{
-		$value = getenv($name);
-		return $value === false || trim($value) === '' ? null : trim($value);
+		$tracks = array_values(array_filter($tracks, self::isScrobblable(...)));
+		if ($tracks === []) return;
+
+		$params = ['sk' => $sessionKey];
+		foreach ($tracks as $i => $track) {
+			$params["artist[$i]"] = $track['artist'];
+			$params["track[$i]"] = $track['title'];
+			$params["timestamp[$i]"] = $track['listenedAt'];
+			if ($track['album'] !== null) $params["album[$i]"] = $track['album'];
+			if ($track['trackNumber'] !== null) $params["trackNumber[$i]"] = $track['trackNumber'];
+			if ($track['durationMs'] > 0) $params["duration[$i]"] = intdiv($track['durationMs'], 1000);
+		}
+		self::call('track.scrobble', $params);
 	}
 }

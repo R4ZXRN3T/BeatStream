@@ -13,10 +13,10 @@ includeObject(ObjectType::SONG);
 /** @extends BaseController<Song> */
 class SongController extends BaseController
 {
-	protected const TABLE = "song";
-	protected const ID = "songID";
-	public const DEFAULT_SORT = "title";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "song";
+	protected const string ID = "songID";
+	public const string DEFAULT_SORT = "title";
+	public const array SORT_COLUMNS = [
 		"songid" => "song.songID",
 		"title" => "song.title",
 		"artistname" => "sort_artist.name",
@@ -26,7 +26,7 @@ class SongController extends BaseController
 		"playcount" => PlayController::SONG_PLAYCOUNT_SQL,
 		"isrc" => "song.ISRC",
 	];
-	protected const SORT_JOINS = "
+	protected const string SORT_JOINS = "
 		LEFT JOIN releases_song sort_rs ON sort_rs.songID = song.songID AND sort_rs.artistIndex = 0
 		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_rs.artistID";
 
@@ -87,12 +87,6 @@ class SongController extends BaseController
 		return $songs;
 	}
 
-	/** @return Song[] in playlist order */
-	public static function getPlaylistSongs(string $playlistID): array
-	{
-		return self::hydrate(PlaylistController::getSongIDs($playlistID));
-	}
-
 	/** @return Song[] every song the artist is credited on */
 	public static function getArtistSongs(string $artistID, ?string $sortBy = null, string $sortOrder = "ASC", ?int $limit = null, ?int $offset = null): array
 	{
@@ -130,7 +124,9 @@ class SongController extends BaseController
 				]
 			);
 
-			foreach (array_values(array_unique($song->getArtistIDs())) as $index => $artistID) {
+			foreach ($song->getArtistIDs()
+						 |> array_unique(...)
+						 |> array_values(...) as $index => $artistID) {
 				Database::execute("INSERT INTO releases_song (artistID, songID, artistIndex) VALUES (?, ?, ?)", [$artistID, $songID, $index]);
 			}
 			ArtistController::updateActiveSince($song->getArtistIDs(), $releaseDate);

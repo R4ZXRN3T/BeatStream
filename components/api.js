@@ -238,6 +238,9 @@
 	/**
 	 * Sends one chunk, retrying network errors and server errors with a growing pause.
 	 * XMLHttpRequest instead of fetch() because only it reports the upload progress.
+	 * @param uploadID
+	 * @param index
+	 * @param blob
 	 * @param {function(number): void} onProgress bytes of this chunk sent so far
 	 */
 	function sendChunk(uploadID, index, blob, onProgress) {
@@ -681,7 +684,6 @@
 		imageUrl,
 		playlistImageUrl,
 		imageDownloadUrl,
-		isHiRes,
 		hdBadge,
 		audioFormat,
 		setAudioFormat,

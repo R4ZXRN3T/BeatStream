@@ -4,7 +4,7 @@ includeController(ControllerType::DATABASE);
 
 class ApiController
 {
-	private const DEFAULT_LIFETIME = "+30 days";
+	private const string DEFAULT_LIFETIME = "+30 days";
 
 	/**
 	 * @param DateTime|null $expiresAt only used when $canExpire is true, defaults to 30 days from now
@@ -28,11 +28,6 @@ class ApiController
 	private static function getApiKeyRow(string $apiKey): ?array
 	{
 		return Database::fetchOne("SELECT apiKey, userID, canExpire, expirationDate, adminAccess FROM api_key WHERE apiKey = ?", [$apiKey]);
-	}
-
-	public static function isApiKeyValid(string $apiKey): bool
-	{
-		return self::apiKeyStatus($apiKey)["valid"];
 	}
 
 	/**
@@ -78,10 +73,5 @@ class ApiController
 	public static function deleteApiKey(string $apiKey): bool
 	{
 		return Database::execute("DELETE FROM api_key WHERE apiKey = ?", [$apiKey]) > 0;
-	}
-
-	public static function deleteUserApiKeys(string $userID): int
-	{
-		return Database::execute("DELETE FROM api_key WHERE userID = ?", [$userID]);
 	}
 }

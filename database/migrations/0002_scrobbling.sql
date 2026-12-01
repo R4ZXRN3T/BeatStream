@@ -25,7 +25,6 @@ CREATE TABLE user_integration
 	token          TEXT         NOT NULL,
 	remoteUsername VARCHAR(255),
 	isEnabled      BOOLEAN      NOT NULL DEFAULT TRUE,
-	-- Last failed submission that needs the user to do something (e.g. reconnect), NULL after a successful one
 	lastError      TEXT,
 	lastErrorAt    TIMESTAMP(0),
 	connectedAt    TIMESTAMP(0) NOT NULL DEFAULT LOCALTIMESTAMP(0),

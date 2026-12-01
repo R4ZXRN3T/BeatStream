@@ -14,7 +14,7 @@ final class ListenBrainz
 	public const int MAX_LISTENS_PER_REQUEST = 100;
 
 	/**
-	 * Checks the token and returns the ListenBrainz user name it belongs to.
+	 * Checks the token and returns the ListenBrainz username it belongs to.
 	 * @throws ScrobbleException
 	 */
 	public static function validateToken(string $apiUrl, string $token): string
@@ -28,10 +28,58 @@ final class ListenBrainz
 		return $data['user_name'];
 	}
 
+	private static function headers(string $token): array
+	{
+		return ["Authorization: Token $token", 'Accept: application/json'];
+	}
+
+	/**
+	 * Throws for anything but a 2xx response. The response body is not passed on: with a custom server it could come
+	 * from anywhere the allowlist permits, and the messages end up in the user's settings.
+	 * @throws ScrobbleException
+	 */
+	private static function check(array $response): void
+	{
+		$status = $response['status'];
+		if ($status >= 200 && $status < 300) return;
+		match (true) {
+			$status === 0 => throw new ScrobbleException("Could not reach the ListenBrainz server: " . $response['error']),
+			$status === 401 => throw new ScrobbleException("ListenBrainz rejected the token, please reconnect", true, true),
+			$status === 429, $status >= 500 => throw new ScrobbleException("ListenBrainz is not available right now (HTTP $status)"),
+			$status >= 300 && $status < 400 => throw new ScrobbleException("The ListenBrainz server answered with a redirect (HTTP $status), check the API URL", true),
+			default => throw new ScrobbleException("ListenBrainz rejected the request (HTTP $status)", true),
+		};
+	}
+
 	/** @throws ScrobbleException */
 	public static function nowPlaying(string $apiUrl, string $token, array $track): void
 	{
 		self::send($apiUrl, $token, 'playing_now', [['track_metadata' => self::metadata($track)]]);
+	}
+
+	private static function send(string $apiUrl, string $token, string $listenType, array $payload): void
+	{
+		try {
+			$body = json_encode(['listen_type' => $listenType, 'payload' => $payload], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+		} catch (JsonException) {
+			throw new RuntimeException("Error encoding json");
+		}
+		$headers = self::headers($token);
+		$headers[] = 'Content-Type: application/json';
+		self::check(HttpClient::request('POST', "$apiUrl/1/submit-listens", $headers, $body));
+	}
+
+	private static function metadata(array $track): array
+	{
+		$info = ['media_player' => 'BeatStream', 'submission_client' => 'BeatStream'];
+		if ($track['durationMs'] > 0) $info['duration_ms'] = $track['durationMs'];
+		if ($track['isrc'] !== null) $info['isrc'] = $track['isrc'];
+		if ($track['trackNumber'] !== null) $info['tracknumber'] = $track['trackNumber'];
+
+		$metadata = ['artist_name' => $track['artist'], 'track_name' => $track['title']];
+		if ($track['album'] !== null) $metadata['release_name'] = $track['album'];
+		$metadata['additional_info'] = $info;
+		return $metadata;
 	}
 
 	/**
@@ -58,49 +106,5 @@ final class ListenBrainz
 		$url = rtrim(trim($url), '/');
 		if (str_ends_with($url, '/1')) $url = substr($url, 0, -2);
 		return rtrim($url, '/');
-	}
-
-	private static function send(string $apiUrl, string $token, string $listenType, array $payload): void
-	{
-		$body = json_encode(['listen_type' => $listenType, 'payload' => $payload], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-		$headers = self::headers($token);
-		$headers[] = 'Content-Type: application/json';
-		self::check(HttpClient::request('POST', "$apiUrl/1/submit-listens", $headers, $body));
-	}
-
-	private static function headers(string $token): array
-	{
-		return ["Authorization: Token $token", 'Accept: application/json'];
-	}
-
-	private static function metadata(array $track): array
-	{
-		$info = ['media_player' => 'BeatStream', 'submission_client' => 'BeatStream'];
-		if ($track['durationMs'] > 0) $info['duration_ms'] = $track['durationMs'];
-		if ($track['isrc'] !== null) $info['isrc'] = $track['isrc'];
-		if ($track['trackNumber'] !== null) $info['tracknumber'] = $track['trackNumber'];
-
-		$metadata = ['artist_name' => $track['artist'], 'track_name' => $track['title']];
-		if ($track['album'] !== null) $metadata['release_name'] = $track['album'];
-		$metadata['additional_info'] = $info;
-		return $metadata;
-	}
-
-	/**
-	 * Throws for anything but a 2xx response. The response body is not passed on: with a custom server it could come
-	 * from anywhere the allowlist permits, and the messages end up in the user's settings.
-	 * @throws ScrobbleException
-	 */
-	private static function check(array $response): void
-	{
-		$status = $response['status'];
-		if ($status >= 200 && $status < 300) return;
-		match (true) {
-			$status === 0 => throw new ScrobbleException("Could not reach the ListenBrainz server: " . $response['error']),
-			$status === 401 => throw new ScrobbleException("ListenBrainz rejected the token, please reconnect", true, true),
-			$status === 429, $status >= 500 => throw new ScrobbleException("ListenBrainz is not available right now (HTTP $status)"),
-			$status >= 300 && $status < 400 => throw new ScrobbleException("The ListenBrainz server answered with a redirect (HTTP $status), check the API URL", true),
-			default => throw new ScrobbleException("ListenBrainz rejected the request (HTTP $status)", true),
-		};
 	}
 }

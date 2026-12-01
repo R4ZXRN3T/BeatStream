@@ -1,5 +1,7 @@
 <?php
 
+use Random\RandomException;
+
 includeController(ControllerType::DATABASE);
 includeController(ControllerType::HTTP_CLIENT);
 includeController(ControllerType::LISTENBRAINZ);
@@ -36,59 +38,6 @@ final class IntegrationController
 
 	// ---------------------------------------------------------------- configuration
 
-	/** Whether scrobbling can be used at all (BEATSTREAM_SECRET_KEY is set and libsodium is available). */
-	public static function isAvailable(): bool
-	{
-		return self::key() !== null;
-	}
-
-	public static function isServiceAvailable(string $service): bool
-	{
-		return self::isAvailable() && match ($service) {
-				self::LISTENBRAINZ => true,
-				self::LASTFM => LastFm::isConfigured(),
-				default => false,
-			};
-	}
-
-	/**
-	 * Hosts (optionally with port) users may use as ListenBrainz server, from BEATSTREAM_LISTENBRAINZ_HOSTS
-	 * (separated by spaces or commas). null = every host ("*").
-	 * @return string[]|null
-	 */
-	public static function allowedListenBrainzHosts(): ?array
-	{
-		$value = getenv('BEATSTREAM_LISTENBRAINZ_HOSTS');
-		if ($value === false || trim($value) === '') $value = self::DEFAULT_LISTENBRAINZ_HOSTS;
-		$hosts = preg_split('/[\s,]+/', strtolower(trim($value)), -1, PREG_SPLIT_NO_EMPTY);
-		return in_array('*', $hosts, true) ? null : $hosts;
-	}
-
-	/** http(s) URL without credentials, query or fragment whose host is allowed by allowedListenBrainzHosts(). */
-	public static function isAllowedListenBrainzUrl(string $url): bool
-	{
-		if (strlen($url) > 255 || preg_match('/[\s\x00-\x1F\x7F]/', $url)) return false;
-		$parts = parse_url($url);
-		if (!is_array($parts) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || ($parts['host'] ?? '') === '') return false;
-		if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return false;
-
-		$allowed = self::allowedListenBrainzHosts();
-		if ($allowed === null) return true;
-
-		$host = strtolower($parts['host']);
-		$port = $parts['port'] ?? null;
-		foreach ($allowed as $entry) {
-			// Entries may also be written as URLs
-			$entryParts = parse_url(str_contains($entry, '://') ? $entry : "http://$entry");
-			if (!is_array($entryParts) || !isset($entryParts['host'])) continue;
-			$entryPort = $entryParts['port'] ?? null;
-			if (strtolower($entryParts['host']) === $host && ($entryPort === null || $entryPort === $port)) return true;
-		}
-		return false;
-	}
-
-	// ---------------------------------------------------------------- connecting
-
 	/**
 	 * State of every service for the settings page (GET /integrations). Tokens are never returned.
 	 */
@@ -120,6 +69,54 @@ final class IntegrationController
 		];
 	}
 
+	public static function isServiceAvailable(string $service): bool
+	{
+		return self::isAvailable() && match ($service) {
+				self::LISTENBRAINZ => true,
+				self::LASTFM => LastFm::isConfigured(),
+				default => false,
+			};
+	}
+
+	/** Whether scrobbling can be used at all (BEATSTREAM_SECRET_KEY is set and libsodium is available). */
+	public static function isAvailable(): bool
+	{
+		return self::key() !== null;
+	}
+
+	/** Key derived from BEATSTREAM_SECRET_KEY, null if it is missing or too short. */
+	private static function key(): ?string
+	{
+		static $key = false;
+		if ($key !== false) return $key;
+
+		$secret = getenv('BEATSTREAM_SECRET_KEY');
+		if ($secret === false || strlen(trim($secret)) < self::MIN_SECRET_LENGTH || !function_exists('sodium_crypto_secretbox')) return $key = null;
+		try {
+			return $key = sodium_crypto_generichash('beatstream-integration-token:' . trim($secret), '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+		} catch (SodiumException) {
+			return $key = null;
+		}
+	}
+
+	// ---------------------------------------------------------------- connecting
+
+	/**
+	 * Hosts (optionally with port) users may use as ListenBrainz server, from BEATSTREAM_LISTENBRAINZ_HOSTS
+	 * (separated by spaces or commas). null = every host ("*").
+	 * @return string[]|null
+	 */
+	public static function allowedListenBrainzHosts(): ?array
+	{
+		$value = getenv('BEATSTREAM_LISTENBRAINZ_HOSTS');
+		if ($value === false || trim($value) === '') $value = self::DEFAULT_LISTENBRAINZ_HOSTS;
+		$hosts = $value
+				|> trim(...)
+				|> strtolower(...)
+				|> (fn($x) => preg_split('/[\s,]+/', $x, -1, PREG_SPLIT_NO_EMPTY));
+		return in_array('*', $hosts, true) ? null : $hosts;
+	}
+
 	/**
 	 * Checks the token with the server and stores it. $apiUrl null = api.listenbrainz.org.
 	 * @throws InvalidArgumentException for invalid input
@@ -142,6 +139,67 @@ final class IntegrationController
 		self::save($userID, self::LISTENBRAINZ, $apiUrl === ListenBrainz::DEFAULT_API_URL ? null : $apiUrl, $token, $username);
 	}
 
+	private static function requireAvailable(string $service): void
+	{
+		if (!self::isAvailable()) throw new InvalidArgumentException("Scrobbling is not set up on this server (BEATSTREAM_SECRET_KEY is missing)");
+		if (!self::isServiceAvailable($service)) throw new InvalidArgumentException("$service is not set up on this server");
+	}
+
+	/** http(s) URL without credentials, query or fragment whose host is allowed by allowedListenBrainzHosts(). */
+	public static function isAllowedListenBrainzUrl(string $url): bool
+	{
+		if (strlen($url) > 255 || preg_match('/[\s\x00-\x1F\x7F]/', $url)) return false;
+		$parts = parse_url($url);
+		if (!is_array($parts) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || ($parts['host'] ?? '') === '') return false;
+		if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return false;
+
+		$allowed = self::allowedListenBrainzHosts();
+		if ($allowed === null) return true;
+
+		$host = strtolower($parts['host']);
+		$port = $parts['port'] ?? null;
+		foreach ($allowed as $entry) {
+			// Entries may also be written as URLs
+			$entryParts = parse_url(str_contains($entry, '://') ? $entry : "http://$entry");
+			if (!is_array($entryParts) || !isset($entryParts['host'])) continue;
+			$entryPort = $entryParts['port'] ?? null;
+			if (strtolower($entryParts['host']) === $host && ($entryPort === null || $entryPort === $port)) return true;
+		}
+		return false;
+	}
+
+	private static function save(string $userID, string $service, ?string $apiUrl, string $token, string $remoteUsername): void
+	{
+		Database::execute("
+			INSERT INTO user_integration (userID, service, apiUrl, token, remoteUsername, isEnabled, connectedAt)
+			VALUES (?, ?, ?, ?, ?, TRUE, ?)
+			ON CONFLICT (userID, service) DO UPDATE SET apiUrl = EXCLUDED.apiUrl, token = EXCLUDED.token,
+				remoteUsername = EXCLUDED.remoteUsername, isEnabled = TRUE, lastError = NULL, lastErrorAt = NULL,
+				connectedAt = EXCLUDED.connectedAt",
+			[$userID, $service, $apiUrl, self::encrypt($token), self::truncate($remoteUsername, 255), date('Y-m-d H:i:s')]);
+	}
+
+	private static function encrypt(string $plaintext): string
+	{
+		$key = self::key() ?? throw new RuntimeException("BEATSTREAM_SECRET_KEY is not set");
+		try {
+			$nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+		} catch (RandomException) {
+			throw new RuntimeException("Error generating a nonce");
+		}
+		try {
+			return 'v1:' . base64_encode($nonce . sodium_crypto_secretbox($plaintext, $nonce, $key));
+		} catch (SodiumException) {
+			throw new RuntimeException("Error encrypting string");
+		}
+	}
+
+	/** First $length characters of a UTF-8 string (mbstring is not installed). */
+	private static function truncate(string $value, int $length): string
+	{
+		return preg_match('/^.{0,' . $length . '}/su', $value, $matches) ? $matches[0] : substr($value, 0, $length);
+	}
+
 	/**
 	 * Exchanges the token from Last.fm's redirect (see LastFm::authUrl()) for a session key and stores it.
 	 * @throws InvalidArgumentException|ScrobbleException
@@ -153,6 +211,8 @@ final class IntegrationController
 		$session = LastFm::getSession($token);
 		self::save($userID, self::LASTFM, null, $session['key'], $session['name']);
 	}
+
+	// ---------------------------------------------------------------- scrobbling
 
 	/** @return bool false if the service is not connected */
 	public static function setEnabled(string $userID, string $service, bool $enabled): bool
@@ -180,25 +240,6 @@ final class IntegrationController
 		Database::execute("DELETE FROM scrobble_queue WHERE userID = ?", [$userID]);
 		Database::execute("DELETE FROM user_integration WHERE userID = ?", [$userID]);
 	}
-
-	private static function requireAvailable(string $service): void
-	{
-		if (!self::isAvailable()) throw new InvalidArgumentException("Scrobbling is not set up on this server (BEATSTREAM_SECRET_KEY is missing)");
-		if (!self::isServiceAvailable($service)) throw new InvalidArgumentException("$service is not set up on this server");
-	}
-
-	private static function save(string $userID, string $service, ?string $apiUrl, string $token, string $remoteUsername): void
-	{
-		Database::execute("
-			INSERT INTO user_integration (userID, service, apiUrl, token, remoteUsername, isEnabled, connectedAt)
-			VALUES (?, ?, ?, ?, ?, TRUE, ?)
-			ON CONFLICT (userID, service) DO UPDATE SET apiUrl = EXCLUDED.apiUrl, token = EXCLUDED.token,
-				remoteUsername = EXCLUDED.remoteUsername, isEnabled = TRUE, lastError = NULL, lastErrorAt = NULL,
-				connectedAt = EXCLUDED.connectedAt",
-			[$userID, $service, $apiUrl, self::encrypt($token), self::truncate($remoteUsername, 255), date('Y-m-d H:i:s')]);
-	}
-
-	// ---------------------------------------------------------------- scrobbling
 
 	/**
 	 * Queues a play for every enabled integration of the user. Called in the transaction that records the play.
@@ -234,6 +275,98 @@ final class IntegrationController
 				if ($e->authFailed) self::recordError($userID, $integration['service'], $e->getMessage());
 			}
 		}
+	}
+
+	/** @return array[] enabled integrations of the user with decrypted tokens, see integration() */
+	private static function enabledIntegrations(string $userID): array
+	{
+		$services = Database::fetchIDs("SELECT service FROM user_integration WHERE userID = ? AND isEnabled = TRUE", [$userID]);
+		return array_map(fn(string $service) => self::integration($userID, $service), $services)
+				|> array_filter(...)
+				|> array_values(...);
+	}
+
+	/**
+	 * The enabled integration with its decrypted token and the ListenBrainz server (apiUrl), null if it is not
+	 * connected, disabled, not available on this server or its token can't be decrypted (secret key changed).
+	 * @return array{userID: string, service: string, apiUrl: ?string, token: string}|null
+	 */
+	private static function integration(string $userID, string $service): ?array
+	{
+		if (!self::isServiceAvailable($service)) return null;
+		$row = Database::fetchOne("SELECT apiUrl, token FROM user_integration WHERE userID = ? AND service = ? AND isEnabled = TRUE", [$userID, $service]);
+		if ($row === null) return null;
+
+		$token = self::decrypt($row['token']);
+		if ($token === null) {
+			self::recordError($userID, $service, "The token can't be read anymore (the server's secret key changed), please reconnect");
+			return null;
+		}
+		$apiUrl = $service === self::LISTENBRAINZ ? ($row['apiUrl'] ?? ListenBrainz::DEFAULT_API_URL) : null;
+		// The allowlist may have been narrowed since the user connected
+		if ($apiUrl !== null && !self::isAllowedListenBrainzUrl($apiUrl)) {
+			self::recordError($userID, $service, "This ListenBrainz server is not allowed on this BeatStream server anymore");
+			return null;
+		}
+		return ['userID' => $userID, 'service' => $service, 'apiUrl' => $apiUrl, 'token' => $token];
+	}
+
+	private static function decrypt(string $stored): ?string
+	{
+		$key = self::key();
+		if ($key === null || !str_starts_with($stored, 'v1:')) return null;
+		$data = base64_decode(substr($stored, 3), true);
+		if ($data === false || strlen($data) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) return null;
+
+		try {
+			$plaintext = sodium_crypto_secretbox_open(substr($data, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($data, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
+		} catch (SodiumException) {
+			throw new RuntimeException("Error decrypting the string");
+		}
+		return $plaintext === false ? null : $plaintext;
+	}
+
+	private static function recordError(string $userID, string $service, string $message): void
+	{
+		Database::execute("UPDATE user_integration SET lastError = ?, lastErrorAt = ? WHERE userID = ? AND service = ?",
+			[self::truncate($message, 1000), date('Y-m-d H:i:s'), $userID, $service]);
+	}
+
+	/**
+	 * Track data for the services. The album and track number are only known if the song was played from an album.
+	 * null if the song does not exist (anymore) or has no artist.
+	 * @return array{title: string, artist: string, album: ?string, trackNumber: ?int, durationMs: int, isrc: ?string, listenedAt: ?int}|null
+	 */
+	public static function trackInfo(string $songID, ?string $albumID, ?int $listenedAt = null): ?array
+	{
+		includeController(ControllerType::SONG_CONTROLLER);
+		$song = SongController::getSongByID($songID);
+		if ($song === null || $song->getArtists() === []) return null;
+
+		$album = null;
+		$trackNumber = null;
+		if ($albumID !== null) {
+			$row = Database::fetchOne("
+				SELECT album.title, in_album.songIndex
+				FROM in_album
+				JOIN album ON album.albumID = in_album.albumID
+				WHERE in_album.albumID = ? AND in_album.songID = ?", [$albumID, $songID]);
+			if ($row !== null) {
+				$album = (string)$row['title'];
+				$trackNumber = $row['songIndex'] === null ? null : (int)$row['songIndex'] + 1;
+			}
+		}
+
+		$isrc = $song->getIsrc();
+		return [
+			'title' => $song->getTitle(),
+			'artist' => implode(', ', $song->getArtists()),
+			'album' => $album,
+			'trackNumber' => $trackNumber,
+			'durationMs' => $song->getSongLength(),
+			'isrc' => $isrc === null || trim($isrc) === '' ? null : trim($isrc),
+			'listenedAt' => $listenedAt,
+		];
 	}
 
 	/**
@@ -291,66 +424,17 @@ final class IntegrationController
 		return $stats;
 	}
 
-	/**
-	 * Runs $task after the response was sent to the client (PHP-FPM), so the client does not wait for the scrobbling
-	 * services. Without PHP-FPM it runs at the end of the request. Errors are logged.
-	 */
-	public static function afterResponse(callable $task): void
+	private static function dequeue(array $rows): void
 	{
-		register_shutdown_function(static function () use ($task): void {
-			if (http_response_code() >= 400) return;
-			ignore_user_abort(true);
-			if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-			set_time_limit(120);
-			try {
-				$task();
-			} catch (Throwable $e) {
-				error_log("BeatStream scrobbling: " . $e->getMessage());
-			}
-		});
-	}
-
-	/**
-	 * Track data for the services. The album and track number are only known if the song was played from an album.
-	 * null if the song does not exist (anymore) or has no artist.
-	 * @return array{title: string, artist: string, album: ?string, trackNumber: ?int, durationMs: int, isrc: ?string, listenedAt: ?int}|null
-	 */
-	public static function trackInfo(string $songID, ?string $albumID, ?int $listenedAt = null): ?array
-	{
-		includeController(ControllerType::SONG_CONTROLLER);
-		$song = SongController::getSongByID($songID);
-		if ($song === null || $song->getArtists() === []) return null;
-
-		$album = null;
-		$trackNumber = null;
-		if ($albumID !== null) {
-			$row = Database::fetchOne("
-				SELECT album.title, in_album.songIndex
-				FROM in_album
-				JOIN album ON album.albumID = in_album.albumID
-				WHERE in_album.albumID = ? AND in_album.songID = ?", [$albumID, $songID]);
-			if ($row !== null) {
-				$album = (string)$row['title'];
-				$trackNumber = $row['songIndex'] === null ? null : (int)$row['songIndex'] + 1;
-			}
+		foreach ($rows as $row) {
+			Database::execute("DELETE FROM scrobble_queue WHERE playID = ? AND service = ?", [(int)$row['playID'], $row['service']]);
 		}
-
-		$isrc = $song->getIsrc();
-		return [
-			'title' => $song->getTitle(),
-			'artist' => implode(', ', $song->getArtists()),
-			'album' => $album,
-			'trackNumber' => $trackNumber,
-			'durationMs' => $song->getSongLength(),
-			'isrc' => $isrc === null || trim($isrc) === '' ? null : trim($isrc),
-			'listenedAt' => $listenedAt,
-		];
 	}
 
 	/**
 	 * Submits the plays of one integration. A batch that is rejected as invalid is split up, so one bad play does not
 	 * take the others with it.
-	 * @param array{row: array, track: array}[] $entries
+	 * @param array{row?: array, track?: array}[] $entries
 	 */
 	private static function submit(array $integration, array $entries, array &$stats): void
 	{
@@ -377,6 +461,14 @@ final class IntegrationController
 			}
 		}
 	}
+
+	private static function clearError(string $userID, string $service): void
+	{
+		Database::execute("UPDATE user_integration SET lastError = NULL, lastErrorAt = NULL WHERE userID = ? AND service = ? AND lastError IS NOT NULL",
+			[$userID, $service]);
+	}
+
+	// ---------------------------------------------------------------- encryption
 
 	private static function handleFailure(array $integration, array $rows, ScrobbleException $e, array &$stats): void
 	{
@@ -406,91 +498,22 @@ final class IntegrationController
 		return min(60 * 2 ** max(0, min($attempts - 1, 20)), 6 * 3600);
 	}
 
-	private static function dequeue(array $rows): void
-	{
-		foreach ($rows as $row) {
-			Database::execute("DELETE FROM scrobble_queue WHERE playID = ? AND service = ?", [(int)$row['playID'], $row['service']]);
-		}
-	}
-
-	private static function recordError(string $userID, string $service, string $message): void
-	{
-		Database::execute("UPDATE user_integration SET lastError = ?, lastErrorAt = ? WHERE userID = ? AND service = ?",
-			[self::truncate($message, 1000), date('Y-m-d H:i:s'), $userID, $service]);
-	}
-
-	/** First $length characters of a UTF-8 string (mbstring is not installed). */
-	private static function truncate(string $value, int $length): string
-	{
-		return preg_match('/^.{0,' . $length . '}/su', $value, $matches) ? $matches[0] : substr($value, 0, $length);
-	}
-
-	private static function clearError(string $userID, string $service): void
-	{
-		Database::execute("UPDATE user_integration SET lastError = NULL, lastErrorAt = NULL WHERE userID = ? AND service = ? AND lastError IS NOT NULL",
-			[$userID, $service]);
-	}
-
-	/** @return array[] enabled integrations of the user with decrypted tokens, see integration() */
-	private static function enabledIntegrations(string $userID): array
-	{
-		$services = Database::fetchIDs("SELECT service FROM user_integration WHERE userID = ? AND isEnabled = TRUE", [$userID]);
-		return array_values(array_filter(array_map(fn(string $service) => self::integration($userID, $service), $services)));
-	}
-
 	/**
-	 * The enabled integration with its decrypted token and the ListenBrainz server (apiUrl), null if it is not
-	 * connected, disabled, not available on this server or its token can't be decrypted (secret key changed).
-	 * @return array{userID: string, service: string, apiUrl: ?string, token: string}|null
+	 * Runs $task after the response was sent to the client (PHP-FPM), so the client does not wait for the scrobbling
+	 * services. Without PHP-FPM it runs at the end of the request. Errors are logged.
 	 */
-	private static function integration(string $userID, string $service): ?array
+	public static function afterResponse(callable $task): void
 	{
-		if (!self::isServiceAvailable($service)) return null;
-		$row = Database::fetchOne("SELECT apiUrl, token FROM user_integration WHERE userID = ? AND service = ? AND isEnabled = TRUE", [$userID, $service]);
-		if ($row === null) return null;
-
-		$token = self::decrypt($row['token']);
-		if ($token === null) {
-			self::recordError($userID, $service, "The token can't be read anymore (the server's secret key changed), please reconnect");
-			return null;
-		}
-		$apiUrl = $service === self::LISTENBRAINZ ? ($row['apiUrl'] ?? ListenBrainz::DEFAULT_API_URL) : null;
-		// The allowlist may have been narrowed since the user connected
-		if ($apiUrl !== null && !self::isAllowedListenBrainzUrl($apiUrl)) {
-			self::recordError($userID, $service, "This ListenBrainz server is not allowed on this BeatStream server anymore");
-			return null;
-		}
-		return ['userID' => $userID, 'service' => $service, 'apiUrl' => $apiUrl, 'token' => $token];
-	}
-
-	// ---------------------------------------------------------------- encryption
-
-	/** Key derived from BEATSTREAM_SECRET_KEY, null if it is missing or too short. */
-	private static function key(): ?string
-	{
-		static $key = false;
-		if ($key !== false) return $key;
-
-		$secret = getenv('BEATSTREAM_SECRET_KEY');
-		if ($secret === false || strlen(trim($secret)) < self::MIN_SECRET_LENGTH || !function_exists('sodium_crypto_secretbox')) return $key = null;
-		return $key = sodium_crypto_generichash('beatstream-integration-token:' . trim($secret), '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
-	}
-
-	private static function encrypt(string $plaintext): string
-	{
-		$key = self::key() ?? throw new RuntimeException("BEATSTREAM_SECRET_KEY is not set");
-		$nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-		return 'v1:' . base64_encode($nonce . sodium_crypto_secretbox($plaintext, $nonce, $key));
-	}
-
-	private static function decrypt(string $stored): ?string
-	{
-		$key = self::key();
-		if ($key === null || !str_starts_with($stored, 'v1:')) return null;
-		$data = base64_decode(substr($stored, 3), true);
-		if ($data === false || strlen($data) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) return null;
-
-		$plaintext = sodium_crypto_secretbox_open(substr($data, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($data, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
-		return $plaintext === false ? null : $plaintext;
+		register_shutdown_function(static function () use ($task): void {
+			if (http_response_code() >= 400) return;
+			ignore_user_abort(true);
+			if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+			set_time_limit(120);
+			try {
+				$task();
+			} catch (Throwable $e) {
+				error_log("BeatStream scrobbling: " . $e->getMessage());
+			}
+		});
 	}
 }

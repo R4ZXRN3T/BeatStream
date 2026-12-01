@@ -6,7 +6,6 @@
  * @param {string} options.removeButtonSelector remove button inside a row
  * @param {string} options.addButtonSelector
  * @param {number} [options.minFields] rows that can't be removed
- * @returns {{addField: function(): void, removeField: function(Element): void, updateRemoveButtons: function(): void}|undefined}
  */
 export function initDynamicFields({
 									  containerSelector,
@@ -92,10 +91,4 @@ export function initDynamicFields({
 	});
 
 	updateRemoveButtons();
-
-	return {
-		addField,
-		removeField,
-		updateRemoveButtons
-	};
 }

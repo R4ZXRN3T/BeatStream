@@ -7,8 +7,8 @@ includeController(ControllerType::TEXT_CONTROLLER);
  */
 class LyricsController extends TextController
 {
-	protected const TABLE = "lyrics";
-	protected const ID = "lyricsID";
+	protected const string TABLE = "lyrics";
+	protected const string ID = "lyricsID";
 
 	/** True if the lyrics contain at least one LRC line timestamp. */
 	public static function isSynced(string $lyrics): bool

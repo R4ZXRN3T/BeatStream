@@ -61,7 +61,7 @@ class AudioController
 	 *
 	 * @param AudioFormat[] $formats every format except FLAC Max
 	 * @return Audio the updated audio
-	 * @throws RuntimeException if the FLAC Max file is missing or a conversion fails
+	 * @throws RuntimeException|Throwable if the FLAC Max file is missing or a conversion fails
 	 */
 	public static function regenerateFormats(Audio $audio, array $formats): Audio
 	{

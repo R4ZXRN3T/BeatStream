@@ -155,7 +155,8 @@
 												   autocomplete="off" required>
 											<div class="form-text">Shown in your ListenBrainz settings (on
 												listenbrainz.org: <a href="https://listenbrainz.org/settings/"
-																	 target="_blank" rel="noopener noreferrer">Settings</a>).
+																	 target="_blank"
+																	 rel="noopener noreferrer">Settings</a>).
 											</div>
 										</div>
 										<div class="d-flex gap-2">

@@ -26,13 +26,6 @@ class PlayController
 	/** Open listens are deleted by cleanupJob.php after this long. */
 	public const int LISTEN_EXPIRY_SECONDS = 2 * 86400;
 
-	/** Seconds a song of the given length must be listened to before it counts as played. */
-	public static function requiredListenSeconds(int $songLengthMs): int
-	{
-		if ($songLengthMs <= 0) return self::LISTEN_MAX_SECONDS;
-		return (int)min(floor($songLengthMs / 1000 * self::LISTEN_RATIO), self::LISTEN_MAX_SECONDS);
-	}
-
 	/**
 	 * Starts a listen of the song, replacing the user's previous open listen (a user can only listen to one song at a
 	 * time). $albumID is resolved like in recordPlay().
@@ -52,6 +45,23 @@ class PlayController
 
 			return ["listenID" => $listenID, "albumID" => $albumID, "requiredSeconds" => self::requiredListenSeconds((int)$song["songLength"])];
 		});
+	}
+
+	/** $albumID if it contains the song, else the song's earliest album (null if the song is on no album). */
+	private static function resolveAlbumID(string $songID, ?string $albumID): ?string
+	{
+		if ($albumID !== null && Database::fetchOne("SELECT 1 FROM in_album WHERE songID = ? AND albumID = ? LIMIT 1", [$songID, $albumID]) !== null) {
+			return $albumID;
+		}
+		includeController(ControllerType::ALBUM_CONTROLLER);
+		return AlbumController::getSongAlbumID($songID);
+	}
+
+	/** Seconds a song of the given length must be listened to before it counts as played. */
+	public static function requiredListenSeconds(int $songLengthMs): int
+	{
+		if ($songLengthMs <= 0) return self::LISTEN_MAX_SECONDS;
+		return (int)min(floor($songLengthMs / 1000 * self::LISTEN_RATIO), self::LISTEN_MAX_SECONDS);
 	}
 
 	/**
@@ -98,16 +108,6 @@ class PlayController
 			[$songID, self::resolveAlbumID($songID, $albumID), $userID, date('Y-m-d H:i:s')]
 		);
 		return (int)$row["playID"];
-	}
-
-	/** $albumID if it contains the song, else the song's earliest album (null if the song is on no album). */
-	private static function resolveAlbumID(string $songID, ?string $albumID): ?string
-	{
-		if ($albumID !== null && Database::fetchOne("SELECT 1 FROM in_album WHERE songID = ? AND albumID = ? LIMIT 1", [$songID, $albumID]) !== null) {
-			return $albumID;
-		}
-		includeController(ControllerType::ALBUM_CONTROLLER);
-		return AlbumController::getSongAlbumID($songID);
 	}
 
 	/** Deletes listens that were started more than LISTEN_EXPIRY_SECONDS ago. Returns how many there are/were. */

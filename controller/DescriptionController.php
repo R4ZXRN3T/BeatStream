@@ -7,6 +7,6 @@ includeController(ControllerType::TEXT_CONTROLLER);
  */
 class DescriptionController extends TextController
 {
-	protected const TABLE = "description";
-	protected const ID = "descriptionID";
+	protected const string TABLE = "description";
+	protected const string ID = "descriptionID";
 }

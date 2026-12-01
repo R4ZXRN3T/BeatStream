@@ -334,14 +334,14 @@ Deleting a user keeps their plays (without the user), so play counts don't chang
 Users can submit their plays to ListenBrainz and Last.fm (see `docs/INSTALL.md` for the server settings). Tokens are
 stored encrypted and never returned.
 
-| Method | Route                            | Auth   | Description                                                                         |
-|--------|----------------------------------|--------|-------------------------------------------------------------------------------------|
-| GET    | `/integrations`                  | Access | State of both services, see below                                                   |
-| PUT    | `/integrations/listenbrainz`     | Access | Connect ListenBrainz: `token`*, `apiUrl` (default `https://api.listenbrainz.org`)    |
+| Method | Route                            | Auth   | Description                                                                           |
+|--------|----------------------------------|--------|---------------------------------------------------------------------------------------|
+| GET    | `/integrations`                  | Access | State of both services, see below                                                     |
+| PUT    | `/integrations/listenbrainz`     | Access | Connect ListenBrainz: `token`*, `apiUrl` (default `https://api.listenbrainz.org`)     |
 | GET    | `/integrations/lastfm/authorize` | Access | `callback`*: page Last.fm redirects back to. Returns `{"url"}` to open (session only) |
-| PUT    | `/integrations/lastfm`           | Access | Connect Last.fm: `token`* and `state`* from the redirect, see below                 |
-| PATCH  | `/integrations`                  | Access | `service`* (`listenbrainz`/`lastfm`), `enabled`*: pause or resume scrobbling         |
-| DELETE | `/integrations`                  | Access | `service`*: disconnect                                                               |
+| PUT    | `/integrations/lastfm`           | Access | Connect Last.fm: `token`* and `state`* from the redirect, see below                   |
+| PATCH  | `/integrations`                  | Access | `service`* (`listenbrainz`/`lastfm`), `enabled`*: pause or resume scrobbling          |
+| DELETE | `/integrations`                  | Access | `service`*: disconnect                                                                |
 
 `GET /integrations` returns `{"available", "listenbrainz": {...}, "lastfm": {...}}`. `available` is `false` if the
 server has no `BEATSTREAM_SECRET_KEY`. Each service has `available` (supported by this server), `connected`,

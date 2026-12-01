@@ -179,6 +179,8 @@ abstract class BaseController
 	 */
 	protected static function uniqueIDs(array $ids): array
 	{
-		return array_values(array_unique(array_map(fn($id) => Database::normalizeID((string)$id), $ids)));
+		return array_map(fn($id) => Database::normalizeID((string)$id), $ids)
+				|> array_unique(...)
+				|> array_values(...);
 	}
 }

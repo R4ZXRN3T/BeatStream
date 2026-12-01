@@ -188,6 +188,9 @@ async function initScrobbling() {
  * Status line, enabled switch, last error and disconnect button, shared by both services.
  * @param {'listenbrainz'|'lastfm'} service
  * @param {string} label
+ * @param showMessage
+ * @param hideMessage
+ * @param reload
  */
 function serviceControls(service, label, {showMessage, hideMessage, reload}) {
 	const status = document.getElementById(`${service}Status`);
@@ -250,7 +253,9 @@ function serviceControls(service, label, {showMessage, hideMessage, reload}) {
 	};
 }
 
-/** @param {Integrations['listenbrainz']} initial */
+/** @param {Integrations['listenbrainz']} initial
+ * @param callbacks
+ */
 function initListenBrainz(initial, callbacks) {
 	const card = document.getElementById('listenbrainzCard');
 	const form = document.getElementById('listenbrainzForm');
@@ -293,7 +298,7 @@ function initListenBrainz(initial, callbacks) {
 
 		// Only the servers the admin allowed (BEATSTREAM_LISTENBRAINZ_HOSTS)
 		const hosts = integration.allowedHosts;
-		serverHelp.textContent = `Leave empty for listenbrainz.org. Self-hosted servers: enter the API address, e.g. http://192.168.1.10:8100. `
+		serverHelp.textContent = `Leave empty for listenbrainz.org. Self-hosted servers: enter the API address, e.g. https://192.168.1.10:8100. `
 			+ (hosts === null ? 'Any server can be used.' : `This server allows: ${hosts.join(', ')}.`);
 	}
 
@@ -301,7 +306,9 @@ function initListenBrainz(initial, callbacks) {
 	return {render};
 }
 
-/** @param {IntegrationState} initial */
+/** @param {IntegrationState} initial
+ * @param callbacks
+ */
 function initLastFm(initial, callbacks) {
 	const card = document.getElementById('lastfmCard');
 	const connect = document.getElementById('lastfmConnect');

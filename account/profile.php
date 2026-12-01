@@ -28,10 +28,12 @@
 							<div class="card-body">
 								<h4 class="card-title" id="profileUsername"></h4>
 								<p class="card-text" id="profileEmail"></p>
-								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/settings.php#account" class="btn btn-primary">
+								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/settings.php#account"
+								   class="btn btn-primary">
 									<i class="bi bi-pencil me-2"></i>
 									Edit Profile</a>
-								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/settings.php" class="btn btn-outline-secondary">
+								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/settings.php"
+								   class="btn btn-outline-secondary">
 									<i class="bi bi-gear me-2"></i>
 									Settings</a>
 							</div>

@@ -7,10 +7,10 @@ includeObject(ObjectType::USER);
 /** @extends BaseController<User> */
 class UserController extends BaseController
 {
-	protected const TABLE = "users";
-	protected const ID = "userID";
-	public const DEFAULT_SORT = "username";
-	public const SORT_COLUMNS = [
+	protected const string TABLE = "users";
+	protected const string ID = "userID";
+	public const string DEFAULT_SORT = "username";
+	public const array SORT_COLUMNS = [
 		"userid" => "users.userID",
 		"username" => "users.username",
 		"email" => "users.email",

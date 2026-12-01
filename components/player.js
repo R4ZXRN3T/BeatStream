@@ -309,7 +309,10 @@ document.addEventListener('DOMContentLoaded', function () {
 					return;
 				}
 				localStorage.setItem('playProgress', JSON.stringify({
-					songID: song.songID, pending: this._playPending, listened: this._listenedSeconds, listenID: this._listenID
+					songID: song.songID,
+					pending: this._playPending,
+					listened: this._listenedSeconds,
+					listenID: this._listenID
 				}));
 			} catch (err) {
 			}
