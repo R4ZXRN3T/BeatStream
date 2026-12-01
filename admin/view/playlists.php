@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<link href="<?= $GLOBALS['PROJECT_ROOT'] ?>/favicon.ico" rel="icon">
@@ -50,6 +50,7 @@
 					<th style="width: 10%">Length</th>
 					<th style="width: 10%">Creator ID</th>
 					<th style="width: 10%">Creator Name</th>
+					<th style="width: 5%">Visibility</th>
 					<th style="width: 1% "></th>
 				</tr>
 				</thead>
@@ -74,8 +75,9 @@
   <td>${playlist.length}</td>
   <td>${playlist.creatorID ?? ''}</td>
   <td>${e(playlist.creatorName ?? '')}</td>
+  <td>${playlist.kind === 'likes' ? 'Liked Music, ' : ''}${playlist.isPublic ? 'public' : 'private'}</td>
   <td>
-    <button class="btn btn-danger delete-playlist" type="button" data-playlist-id="${playlist.playlistID}">🗑️</button>
+    ${playlist.kind === 'likes' ? '' : `<button class="btn btn-danger delete-playlist" type="button" title="Delete" aria-label="Delete" data-playlist-id="${playlist.playlistID}"><i class="bi bi-trash"></i></button>`}
   </td>
 </tr>`;
 	}
@@ -88,6 +90,7 @@
 			formId: 'playlistSearchForm',
 			searchInputId: 'playlistSearch',
 			searchEndpoint: 'playlists/search',
+			params: {includePrivate: true},
 			deleteEndpoint: 'playlists',
 			deleteButtonClass: 'delete-playlist',
 			idAttribute: 'playlistId',

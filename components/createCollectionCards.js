@@ -85,7 +85,7 @@
 				const large = options.large === true;
 				link.href = `${COLLECTION_PROJECT_ROOT}/view/playlist.php?id=${encodeURIComponent(item.playlistID)}`;
 				link.classList.add(compact ? 'compact' : (large ? 'playlist-card-large' : 'playlist-card-standard'));
-				const image = createImage('playlist-image', collectionImage('playlist', item.imageID, large ? 'large' : 'thumbnail'), item.name);
+				const image = createImage('playlist-image', Api.playlistImageUrl(item, large ? 'large' : 'thumbnail'), item.name);
 				const title = createText('h5', 'playlist-title', item.name);
 				const creator = createText('p', 'playlist-creator', item.creatorName ?? '');
 				creator.classList.toggle('d-none', options.showCreator !== true);

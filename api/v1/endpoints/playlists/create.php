@@ -1,9 +1,11 @@
 <?php
+/** isPublic defaults to false (only the creator and admins can see the playlist). */
 $auth = Api::requireAccess();
 
 $name = Api::string('name', true);
 $songIDs = Api::idList('songIDs');
 $creatorID = Api::id('creatorID') ?? $auth["userID"];
+$isPublic = Api::bool('isPublic', false);
 $imageFile = Api::file('image');
 $imageID = Api::id('imageID');
 
@@ -15,7 +17,7 @@ $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : $ima
 // Clean up uploaded files if saving fails
 $saved = false;
 try {
-	$playlistID = PlaylistController::insertPlaylist(new Playlist(0, $name, $songIDs, 0, 0, $imageID, $creatorID, null));
+	$playlistID = PlaylistController::insertPlaylist(new Playlist('', $name, $songIDs, 0, 0, $imageID, $creatorID, null, $isPublic));
 	$saved = true;
 } finally {
 	if (!$saved && $imageFile !== null) ImageController::deleteIfUnused($imageID);

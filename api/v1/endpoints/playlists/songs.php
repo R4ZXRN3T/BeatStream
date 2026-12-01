@@ -1,5 +1,4 @@
 <?php
-Api::requireAccess();
-$playlistID = Api::param();
-if (!PlaylistController::idExists($playlistID)) Api::error("Playlist not found", 404);
-Api::json(SongController::getPlaylistSongs($playlistID));
+require __DIR__ . '/_visible.php';
+/** @var Playlist $playlist set by _visible.php */
+Api::json(SongController::hydrate($playlist->getSongIDs()));

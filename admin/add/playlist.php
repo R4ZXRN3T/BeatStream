@@ -1,5 +1,5 @@
 <!Doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 
 <head>
 	<meta charset="UTF-8">
@@ -48,6 +48,13 @@
 							</div>
 						</div>
 						<button type="button" id="addSongButton" class="btn btn-info mt-2">+</button>
+					</div>
+
+					<div class="form-check mt-2">
+						<input class="form-check-input" type="checkbox" id="isPublicInput" name="isPublic" value="true">
+						<label class="form-check-label" for="isPublicInput">Public (otherwise only the creator and
+							admins
+							can see it)</label>
 					</div>
 
 					<div class="form-group">
