@@ -97,6 +97,7 @@ $router->delete('/uploads/{id}', 'uploads/delete.php');
 $router->get('/audio/{id}', 'audio/get.php');
 $router->get('/audio/{id}/download', 'audio/download.php');
 $router->get('/audio/{id}/info', 'audio/info.php');
+$router->get('/audio/{id}/analysis', 'audio/analysis.php');
 
 // Images (everything else references them by imageID)
 $router->get('/images/{id}', 'images/get.php');

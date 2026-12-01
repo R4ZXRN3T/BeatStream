@@ -1,3 +1,4 @@
 # Shell scripts run inside Linux containers and break with CRLF line endings.
 *.sh text eol=lf
 docker/** text eol=lf
+* text=auto eol=lf

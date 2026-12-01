@@ -188,3 +188,69 @@ readonly class Audio implements JsonSerializable
 		];
 	}
 }
+
+/**
+ * Loudness and waveform of an audio (columns loudness, samplePeak and waveform of the audio table), measured by
+ * Converter::analyze(). Used by the player for volume normalization and the waveform seek bar.
+ */
+readonly class AudioAnalysis implements JsonSerializable
+{
+	/**
+	 * @param ?float $loudness integrated loudness in LUFS (EBU R128), null if it could not be measured
+	 * @param ?float $samplePeak highest sample in dBFS
+	 * @param int[] $waveform values 0..100, see Converter::WAVEFORM_BINS
+	 */
+	public function __construct(
+		private string $audioID,
+		private ?float $loudness,
+		private ?float $samplePeak,
+		private array  $waveform
+	)
+	{
+	}
+
+	/** From a row of the audio table, null if the audio was not analyzed yet (waveform is NULL). */
+	public static function fromRow(array $row): ?self
+	{
+		if (($row['waveform'] ?? null) === null) return null;
+		$waveform = json_decode((string)$row['waveform'], true);
+
+		return new self(
+			(string)$row['audioID'],
+			$row['loudness'] === null ? null : (float)$row['loudness'],
+			$row['samplePeak'] === null ? null : (float)$row['samplePeak'],
+			is_array($waveform) ? array_map(intval(...), array_values($waveform)) : []
+		);
+	}
+
+	public function getAudioID(): string
+	{
+		return $this->audioID;
+	}
+
+	public function getLoudness(): ?float
+	{
+		return $this->loudness;
+	}
+
+	public function getSamplePeak(): ?float
+	{
+		return $this->samplePeak;
+	}
+
+	/** @return int[] */
+	public function getWaveform(): array
+	{
+		return $this->waveform;
+	}
+
+	public function jsonSerialize(): array
+	{
+		return [
+			'audioID' => $this->audioID,
+			'loudness' => $this->loudness === null ? null : round($this->loudness, 1),
+			'samplePeak' => $this->samplePeak === null ? null : round($this->samplePeak, 1),
+			'waveform' => $this->waveform,
+		];
+	}
+}

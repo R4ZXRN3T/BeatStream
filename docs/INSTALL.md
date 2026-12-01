@@ -115,6 +115,13 @@ docker compose -f compose.prod.yaml up -d
 docker compose -f compose.prod.yaml run --rm beatstream php database/migrate.php --status
 ```
 
+After updating from a version without volume normalization and waveforms, analyze the existing songs once (otherwise
+each song is analyzed on its first play, which takes about a second):
+
+```shell
+docker compose -f compose.prod.yaml exec -u www-data beatstream php tools/analyze_audio.php
+```
+
 `BEATSTREAM_AUTO_MIGRATE=0` turns that off (then run `database/migrate.php` yourself), `BEATSTREAM_DB_WAIT` is how
 long the container waits for the database server (default 60 seconds). The same works with any external
 PostgreSQL server, the image needs no SQL files mounted.

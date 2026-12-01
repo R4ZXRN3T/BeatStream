@@ -153,3 +153,8 @@
 .bi-key {
 	--bi-icon: url("key.svg");
 }
+
+/* Not part of Bootstrap Icons, drawn for the spectrum button of the player */
+.bi-spectrum {
+	--bi-icon: url("spectrum.svg");
+}

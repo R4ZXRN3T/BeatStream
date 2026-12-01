@@ -113,6 +113,43 @@
 								</div>
 							</div>
 
+							<div class="mb-4">
+								<label for="settingsNormalization" class="form-label">Volume normalization</label>
+								<!-- Values: Api.NORMALIZATION_LEVELS, targets in components/audioEngine.js -->
+								<select class="form-select" id="settingsNormalization" style="max-width: 500px;">
+									<option value="off"
+											data-description="Every song plays as loud as it was mastered.">
+										Off
+									</option>
+									<option value="loud"
+											data-description="Target -11 LUFS. Quiet songs are turned up until their peaks reach 0.00 dB. For noisy surroundings.">
+										Loud
+									</option>
+									<option value="medium"
+											data-description="Target -14 LUFS. Quiet songs are turned up until their peaks reach -1 dB.">
+										Medium
+									</option>
+									<option value="quiet"
+											data-description="Target -19 LUFS. Almost every song is turned down. For quiet surroundings.">
+										Quiet
+									</option>
+								</select>
+								<div class="form-text">
+									<span id="settingsNormalizationDescription" class="text-muted"></span><br><br>
+									Plays every song at about the same loudness, so you don't have to adjust the volume
+									between songs.
+								</div>
+							</div>
+
+							<div class="form-check form-switch mb-3">
+								<input class="form-check-input" type="checkbox" role="switch" id="settingsSpectrum">
+								<label class="form-check-label" for="settingsSpectrum">Show a spectrum behind the
+									player</label>
+								<div class="form-text">Also available as the <i class="bi bi-spectrum"></i> button in
+									the player.
+								</div>
+							</div>
+
 							<div class="form-check form-switch">
 								<input class="form-check-input" type="checkbox" role="switch"
 									   id="settingsCoverBackground">

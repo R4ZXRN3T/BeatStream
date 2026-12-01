@@ -76,6 +76,26 @@ body.player-bg.player-bg-off::after {
 	transition: all var(--transition-normal);
 }
 
+/* The controls are drawn above the spectrum */
+#musicPlayer > .container-fluid {
+	position: relative;
+	z-index: 1;
+}
+
+/* --- Spectrum (components/spectrum.js draws the canvas) --- */
+#playerSpectrum {
+	--spectrum-bar-bottom: rgba(0, 123, 255, 0.85);
+	--spectrum-bar-top: rgba(110, 200, 255, 0.85);
+	--spectrum-peak: rgba(255, 255, 255, 0.9);
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 0;
+	pointer-events: none;
+	opacity: 0.3; /* the fade towards the top is drawn by spectrum.js */
+}
+
 /* --- Song info --- */
 #playerCoverSmall {
 	width: 64px;
@@ -181,50 +201,76 @@ body.player-bg.player-bg-off::after {
 	box-shadow: 0 6px 20px rgba(0, 123, 255, 0.6);
 }
 
-/* --- Progress bar --- */
-#musicPlayer .progress {
-	height: 6px;
-	background-color: rgba(255, 255, 255, 0.2);
-	border-radius: var(--radius);
-	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
-	cursor: pointer;
-}
-
-#progressBar {
+/* --- Waveform seek bar (components/waveformSeekbar.js draws the canvas) --- */
+.waveform-seek {
+	--waveform-played-start: #007bff;
+	--waveform-played-end: #28a745;
+	--waveform-unplayed: rgba(255, 255, 255, 0.3);
+	--waveform-preview: rgba(255, 255, 255, 0.65);
 	position: relative;
-	background: linear-gradient(90deg, #007bff, #28a745);
-	border-radius: var(--radius);
-	transition: width 0.1s ease;
-	pointer-events: none;
+	min-width: 0;
+	height: 22px;
+	cursor: pointer;
+	touch-action: none; /* dragging on touch screens must not scroll the page */
+	user-select: none;
+	border-radius: var(--radius-sm);
+	outline: none;
 }
 
-/* Knob, shown while hovering the bar */
-#progressBar::after {
-	content: '';
+.waveform-seek canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+
+.waveform-seek:focus-visible {
+	box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.6);
+}
+
+.waveform-seek.dragging {
+	cursor: grabbing;
+}
+
+/* Time at the pointer, shown while hovering or dragging */
+.waveform-tooltip {
 	position: absolute;
-	top: 50%;
-	right: -3px;
-	width: 12px;
-	height: 12px;
-	background: white;
-	border-radius: 50%;
-	transform: translateY(-50%);
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+	bottom: calc(100% + 6px);
+	left: 0;
+	transform: translateX(-50%);
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: rgba(0, 0, 0, 0.75);
+	color: var(--color-text-strong);
+	font-size: 0.7rem;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	pointer-events: none;
 	opacity: 0;
 	transition: opacity var(--transition-fast);
-	pointer-events: none;
 }
 
-#musicPlayer .progress:hover #progressBar::after {
+.waveform-tooltip.visible {
 	opacity: 1;
 }
 
 #currentTime,
 #totalTime {
+	/* Fixed width, so the waveform doesn't change its width while the time counts up */
+	min-width: 2.6em;
+	font-variant-numeric: tabular-nums;
 	color: rgba(255, 255, 255, 0.8);
 	font-size: 0.75rem;
 	font-weight: 500;
 	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+#currentTime {
+	text-align: right;
+}
+
+#totalTime {
+	text-align: left;
 }
 
 /* --- Queue, background and menu buttons --- */

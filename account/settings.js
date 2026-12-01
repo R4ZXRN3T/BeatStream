@@ -111,7 +111,10 @@ function initAccount(initialUser) {
 
 // ---------------------------------------------------------------- playback
 
-/** Same values as the top bar selector and the player button, see Api.setAudioFormat() / Api.setCoverBackground(). */
+/**
+ * Same values as the top bar selector and the player buttons, see Api.setAudioFormat(), Api.setNormalization(),
+ * Api.setSpectrum() and Api.setCoverBackground().
+ */
 function initPlayback() {
 	const format = /** @type {HTMLSelectElement} */ (document.getElementById('settingsAudioFormat'));
 	const formatRate = document.getElementById('settingsAudioFormatRate');
@@ -129,6 +132,21 @@ function initPlayback() {
 		format.value = Api.audioFormat();
 		updateFormatRate();
 	});
+
+	const normalization = /** @type {HTMLSelectElement} */ (document.getElementById('settingsNormalization'));
+	const normalizationDescription = document.getElementById('settingsNormalizationDescription');
+	const updateNormalization = () => {
+		normalization.value = Api.normalization();
+		normalizationDescription.textContent = normalization.selectedOptions[0]?.dataset.description ?? '';
+	};
+	updateNormalization();
+	normalization.addEventListener('change', () => Api.setNormalization(normalization.value));
+	document.addEventListener('normalizationChanged', updateNormalization);
+
+	const spectrum = /** @type {HTMLInputElement} */ (document.getElementById('settingsSpectrum'));
+	spectrum.checked = Api.spectrum();
+	spectrum.addEventListener('change', () => Api.setSpectrum(spectrum.checked));
+	document.addEventListener('spectrumChanged', event => spectrum.checked = event.detail.enabled);
 
 	coverBackground.checked = Api.coverBackground();
 	coverBackground.addEventListener('change', () => Api.setCoverBackground(coverBackground.checked));
