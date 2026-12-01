@@ -1,5 +1,6 @@
 <script>window.PROJECT_ROOT = <?= json_encode($GLOBALS['PROJECT_ROOT']) ?>;</script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/api.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/likes.js"></script>
 <link rel="stylesheet" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/assets/icons/icons.css">
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
@@ -29,21 +30,23 @@
 			<!-- Right: Controls -->
 			<div class="flex-shrink-0 d-flex align-items-center ms-auto">
 				<label class="audio-label" for="audioFormatSelector">Audio Format: </label>
-				<select class="audio-select" id="audioFormatSelector">
-					<option value="flac">FLAC</option>
-					<option value="opus">Opus</option>
+				<!-- Values: AudioFormat in objects/Audio.php -->
+				<select class="audio-select" id="audioFormatSelector" title="Streaming quality">
+					<option value="flac-max" title="Lossless, original quality up to 24 bit / 192 kHz">Original</option>
+					<option value="flac-normal" title="Lossless, 16 bit / 44.1 kHz (CD quality)" selected>Lossless
+					</option>
+					<option value="opus-high" title="Opus, 128 kbps">High</option>
+					<option value="opus-medium" title="Opus, 80 kbps">Medium</option>
+					<option value="opus-low" title="Opus, 32 kbps">Low</option>
 				</select>
-
-				<button id="darkModeToggle" class="btn btn-secondary me-2" title="Toggle Dark Mode"
-						style="background-color: transparent; border: none;">
-					<i class="bi bi-moon fs-4"></i>
-				</button>
 
 				<!-- Filled from /api/v1/auth/me, see the script below -->
 				<div id="topBarAccount" class="d-flex">
 					<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/login.php"
 					   class="btn btn-outline-light me-2">Login</a>
-					<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/signup.php" class="btn btn-primary">Sign Up</a>
+					<?php if (registrationEnabled()): ?>
+						<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/signup.php" class="btn btn-primary">Sign Up</a>
+					<?php endif; ?>
 				</div>
 			</div>
 
