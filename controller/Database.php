@@ -28,7 +28,7 @@ final class Database
 		"hasAccess", "imageID", "isAdmin", "isArtist", "isEnabled", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID",
 		"largeName", "lastError", "lastErrorAt", "listenedAt", "listenID", "lyricsID", "nextAttemptAt", "opusFilename",
 		"opusLowFilename", "opusMediumFilename", "originalImageName", "pHash", "playedDate", "playID", "playlistID",
-		"releaseDate", "remoteUsername", "sampleRate", "sha256Hash", "songID", "songIndex", "songLength", "startedAt",
+		"releaseDate", "remoteUsername", "sampleRate", "samplePeak", "sha256Hash", "songID", "songIndex", "songLength", "startedAt",
 		"thumbnailName", "userID", "userPassword",
 		// aliases
 		"creatorName", "labelName", "nextIndex",

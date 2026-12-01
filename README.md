@@ -15,7 +15,8 @@ profiles, admin management, and rich search and discovery features.
 - **Search & Discovery:** Powerful search tools to find songs, albums, artists, or playlists. Discover recommended and
   trending music.
 - **Image Support:** Album and playlist covers, artist images, and thumbnails are supported.
-- **Music Playback:** Supports queueing and streaming music files.
+- **Music Playback:** Supports queueing and streaming music files, volume normalization (loud, medium, quiet), a
+  waveform seek bar and a spectrum behind the player.
 
 ## Directory Structure
 

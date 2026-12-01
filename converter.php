@@ -22,6 +22,12 @@ class Converter
 	/** Limits of FLAC Normal. Originals that don't exceed them are not converted, FLAC Max is delivered instead. */
 	public const int NORMAL_BIT_DEPTH = 16;
 	public const int NORMAL_SAMPLE_RATE = 44100;
+	/** Number of values in a waveform, the player resamples them to the width of the seek bar. */
+	public const int WAVEFORM_BINS = 500;
+	/** The waveform is measured on a mono downmix at this sample rate, plenty for a picture of the loudness. */
+	private const int WAVEFORM_SAMPLE_RATE = 8000;
+	/** Samples per block (20 ms). Blocks are combined into WAVEFORM_BINS bins at the end. */
+	private const int WAVEFORM_BLOCK = 160;
 
 	/**
 	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat in {DATA_DIR}/audio/.
@@ -189,5 +195,96 @@ class Converter
 	public static function needsNormalFlac(?int $bitDepth, ?int $sampleRate): bool
 	{
 		return ($bitDepth ?? 0) > self::NORMAL_BIT_DEPTH || ($sampleRate ?? 0) > self::NORMAL_SAMPLE_RATE;
+	}
+
+	/**
+	 * Measures the loudness (EBU R128) and the waveform of an audio file in a single ffmpeg run.
+	 *
+	 * @return array{loudness: ?float, samplePeak: ?float, waveform: int[]} loudness: integrated loudness in LUFS,
+	 *         samplePeak: highest sample in dBFS (null if not reported), waveform: WAVEFORM_BINS values 0..100, the
+	 *         RMS of each section relative to the loudest section
+	 * @throws RuntimeException if ffmpeg fails
+	 */
+	public static function analyze(string $path): array
+	{
+		// Branch a: loudness scanner, its summary goes to stderr. Branch b: mono 16 bit PCM for the waveform on stdout.
+		$filter = '[0:a:0]asplit=2[a][b];[a]ebur128=peak=sample,anullsink;'
+			. '[b]aresample=' . self::WAVEFORM_SAMPLE_RATE . ',aformat=sample_fmts=s16:channel_layouts=mono[w]';
+		$command = ['ffmpeg', '-nostdin', '-nostats', '-hide_banner', '-v', 'info', '-i', $path, '-vn',
+			'-filter_complex', $filter, '-map', '[w]', '-f', 's16le', '-'];
+
+		// stderr goes to a file, so it can't fill up its pipe while stdout is read
+		$errorFile = tmpfile();
+		if ($errorFile === false) throw new RuntimeException("Could not create a temporary file");
+		$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => $errorFile], $pipes);
+		if ($process === false) throw new RuntimeException("Could not start the audio analysis");
+		fclose($pipes[0]);
+
+		/** @var float[] $blocks mean square of each block */
+		$blocks = [];
+		$sum = 0.0;
+		$count = 0;
+		$rest = '';
+		while (!feof($pipes[1])) {
+			$chunk = fread($pipes[1], 65536);
+			if ($chunk === false || $chunk === '') continue;
+			$chunk = $rest . $chunk;
+			// Keep an odd trailing byte for the next chunk
+			$usable = strlen($chunk) & ~1;
+			$rest = substr($chunk, $usable);
+			if ($usable === 0) continue;
+			foreach (unpack('s*', substr($chunk, 0, $usable)) as $sample) {
+				$sum += $sample * $sample;
+				if (++$count === self::WAVEFORM_BLOCK) {
+					$blocks[] = $sum / self::WAVEFORM_BLOCK;
+					$sum = 0.0;
+					$count = 0;
+				}
+			}
+		}
+		if ($count > 0) $blocks[] = $sum / $count;
+		fclose($pipes[1]);
+		$exitCode = proc_close($process);
+
+		rewind($errorFile);
+		$log = (string)stream_get_contents($errorFile);
+		fclose($errorFile);
+		if ($exitCode !== 0) throw new RuntimeException("Audio analysis failed: " . trim(substr($log, -2000)));
+
+		// The summary is printed last: "Integrated loudness: I: -8.9 LUFS ... Sample peak: Peak: 0.0 dBFS"
+		$summaryStart = strrpos($log, 'Summary:');
+		$summary = $summaryStart === false ? $log : substr($log, $summaryStart);
+		$loudness = preg_match('/\bI:\s*(-?[\d.]+|-inf)\s*LUFS/', $summary, $m) ? self::decibels($m[1]) : null;
+		$samplePeak = preg_match('/\bPeak:\s*(-?[\d.]+|-inf)\s*dBFS/', $summary, $m) ? self::decibels($m[1]) : null;
+
+		return ['loudness' => $loudness, 'samplePeak' => $samplePeak, 'waveform' => self::waveformBins($blocks)];
+	}
+
+	/** "-inf" (digital silence) is stored as -70, the lowest loudness EBU R128 measures. */
+	private static function decibels(string $value): float
+	{
+		return $value === '-inf' ? -70.0 : max(-70.0, (float)$value);
+	}
+
+	/**
+	 * Combines the blocks into WAVEFORM_BINS bins (RMS), scaled so the loudest bin is 100.
+	 * @param float[] $blocks mean square of each block
+	 * @return int[]
+	 */
+	private static function waveformBins(array $blocks): array
+	{
+		$blockCount = count($blocks);
+		if ($blockCount === 0) return [];
+
+		$bins = [];
+		for ($i = 0; $i < self::WAVEFORM_BINS; $i++) {
+			// Short files have fewer blocks than bins, then a block is used for several bins
+			$from = intdiv($i * $blockCount, self::WAVEFORM_BINS);
+			$to = max($from + 1, intdiv(($i + 1) * $blockCount, self::WAVEFORM_BINS));
+			$bins[] = sqrt(array_sum(array_slice($blocks, $from, $to - $from)) / ($to - $from));
+		}
+
+		$max = max($bins);
+		return array_map(fn(float $rms) => $max > 0 ? (int)round($rms / $max * 100) : 0, $bins);
 	}
 }

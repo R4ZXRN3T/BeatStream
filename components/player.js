@@ -20,8 +20,6 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.playerUI = document.getElementById('musicPlayer');
 			this.audio = document.getElementById('audioPlayer');
 			this.playPauseBtn = document.getElementById('playPauseBtn');
-			this.progressBar = document.getElementById('progressBar');
-			this.progressContainer = document.querySelector('#musicPlayer .progress');
 			this.volumeControl = document.getElementById('volumeControl');
 			this.volumeIcon = document.getElementById('volumeIcon');
 			this.playerCoverLarge = document.getElementById('playerCoverLarge');
@@ -34,12 +32,34 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.nextBtn = document.getElementById('nextBtn');
 			this.killPlayerBtn = document.getElementById('killPlayerBtn');
 			this.coverBgBtn = document.getElementById('coverBgBtn');
+			this.spectrumBtn = document.getElementById('spectrumBtn');
 			this.queueBtn = document.getElementById('queueBtn');
 			this.queuePanel = document.getElementById('queuePanel');
 			this.queueList = document.getElementById('queueList');
 			this.clearQueueBtn = document.getElementById('clearQueueBtn');
 			this.coverPanel = document.getElementById('coverPanel');
 			this.likeBtn = document.getElementById('playerLikeBtn');
+
+			// Volume, normalization and the analyser (components/audioEngine.js). Volume and mute go through it,
+			// never directly to the <audio> element.
+			this.engine = new AudioEngine(this.audio);
+			this.spectrum = new Spectrum(document.getElementById('playerSpectrum'), this.engine, this.audio);
+			/** True while the seek bar is dragged, the time display then shows the dragged position. */
+			this.scrubbing = false;
+			this.seekbar = new WaveformSeekbar(document.getElementById('waveformSeek'), {
+				onSeek: seconds => this.seekTo(seconds),
+				onScrub: seconds => {
+					this.scrubbing = seconds !== null;
+					if (this.scrubbing) this.currentTimeEl.textContent = this.formatTime(seconds);
+					else this.updateProgress();
+				},
+				formatTime: seconds => this.formatTime(seconds)
+			});
+			/**
+			 * Loudness and waveform per audioID (GET /audio/{id}/analysis): {promise, data}, data is set once loaded.
+			 * @type {Map<string, {promise: Promise<?object>, data: ?object}>}
+			 */
+			this.analyses = new Map();
 
 			this.icons = {
 				play: '<i class="bi bi-play-fill"></i>',
@@ -86,6 +106,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.playerUI.classList.add('d-none');
 			this.setupEventListeners();
 			this.applyCoverBackground(Api.coverBackground());
+			this.applySpectrum(Api.spectrum());
+			this.engine.setNormalization(Api.normalization());
 			this.restoreState();
 		}
 
@@ -181,17 +203,20 @@ document.addEventListener('DOMContentLoaded', function () {
 				this.savePlayingState();
 			});
 
-			this.progressContainer.addEventListener('click', (e) => this.seekTo(e));
+			this.audio.addEventListener('durationchange', () => this.updateProgress());
 			this.volumeControl.addEventListener('input', () => {
-				this.audio.volume = this.volumeControl.value / 100;
+				this.engine.setVolume(this.volumeControl.value / 100);
 				this.updateVolumeIcon();
 				this.saveVolume();
 			});
 			this.volumeIcon.addEventListener('click', () => this.toggleMute());
 			this.killPlayerBtn.addEventListener('click', () => this.killPlayer());
 			this.coverBgBtn.addEventListener('click', () => Api.setCoverBackground(!this.coverBackground));
-			// From the button above, the settings page or another tab
+			this.spectrumBtn.addEventListener('click', () => Api.setSpectrum(!this.spectrum.enabled));
+			// From the buttons above, the settings page or another tab
 			document.addEventListener('coverBackgroundChanged', (e) => this.applyCoverBackground(e.detail.enabled));
+			document.addEventListener('spectrumChanged', (e) => this.applySpectrum(e.detail.enabled));
+			document.addEventListener('normalizationChanged', (e) => this.engine.setNormalization(e.detail.level));
 
 			// API-rendered song lists can arrive after the current song was highlighted
 			document.addEventListener('songsRendered', () => {
@@ -259,6 +284,62 @@ document.addEventListener('DOMContentLoaded', function () {
 			icon.classList.toggle('bi-image-crossed', !enabled);
 		}
 
+		/** Shows or hides the spectrum behind the player, saved by Api.setSpectrum(). */
+		applySpectrum(enabled) {
+			this.spectrum.setEnabled(enabled);
+			this.spectrumBtn.setAttribute('aria-pressed', String(enabled));
+			this.spectrumBtn.title = enabled ? 'Hide spectrum' : 'Show spectrum';
+		}
+
+		/**
+		 * Loudness and waveform of the song's audio, null if unavailable. Cached per page load, failed requests are
+		 * tried again next time.
+		 * @returns {Promise<?{loudness: ?number, samplePeak: ?number, waveform: number[]}>}
+		 */
+		loadAnalysis(song) {
+			const audioID = song?.audioID;
+			if (!Api.isValidID(audioID)) return Promise.resolve(null);
+			let entry = this.analyses.get(audioID);
+			if (entry === undefined) {
+				entry = {data: null, promise: null};
+				entry.promise = Api.get(`audio/${encodeURIComponent(audioID)}/analysis`).then(data => {
+					entry.data = data;
+					return data;
+				}).catch(error => {
+					this.analyses.delete(audioID);
+					if (error.status !== 404) console.error('Unable to load the audio analysis:', error);
+					return null;
+				});
+				this.analyses.set(audioID, entry);
+				// Small entries, but don't grow without limit in a long session
+				if (this.analyses.size > 200) this.analyses.delete(this.analyses.keys().next().value);
+			}
+			return entry.promise;
+		}
+
+		/** Shows the waveform and applies the loudness of the song that started, then preloads the next song's. */
+		applyAnalysis(song) {
+			const cached = this.analyses.get(song.audioID)?.data;
+			// Known already (preloaded): applied before the audio starts, no placeholder in between
+			if (cached) {
+				this.seekbar.setWaveform(cached.waveform);
+				this.engine.setTrack(cached);
+			} else {
+				this.seekbar.setWaveform(null);
+				this.engine.setTrack(null);
+			}
+			this.loadAnalysis(song).then(analysis => {
+				if (this.queue[this.currentIndex] !== song) return;
+				if (!cached) {
+					this.seekbar.setWaveform(analysis?.waveform ?? null);
+					// Unknown loudness: not normalized rather than keeping the previous song's gain
+					this.engine.setTrack(analysis ?? {loudness: null, samplePeak: null});
+				}
+				const next = this.queue[this.currentIndex + 1];
+				if (next) void this.loadAnalysis(next);
+			});
+		}
+
 		saveQueue() {
 			// Save minimal state only when needed
 			try {
@@ -287,15 +368,14 @@ document.addEventListener('DOMContentLoaded', function () {
 				if (typeof saved === 'number' && Number.isFinite(saved)) volume = Math.min(Math.max(saved, 0), 1);
 			} catch (err) {
 			}
-			this.audio.volume = volume;
+			this.engine.setVolume(volume);
 			this.volumeControl.value = Math.round(volume * 100);
 			this.updateVolumeIcon();
 		}
 
 		saveVolume() {
 			try {
-				const volume = this.audio.volume;
-				localStorage.setItem('volume', JSON.stringify(volume))
+				localStorage.setItem('volume', JSON.stringify(this.engine.volume));
 			} catch (err) {
 			}
 		}
@@ -395,6 +475,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.currentIndex = -1;
 			this.updateQueueDisplay();
 			Likes.bind(this.likeBtn, null);
+			this.seekbar.setWaveform(null);
+			this.seekbar.setProgress(0, 0);
 			this.playerCoverLarge.classList.add('d-none');
 			this.coverPanel.classList.add('d-none');
 			this.updateDocumentTitle();
@@ -553,6 +635,11 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.setLoading(true);
 			this.retryCount = 0;
 			this.resetListen(countPlay);
+			// Before the source changes, so the loudness is known when the audio starts if it was preloaded
+			this.applyAnalysis(song);
+			this.seekbar.setProgress(0, (song.songLength || 0) / 1000);
+			this.currentTimeEl.textContent = this.formatTime(0);
+			this.totalTimeEl.textContent = this.formatTime((song.songLength || 0) / 1000);
 			this.audio.src = this.audioSource(song);
 			this.currentSongSrc = this.audio.src;
 			this.playerTitle.replaceChildren(...[this.createSongLink(song), Api.hdBadge(song)].filter(Boolean));
@@ -770,38 +857,41 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.updateCurrentlyPlaying(this.currentIndex >= 0 ? this.queue[this.currentIndex].songID : null);
 		}
 
+		/** Seconds -> "m:ss" */
+		formatTime(seconds) {
+			const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+			return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+		}
+
 		updateProgress() {
-			if (isNaN(this.audio.duration)) return;
-			const progress = (this.audio.currentTime / this.audio.duration) * 100;
-			this.progressBar.style.width = `${progress}%`;
-			const minutes = Math.floor(this.audio.currentTime / 60);
-			const seconds = Math.floor(this.audio.currentTime % 60).toString().padStart(2, '0');
-			this.currentTimeEl.textContent = `${minutes}:${seconds}`;
+			if (!Number.isFinite(this.audio.duration)) return;
+			this.seekbar.setProgress(this.audio.currentTime, this.audio.duration);
+			if (!this.scrubbing) this.currentTimeEl.textContent = this.formatTime(this.audio.currentTime);
 		}
 
 		updateTotalTime() {
-			if (isNaN(this.audio.duration)) return;
-			const minutes = Math.floor(this.audio.duration / 60);
-			const seconds = Math.floor(this.audio.duration % 60).toString().padStart(2, '0');
-			this.totalTimeEl.textContent = `${minutes}:${seconds}`;
+			if (!Number.isFinite(this.audio.duration)) return;
+			this.totalTimeEl.textContent = this.formatTime(this.audio.duration);
+			this.updateProgress();
 		}
 
-		seekTo(event) {
-			if (isNaN(this.audio.duration)) return;
-			const rect = this.progressContainer.getBoundingClientRect();
-			const percent = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
-			this.audio.currentTime = percent * this.audio.duration;
+		/** Jumps to a position in seconds (from the seek bar). */
+		seekTo(seconds) {
+			if (!Number.isFinite(this.audio.duration)) return;
+			this.audio.currentTime = Math.min(Math.max(seconds, 0), this.audio.duration);
+			this.updateProgress();
 			this.saveDuration();
 		}
 
 		toggleMute() {
-			this.audio.muted = !this.audio.muted;
+			this.engine.setMuted(!this.engine.muted);
 			this.updateVolumeIcon();
 			this.saveVolume();
 		}
 
 		updateVolumeIcon() {
-			const iconClass = this.audio.muted || this.audio.volume === 0 ? 'volume-mute' : this.audio.volume < 0.5 ? 'volume-down' : 'volume-up';
+			const {muted, volume} = this.engine;
+			const iconClass = muted || volume === 0 ? 'volume-mute' : volume < 0.5 ? 'volume-down' : 'volume-up';
 			this.volumeIcon.className = `bi bi-${iconClass} me-2`;
 		}
 

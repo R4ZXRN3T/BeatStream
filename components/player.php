@@ -9,6 +9,8 @@
 
 <!-- Music Player -->
 <div id="musicPlayer" class="fixed-bottom text-white d-none">
+	<!-- Spectrum behind the controls, see components/spectrum.js -->
+	<canvas id="playerSpectrum" class="d-none" aria-hidden="true"></canvas>
 	<div class="container-fluid">
 		<div class="row align-items-center">
 			<!-- Song Info -->
@@ -38,12 +40,14 @@
 						</div>
 					</div>
 
-					<!-- Progress Bar -->
-					<div class="progress w-100">
-						<div id="progressBar" class="progress-bar" role="progressbar" style="width: 0"></div>
-					</div>
-					<div class="d-flex justify-content-between w-100">
+					<!-- Times beside the waveform seek bar (see components/waveformSeekbar.js), keeps the player thin -->
+					<div class="d-flex align-items-center w-100 gap-2">
 						<small id="currentTime">0:00</small>
+						<div id="waveformSeek" class="waveform-seek flex-grow-1" role="slider" tabindex="0"
+							 aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+							<canvas></canvas>
+							<div class="waveform-tooltip" aria-hidden="true"></div>
+						</div>
 						<small id="totalTime">0:00</small>
 					</div>
 				</div>
@@ -51,7 +55,7 @@
 
 			<div class="col-md-3">
 				<div class="d-flex align-items-center justify-content-between">
-					<!-- Left: queue, cover background toggle, player menu -->
+					<!-- Left: queue, cover background and spectrum toggles, player menu -->
 					<div class="d-flex align-items-center">
 						<button id="queueBtn" class="btn btn-sm player-icon-btn" title="Queue">
 							<i class="bi bi-music-note-list"></i>
@@ -60,6 +64,11 @@
 						<button id="coverBgBtn" class="btn btn-sm player-icon-btn ms-1" aria-pressed="true"
 								title="Hide cover background">
 							<i class="bi bi-image"></i>
+						</button>
+						<!-- Shows/hides the spectrum behind the player, see components/spectrum.js -->
+						<button id="spectrumBtn" class="btn btn-sm player-icon-btn ms-1" aria-pressed="true"
+								title="Hide spectrum">
+							<i class="bi bi-spectrum"></i>
 						</button>
 						<div id="playerMenuContainer" class="song-menu-container player-menu-container ms-2"></div>
 					</div>
@@ -87,4 +96,7 @@
 	<ul id="queueList" class="list-group list-group-flush"></ul>
 </div>
 
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/audioEngine.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/spectrum.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/waveformSeekbar.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/player.js"></script>

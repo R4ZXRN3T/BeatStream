@@ -22,7 +22,7 @@
 							<a class="nav-link" href="#account" data-section="account"><i
 									class="bi bi-person me-2"></i>Account</a>
 							<a class="nav-link" href="#playback" data-section="playback"><i
-									class="bi bi-sliders me-2"></i>Playback</a>
+									class="bi bi-play me-2"></i>Playback</a>
 							<a class="nav-link" href="#scrobbling" data-section="scrobbling"><i
 									class="bi bi-broadcast me-2"></i>Scrobbling</a>
 							<a class="nav-link" href="#api-keys" data-section="api-keys"><i
@@ -89,15 +89,64 @@
 							<div class="mb-4">
 								<label for="settingsAudioFormat" class="form-label">Streaming quality</label>
 								<!-- Values: AudioFormat in objects/Audio.php, same as the top bar selector -->
-								<select class="form-select" id="settingsAudioFormat" style="max-width: 420px;">
-									<option value="flac-max">Original (lossless, up to 24 bit / 192 kHz)</option>
-									<option value="flac-normal">Lossless (16 bit / 44.1 kHz, CD quality)</option>
-									<option value="opus-high">High (Opus, 128 kbps)</option>
-									<option value="opus-medium">Medium (Opus, 80 kbps)</option>
-									<option value="opus-low">Low (Opus, 32 kbps)</option>
+								<select class="form-select" id="settingsAudioFormat" style="max-width: 500px;">
+									<option value="flac-max" data-rate="Lossless, up to 24 bit / 192 kHz">
+										Original (up to ~2.5 GB per hour)
+									</option>
+									<option value="flac-normal" data-rate="Lossless, 16 bit / 44.1 kHz, CD quality">
+										Lossless (~400 MB per hour)
+									</option>
+									<option value="opus-high" data-rate="Opus, 128 kbps">
+										High (~57 MB per hour)
+									</option>
+									<option value="opus-medium" data-rate="Opus, 80 kbps">
+										Medium (~36 MB per hour)
+									</option>
+									<option value="opus-low" data-rate="Opus, 32 kbps">
+										Low (~14 MB per hour)
+									</option>
 								</select>
-								<div class="form-text">Lower qualities need less data, e.g. on mobile connections. Also
-									available in the top bar.
+								<div class="form-text">
+									<span id="settingsAudioFormatRate" class="text-muted"></span><br><br>
+									Lower qualities need less data, e.g. on mobile connections. Also available in the
+									top bar.
+								</div>
+							</div>
+
+							<div class="mb-4">
+								<label for="settingsNormalization" class="form-label">Volume normalization</label>
+								<!-- Values: Api.NORMALIZATION_LEVELS, targets in components/audioEngine.js -->
+								<select class="form-select" id="settingsNormalization" style="max-width: 500px;">
+									<option value="off"
+											data-description="Every song plays as loud as it was mastered.">
+										Off
+									</option>
+									<option value="loud"
+											data-description="Target -11 LUFS. Quiet songs are turned up until their peaks reach 0.00 dB. For noisy surroundings.">
+										Loud
+									</option>
+									<option value="medium"
+											data-description="Target -14 LUFS. Quiet songs are turned up until their peaks reach -1 dB.">
+										Medium
+									</option>
+									<option value="quiet"
+											data-description="Target -19 LUFS. Almost every song is turned down. For quiet surroundings.">
+										Quiet
+									</option>
+								</select>
+								<div class="form-text">
+									<span id="settingsNormalizationDescription" class="text-muted"></span><br><br>
+									Plays every song at about the same loudness, so you don't have to adjust the volume
+									between songs.
+								</div>
+							</div>
+
+							<div class="form-check form-switch mb-3">
+								<input class="form-check-input" type="checkbox" role="switch" id="settingsSpectrum">
+								<label class="form-check-label" for="settingsSpectrum">Show a spectrum behind the
+									player</label>
+								<div class="form-text">Also available as the <i class="bi bi-spectrum"></i> button in
+									the player.
 								</div>
 							</div>
 
@@ -163,11 +212,11 @@
 											<button type="submit" class="btn btn-primary" id="listenbrainzSubmit">
 												Connect
 											</button>
-											<button type="button" class="btn btn-outline-danger d-none"
-													id="listenbrainzDisconnect">Disconnect
-											</button>
 										</div>
 									</form>
+									<button type="button" class="btn btn-outline-danger d-none mt-3"
+											id="listenbrainzDisconnect">Disconnect
+									</button>
 								</div>
 							</div>
 

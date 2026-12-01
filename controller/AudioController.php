@@ -21,14 +21,23 @@ class AudioController
 
 		$saved = false;
 		try {
+			// A failed analysis doesn't stop the upload, it is retried by getAnalysis()
+			$analysis = ['loudness' => null, 'samplePeak' => null, 'waveform' => null];
+			try {
+				$analysis = Converter::analyze(self::getFilePath($audio, AudioFormat::FLAC_MAX));
+				$analysis['waveform'] = json_encode($analysis['waveform']);
+			} catch (RuntimeException $e) {
+				error_log("Audio analysis of the upload failed: " . $e->getMessage());
+			}
+
 			$audioID = Database::generateID('audio', 'audioID');
 			$columns = array_map(fn(AudioFormat $f) => $f->column(), AudioFormat::cases());
 			$fileNames = array_map(fn(AudioFormat $f) => $audio->getFileName($f), AudioFormat::cases());
 
 			Database::execute(
-				"INSERT INTO audio (audioID, bitDepth, sampleRate, " . implode(", ", $columns) . ")
-				VALUES (" . Database::placeholders(3 + count($columns)) . ")",
-				[$audioID, $audio->getBitDepth(), $audio->getSampleRate(), ...$fileNames]
+				"INSERT INTO audio (audioID, bitDepth, sampleRate, loudness, samplePeak, waveform, " . implode(", ", $columns) . ")
+				VALUES (" . Database::placeholders(6 + count($columns)) . ")",
+				[$audioID, $audio->getBitDepth(), $audio->getSampleRate(), $analysis['loudness'], $analysis['samplePeak'], $analysis['waveform'], ...$fileNames]
 			);
 			$saved = true;
 		} finally {
@@ -39,12 +48,29 @@ class AudioController
 		return ['audioID' => $audioID, 'duration' => (int)$upload['duration']];
 	}
 
-	private static function deleteFiles(Audio $audio): void
+	/**
+	 * Measures and stores loudness and waveform of the audio, see Converter::analyze(). Uses FLAC Max, or another
+	 * format if that file is missing.
+	 * @throws RuntimeException if there is no file or the analysis fails
+	 */
+	public static function analyze(Audio $audio): AudioAnalysis
 	{
+		$path = null;
 		foreach (AudioFormat::cases() as $format) {
-			$path = self::getFilePath($audio, $format);
-			if ($path !== null && is_file($path)) unlink($path);
+			$candidate = self::getFilePath($audio, $format);
+			if ($candidate !== null && is_file($candidate)) {
+				$path = $candidate;
+				break;
+			}
 		}
+		if ($path === null) throw new RuntimeException("Audio {$audio->getAudioID()} has no file to analyze");
+
+		$result = Converter::analyze($path);
+		Database::execute(
+			"UPDATE audio SET loudness = ?, samplePeak = ?, waveform = ? WHERE audioID = ?",
+			[$result['loudness'], $result['samplePeak'], json_encode($result['waveform']), $audio->getAudioID()]
+		);
+		return new AudioAnalysis($audio->getAudioID(), $result['loudness'], $result['samplePeak'], $result['waveform']);
 	}
 
 	/**
@@ -54,6 +80,14 @@ class AudioController
 	{
 		$fileName = $audio->getFileName($format);
 		return $fileName === null ? null : Converter::path($format, $fileName);
+	}
+
+	private static function deleteFiles(Audio $audio): void
+	{
+		foreach (AudioFormat::cases() as $format) {
+			$path = self::getFilePath($audio, $format);
+			if ($path !== null && is_file($path)) unlink($path);
+		}
 	}
 
 	/**
@@ -123,5 +157,17 @@ class AudioController
 	{
 		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
 		return $row === null ? null : Audio::fromRow($row);
+	}
+
+	/**
+	 * Loudness and waveform of the audio. Audio that was not analyzed yet (uploaded before the analysis existed) is
+	 * analyzed now, which takes about a second per 5 minutes of audio. Null if the audio doesn't exist.
+	 * @throws RuntimeException if the analysis fails (e.g. the files are missing)
+	 */
+	public static function getAnalysis(string $audioID): ?AudioAnalysis
+	{
+		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
+		if ($row === null) return null;
+		return AudioAnalysis::fromRow($row) ?? self::analyze(Audio::fromRow($row));
 	}
 }

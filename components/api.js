@@ -537,7 +537,8 @@
 
 	/*
 	 * Playback preferences of this browser (localStorage), changed from the top bar / player and the settings page.
-	 * Changes are announced with the events 'audioFormatChanged' ({format}) and 'coverBackgroundChanged' ({enabled}),
+	 * Changes are announced with the events 'audioFormatChanged' ({format}), 'coverBackgroundChanged' ({enabled}),
+	 * 'normalizationChanged' ({level}) and 'spectrumChanged' ({enabled}),
 	 * also when another tab changed them.
 	 */
 
@@ -566,12 +567,48 @@
 		document.dispatchEvent(new CustomEvent('coverBackgroundChanged', {detail: {enabled}}));
 	}
 
+	/**
+	 * Volume normalization levels, see components/audioEngine.js for the target loudness of each.
+	 * 'off' plays every song as it was mastered.
+	 */
+	const NORMALIZATION_LEVELS = ['off', 'loud', 'medium', 'quiet'];
+
+	/** Volume normalization level, one of NORMALIZATION_LEVELS. */
+	function normalization() {
+		const saved = localStorage.getItem('playerNormalization');
+		return NORMALIZATION_LEVELS.includes(saved) ? saved : 'off';
+	}
+
+	/** @param {string} level one of NORMALIZATION_LEVELS */
+	function setNormalization(level) {
+		if (!NORMALIZATION_LEVELS.includes(level)) return;
+		localStorage.setItem('playerNormalization', level);
+		document.dispatchEvent(new CustomEvent('normalizationChanged', {detail: {level}}));
+	}
+
+	/** Whether the spectrum is shown behind the player. Off by default for users who prefer reduced motion. */
+	function spectrum() {
+		const saved = localStorage.getItem('playerSpectrum');
+		if (saved === 'on' || saved === 'off') return saved === 'on';
+		return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+	}
+
+	/** @param {boolean} enabled */
+	function setSpectrum(enabled) {
+		localStorage.setItem('playerSpectrum', enabled ? 'on' : 'off');
+		document.dispatchEvent(new CustomEvent('spectrumChanged', {detail: {enabled}}));
+	}
+
 	// Changes from other tabs
 	window.addEventListener('storage', event => {
 		if (event.key === 'audioFormat') {
 			document.dispatchEvent(new CustomEvent('audioFormatChanged', {detail: {format: audioFormat()}}));
 		} else if (event.key === 'playerCoverBackground') {
 			document.dispatchEvent(new CustomEvent('coverBackgroundChanged', {detail: {enabled: coverBackground()}}));
+		} else if (event.key === 'playerNormalization') {
+			document.dispatchEvent(new CustomEvent('normalizationChanged', {detail: {level: normalization()}}));
+		} else if (event.key === 'playerSpectrum') {
+			document.dispatchEvent(new CustomEvent('spectrumChanged', {detail: {enabled: spectrum()}}));
 		}
 	});
 
@@ -689,6 +726,11 @@
 		setAudioFormat,
 		coverBackground,
 		setCoverBackground,
+		NORMALIZATION_LEVELS,
+		normalization,
+		setNormalization,
+		spectrum,
+		setSpectrum,
 		audioUrl,
 		audioDownloadUrl,
 		escapeHtml,

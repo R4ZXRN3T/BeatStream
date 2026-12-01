@@ -390,6 +390,7 @@ labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. 
 | GET    | `/audio/{id}`          | Access | Audio file, `format` below (default `opus-high`). Supports `Range`      |
 | GET    | `/audio/{id}/download` | Access | As attachment named `Artists - Title.flac`, `format` default `flac-max` |
 | GET    | `/audio/{id}/info`     | Access | `{"audioID", "bitDepth", "sampleRate", "formats"}`                      |
+| GET    | `/audio/{id}/analysis` | Access | `{"audioID", "loudness", "samplePeak", "waveform"}`, see below          |
 
 | `format`      | Content                                                                                           |
 |---------------|---------------------------------------------------------------------------------------------------|
@@ -402,6 +403,12 @@ labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. 
 If the requested format is missing, the closest available one is delivered instead: another Opus quality, then FLAC.
 Lossless requests never get Opus. The `X-Audio-Format` response header names the delivered format, `formats` in
 `/info` lists the formats available without fallback.
+
+`/analysis` is measured from the `flac-max` file and used by the player for volume normalization and the waveform seek
+bar: `loudness` is the integrated loudness in LUFS (EBU R128), `samplePeak` the highest sample in dBFS (both `null`
+if they could not be measured), `waveform` 500 integers 0..100, the loudness of each section relative to the loudest
+one. Uploads are analyzed right away. Audio uploaded before the analysis existed is analyzed on its first request (about
+a second per 5 minutes of audio), or all at once with `php tools/analyze_audio.php`.
 
 ### Chunked uploads
 

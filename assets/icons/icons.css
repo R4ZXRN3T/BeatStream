@@ -30,6 +30,10 @@
 	--bi-icon: url("play-fill.svg");
 }
 
+.bi-play {
+	--bi-icon: url("play.svg");
+}
+
 .bi-skip-backward-fill {
 	--bi-icon: url("skip-backward-fill.svg");
 }
@@ -148,4 +152,9 @@
 
 .bi-key {
 	--bi-icon: url("key.svg");
+}
+
+/* Not part of Bootstrap Icons, drawn for the spectrum button of the player */
+.bi-spectrum {
+	--bi-icon: url("spectrum.svg");
 }
