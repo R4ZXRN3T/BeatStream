@@ -23,7 +23,8 @@ readonly class Album implements JsonSerializable
 		private ?string $labelID = null,
 		private ?string $labelName = null,
 		private ?string $catalogNumber = null,
-		private ?string $imageID = null
+		private ?string $imageID = null,
+		private int     $playcount = 0
 	)
 	{
 		$this->releaseDate = $releaseDate ? (date_create($releaseDate) ?: null) : null;
@@ -110,6 +111,12 @@ readonly class Album implements JsonSerializable
 		return $this->imageID;
 	}
 
+	/** Number of plays recorded for this album, see PlayController. */
+	public function getPlaycount(): int
+	{
+		return $this->playcount;
+	}
+
 	public function jsonSerialize(): array
 	{
 		return [
@@ -127,6 +134,7 @@ readonly class Album implements JsonSerializable
 			'labelName' => $this->labelName,
 			'catalogNumber' => $this->catalogNumber,
 			'imageID' => $this->imageID,
+			'playcount' => $this->playcount,
 		];
 	}
 }

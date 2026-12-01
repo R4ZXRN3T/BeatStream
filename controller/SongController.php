@@ -7,6 +7,7 @@ includeController(ControllerType::PLAYLIST_CONTROLLER);
 includeController(ControllerType::AUDIO_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::LYRICS_CONTROLLER);
+includeController(ControllerType::PLAY_CONTROLLER);
 includeObject(ObjectType::SONG);
 
 /** @extends BaseController<Song> */
@@ -22,7 +23,7 @@ class SongController extends BaseController
 		"genre" => "song.genre",
 		"releasedate" => "song.releaseDate",
 		"length" => "song.songLength",
-		"playcount" => "COALESCE(song.playcount, 0)",
+		"playcount" => PlayController::SONG_PLAYCOUNT_SQL,
 		"isrc" => "song.ISRC",
 	];
 	protected const SORT_JOINS = "
@@ -47,13 +48,18 @@ class SongController extends BaseController
 		if ($ids === []) return [];
 		$placeholders = Database::placeholders(count($ids));
 
-		$rows = self::indexBy(Database::fetchAll("SELECT * FROM song WHERE songID IN ($placeholders)", $ids), "songID");
+		$rows = self::indexBy(Database::fetchAll("
+			SELECT song.*, audio.bitDepth, audio.sampleRate
+			FROM song
+			LEFT JOIN audio ON audio.audioID = song.audioID
+			WHERE song.songID IN ($placeholders)", $ids), "songID");
 		$artists = self::groupBy(Database::fetchAll("
 			SELECT releases_song.songID, artist.artistID, artist.name
 			FROM releases_song
 			JOIN artist ON artist.artistID = releases_song.artistID
 			WHERE releases_song.songID IN ($placeholders)
 			ORDER BY releases_song.artistIndex", $ids), "songID");
+		$playcounts = PlayController::countSongPlays($ids);
 
 		$songs = [];
 		foreach ($ids as $id) {
@@ -73,7 +79,9 @@ class SongController extends BaseController
 				self::nullableID($row["imageID"]),
 				$row["ISRC"],
 				self::nullableID($row["lyricsID"]),
-				(int)($row["playcount"] ?? 0)
+				$playcounts[$id] ?? 0,
+				$row["bitDepth"] === null ? null : (int)$row["bitDepth"],
+				$row["sampleRate"] === null ? null : (int)$row["sampleRate"]
 			);
 		}
 		return $songs;
@@ -82,7 +90,7 @@ class SongController extends BaseController
 	/** @return Song[] in playlist order */
 	public static function getPlaylistSongs(string $playlistID): array
 	{
-		return self::hydrate(Database::fetchIDs("SELECT songID FROM in_playlist WHERE playlistID = ? ORDER BY songIndex", [$playlistID]));
+		return self::hydrate(PlaylistController::getSongIDs($playlistID));
 	}
 
 	/** @return Song[] every song the artist is credited on */
@@ -114,11 +122,11 @@ class SongController extends BaseController
 			$releaseDate = $song->getReleaseDate()?->format("Y-m-d");
 
 			Database::execute(
-				"INSERT INTO song (songID, title, genre, releaseDate, songLength, audioID, imageID, ISRC, lyricsID, playcount)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO song (songID, title, genre, releaseDate, songLength, audioID, imageID, ISRC, lyricsID)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 				[
 					$songID, $song->getTitle(), $song->getGenre(), $releaseDate, $song->getSongLength(),
-					$song->getAudioID(), $song->getImageID(), $song->getIsrc(), $lyricsID, $song->getPlaycount()
+					$song->getAudioID(), $song->getImageID(), $song->getIsrc(), $lyricsID
 				]
 			);
 
@@ -131,13 +139,8 @@ class SongController extends BaseController
 		});
 	}
 
-	public static function incrementPlaycount(string $songID): bool
-	{
-		return Database::execute("UPDATE song SET playcount = COALESCE(playcount, 0) + 1 WHERE songID = ?", [$songID]) > 0;
-	}
-
 	/**
-	 * Deletes the song, removes it from albums and playlists (updating their length and duration)
+	 * Deletes the song with its plays, removes it from albums and playlists (updating their length and duration)
 	 * and deletes its lyrics, its audio and, if unused elsewhere, its image.
 	 */
 	public static function deleteSong(string $songID): void
@@ -149,6 +152,7 @@ class SongController extends BaseController
 			$albumIDs = Database::fetchIDs("SELECT albumID FROM in_album WHERE songID = ?", [$songID]);
 			$playlistIDs = Database::fetchIDs("SELECT playlistID FROM in_playlist WHERE songID = ?", [$songID]);
 
+			PlayController::deleteSongPlays($songID);
 			Database::execute("DELETE FROM in_playlist WHERE songID = ?", [$songID]);
 			Database::execute("DELETE FROM in_album WHERE songID = ?", [$songID]);
 			Database::execute("DELETE FROM releases_song WHERE songID = ?", [$songID]);

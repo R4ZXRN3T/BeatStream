@@ -4,6 +4,7 @@ includeController(ControllerType::BASE_CONTROLLER);
 includeController(ControllerType::ARTIST_CONTROLLER);
 includeController(ControllerType::IMAGE_CONTROLLER);
 includeController(ControllerType::DESCRIPTION_CONTROLLER);
+includeController(ControllerType::PLAY_CONTROLLER);
 includeObject(ObjectType::ALBUM);
 
 /** @extends BaseController<Album> */
@@ -22,12 +23,15 @@ class AlbumController extends BaseController
 		"duration" => "album.duration",
 		"labelname" => "sort_label.name",
 		"catalognumber" => "album.catalogNumber",
+		"playcount" => PlayController::ALBUM_PLAYCOUNT_SQL,
 	];
 	protected const SORT_JOINS = "
 		LEFT JOIN releases_album sort_ra ON sort_ra.albumID = album.albumID AND sort_ra.artistIndex = 0
 		LEFT JOIN artist sort_artist ON sort_artist.artistID = sort_ra.artistID
 		LEFT JOIN label sort_label ON sort_label.labelID = album.labelID";
 	protected const RANDOM_WHERE = "album.isSingle = FALSE";
+	/** Earliest release first, albums without release date last. */
+	private const EARLIEST_FIRST = "(album.releaseDate IS NULL) ASC, album.releaseDate ASC, album.albumID ASC";
 
 	public static function getAlbumByID(string $albumID): ?Album
 	{
@@ -65,6 +69,7 @@ class AlbumController extends BaseController
 			SELECT albumID, songID FROM in_album
 			WHERE albumID IN ($placeholders)
 			ORDER BY songIndex", $ids), "albumID");
+		$playcounts = PlayController::countAlbumPlays($ids);
 
 		$albums = [];
 		foreach ($ids as $id) {
@@ -86,7 +91,8 @@ class AlbumController extends BaseController
 				self::nullableID($row["labelID"]),
 				$row["labelName"],
 				$row["catalogNumber"],
-				self::nullableID($row["imageID"])
+				self::nullableID($row["imageID"]),
+				$playcounts[$id] ?? 0
 			);
 		}
 		return $albums;
@@ -109,7 +115,7 @@ class AlbumController extends BaseController
 			FROM in_album
 			JOIN album ON album.albumID = in_album.albumID
 			WHERE in_album.songID = ?
-			ORDER BY album.releaseDate, album.albumID", [$songID]));
+			ORDER BY " . self::EARLIEST_FIRST, [$songID]));
 	}
 
 	/**
@@ -123,12 +129,27 @@ class AlbumController extends BaseController
 			FROM in_album
 			JOIN album ON album.albumID = in_album.albumID
 			WHERE in_album.songID = ?
-			ORDER BY album.releaseDate, album.albumID
+			ORDER BY " . self::EARLIEST_FIRST . "
 			LIMIT 1", [$songID]);
 		if ($row === null) return null;
 
 		$album = self::getByID((string)$row["albumID"]);
 		return $album === null ? null : ["album" => $album, "index" => (int)$row["songIndex"]];
+	}
+
+	/**
+	 * ID of the earliest released album containing the song, see getSongAlbum().
+	 */
+	public static function getSongAlbumID(string $songID): ?string
+	{
+		$row = Database::fetchOne("
+			SELECT in_album.albumID
+			FROM in_album
+			JOIN album ON album.albumID = in_album.albumID
+			WHERE in_album.songID = ?
+			ORDER BY " . self::EARLIEST_FIRST . "
+			LIMIT 1", [$songID]);
+		return $row === null ? null : (string)$row["albumID"];
 	}
 
 	/**
@@ -188,7 +209,8 @@ class AlbumController extends BaseController
 	}
 
 	/**
-	 * Deletes the album, its description and its image (if unused elsewhere). The songs themselves are kept.
+	 * Deletes the album, its description and its image (if unused elsewhere). The songs themselves are kept,
+	 * and so are their plays (without the album).
 	 */
 	public static function deleteAlbum(string $albumID): void
 	{
@@ -196,6 +218,7 @@ class AlbumController extends BaseController
 			$row = Database::fetchOne("SELECT imageID, descriptionID FROM album WHERE albumID = ?", [$albumID]);
 			if ($row === null) return;
 
+			PlayController::detachAlbum($albumID);
 			Database::execute("DELETE FROM in_album WHERE albumID = ?", [$albumID]);
 			Database::execute("DELETE FROM releases_album WHERE albumID = ?", [$albumID]);
 			Database::execute("DELETE FROM album WHERE albumID = ?", [$albumID]);
