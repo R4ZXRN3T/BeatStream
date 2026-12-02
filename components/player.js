@@ -39,6 +39,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.clearQueueBtn = document.getElementById('clearQueueBtn');
 			this.coverPanel = document.getElementById('coverPanel');
 			this.likeBtn = document.getElementById('playerLikeBtn');
+			this.shuffleBtn = document.getElementById('shuffleBtn');
+			this.repeatBtn = document.getElementById('repeatBtn');
 
 			// Volume, normalization and the analyser (components/audioEngine.js). Volume and mute go through it,
 			// never directly to the <audio> element.
@@ -76,6 +78,17 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queue = [];
 			this.currentIndex = -1;
 
+			/** 'off', 'on' or 'smart' (spreads the songs of each artist evenly), see toggleShuffle() */
+			this.shuffleMode = 'off';
+			/** 'off', 'queue' (starts over after the last song) or 'one' (repeats the current song), see toggleRepeat() */
+			this.repeatMode = 'off';
+			/**
+			 * The queue in its order from before shuffling (the same song objects as this.queue), restored when shuffle
+			 * is turned off. Null while shuffle is off.
+			 * @type {?Array<object>}
+			 */
+			this.originalQueue = null;
+
 			// Plays (see PlayController): POST songs/{id}/listen when playback of a song begins (also sends "now
 			// playing" to ListenBrainz/Last.fm), then POST songs/{id}/play once it was actually listened to for half
 			// of its length or 4 minutes, whichever comes first (the ListenBrainz/Last.fm rule, checked by the
@@ -108,6 +121,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.applyCoverBackground(Api.coverBackground());
 			this.applySpectrum(Api.spectrum());
 			this.engine.setNormalization(Api.normalization());
+			// Before restoreState(), which needs the shuffle mode to restore the order from before shuffling
+			this.restorePlaybackModes();
 			this.restoreState();
 		}
 
@@ -162,7 +177,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			});
 			this.clearQueueBtn.addEventListener('click', () => this.clearQueue());
 
-			this.audio.addEventListener('ended', () => this.playNext());
+			this.audio.addEventListener('ended', () => this.handleEnded());
 			this.audio.addEventListener('timeupdate', () => {
 				this.updateProgress();
 				this.trackListening();
@@ -213,6 +228,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.killPlayerBtn.addEventListener('click', () => this.killPlayer());
 			this.coverBgBtn.addEventListener('click', () => Api.setCoverBackground(!this.coverBackground));
 			this.spectrumBtn.addEventListener('click', () => Api.setSpectrum(!this.spectrum.enabled));
+			this.repeatBtn.addEventListener('click', () => this.toggleRepeat());
+			this.shuffleBtn.addEventListener('click', () => this.toggleShuffle());
 			// From the buttons above, the settings page or another tab
 			document.addEventListener('coverBackgroundChanged', (e) => this.applyCoverBackground(e.detail.enabled));
 			document.addEventListener('spectrumChanged', (e) => this.applySpectrum(e.detail.enabled));
@@ -268,6 +285,207 @@ document.addEventListener('DOMContentLoaded', function () {
 			window.addEventListener('beforeunload', () => this.saveQueue());
 			window.addEventListener('beforeunload', () => this.saveDuration());
 			window.addEventListener('beforeunload', () => this.savePlayProgress());
+		}
+
+		// --- Shuffle / repeat ---
+
+		/** Shuffle and repeat are kept in this browser across queues and page loads. */
+		restorePlaybackModes() {
+			const shuffle = localStorage.getItem('shuffleMode');
+			const repeat = localStorage.getItem('repeatMode');
+			this.shuffleMode = shuffle === 'on' || shuffle === 'smart' ? shuffle : 'off';
+			this.repeatMode = repeat === 'queue' || repeat === 'one' ? repeat : 'off';
+			this.updateShuffleButton();
+			this.updateRepeatButton();
+		}
+
+		/** Shuffle button: off -> shuffle -> smart shuffle -> off */
+		toggleShuffle() {
+			this.setShuffleMode({off: 'on', on: 'smart', smart: 'off'}[this.shuffleMode] ?? 'off');
+		}
+
+		/** Repeat button: off -> repeat queue -> repeat one -> off */
+		toggleRepeat() {
+			this.repeatMode = {off: 'queue', queue: 'one', one: 'off'}[this.repeatMode] ?? 'off';
+			try {
+				localStorage.setItem('repeatMode', this.repeatMode);
+			} catch (err) {
+			}
+			this.updateRepeatButton();
+			// With repeat queue, the first song follows the last one
+			this.preloadNextAnalysis();
+		}
+
+		/**
+		 * Turning shuffle on keeps the queue's order and shuffles it with the current song first. Switching between
+		 * shuffle and smart shuffle reshuffles the songs after the current one. Turning it off restores the order.
+		 */
+		setShuffleMode(mode) {
+			const previous = this.shuffleMode;
+			this.shuffleMode = mode;
+			try {
+				localStorage.setItem('shuffleMode', mode);
+			} catch (err) {
+			}
+			this.updateShuffleButton();
+			if (mode === 'off') this.unshuffleQueue();
+			else if (previous === 'off') this.shuffleQueue();
+			else this.reshuffleUpcoming();
+			this.updateQueueDisplay();
+			this.saveQueue();
+			this.preloadNextAnalysis();
+		}
+
+		updateShuffleButton() {
+			const state = {
+				off: {icon: 'bi-shuffle', title: 'Enable shuffle'},
+				on: {icon: 'bi-shuffle', title: 'Enable smart shuffle'},
+				smart: {icon: 'bi-shuffle-smart', title: 'Disable shuffle'}
+			}[this.shuffleMode];
+			this.shuffleBtn.querySelector('i').className = `bi ${state.icon}`;
+			this.shuffleBtn.title = state.title;
+			this.shuffleBtn.setAttribute('aria-pressed', String(this.shuffleMode !== 'off'));
+		}
+
+		updateRepeatButton() {
+			const state = {
+				off: {icon: 'bi-repeat', title: 'Enable repeat'},
+				queue: {icon: 'bi-repeat', title: 'Enable repeat one'},
+				one: {icon: 'bi-repeat-one', title: 'Disable repeat'}
+			}[this.repeatMode];
+			this.repeatBtn.querySelector('i').className = `bi ${state.icon}`;
+			this.repeatBtn.title = state.title;
+			this.repeatBtn.setAttribute('aria-pressed', String(this.repeatMode !== 'off'));
+		}
+
+		/**
+		 * Replaces the queue (a new list was started). With shuffle on, it is shuffled right away with the song at
+		 * index first; its given order is what turning shuffle off restores.
+		 */
+		setQueue(queue, index) {
+			this.queue = queue;
+			this.currentIndex = index;
+			this.originalQueue = null;
+			if (this.shuffleMode !== 'off') this.shuffleQueue();
+		}
+
+		/** Keeps the current order, then puts the current song first and shuffles all other songs after it. */
+		shuffleQueue() {
+			this.originalQueue = this.queue.slice();
+			const current = this.queue[this.currentIndex];
+			if (!current) {
+				this.queue = this.shuffleSongs(this.queue);
+				return;
+			}
+			const others = this.queue.filter(song => song !== current);
+			this.queue = [current, ...this.shuffleSongs(others, current)];
+			this.currentIndex = 0;
+		}
+
+		/** Shuffles the songs after the current one again (the played ones stay), e.g. when switching to smart shuffle. */
+		reshuffleUpcoming() {
+			if (this.originalQueue === null) {
+				this.shuffleQueue();
+				return;
+			}
+			const played = this.queue.slice(0, this.currentIndex + 1);
+			const upcoming = this.queue.slice(this.currentIndex + 1);
+			this.queue = [...played, ...this.shuffleSongs(upcoming, this.queue[this.currentIndex] ?? null)];
+		}
+
+		/** Restores the order from before shuffling, the current song keeps playing at its original position. */
+		unshuffleQueue() {
+			const original = this.originalQueue;
+			this.originalQueue = null;
+			if (original === null) return;
+			const current = this.queue[this.currentIndex];
+			const index = current ? original.indexOf(current) : -1;
+			// Can't happen as long as both lists are changed together, but never lose the playing song
+			if (current && index < 0) return;
+			this.queue = original;
+			this.currentIndex = index;
+		}
+
+		/** Random order for shuffle, an artist-spreading one for smart shuffle. previous: the song played before them. */
+		shuffleSongs(songs, previous = null) {
+			return this.shuffleMode === 'smart' ? this.smartShuffle(songs, previous) : this.randomShuffle(songs);
+		}
+
+		/** Fisher-Yates shuffle, returns a new array. */
+		randomShuffle(songs) {
+			const result = songs.slice();
+			for (let i = result.length - 1; i > 0; i--) {
+				const j = Math.floor(Math.random() * (i + 1));
+				[result[i], result[j]] = [result[j], result[i]];
+			}
+			return result;
+		}
+
+		/**
+		 * A random shuffle lets songs of the same artist cluster. This one spreads them evenly instead: the songs of
+		 * each artist (in random order) get evenly spaced positions in [0, 1) with a random start and some jitter, and
+		 * all songs are sorted by position. Where two songs of the same artist still end up next to each other (also
+		 * with the song before them), the next song of another artist is moved in between, if there is one.
+		 */
+		smartShuffle(songs, previous = null) {
+			const byArtist = new Map();
+			for (const song of songs) {
+				const key = this.artistKey(song);
+				if (!byArtist.has(key)) byArtist.set(key, []);
+				byArtist.get(key).push(song);
+			}
+			const placed = [];
+			for (const group of byArtist.values()) {
+				const spacing = 1 / group.length;
+				const start = Math.random() * spacing;
+				this.randomShuffle(group).forEach((song, i) => {
+					const jitter = (Math.random() - 0.5) * 0.2 * spacing;
+					placed.push({song, position: start + i * spacing + jitter});
+				});
+			}
+			placed.sort((a, b) => a.position - b.position);
+			const result = placed.map(entry => entry.song);
+
+			let before = previous ? this.artistKey(previous) : null;
+			for (let i = 0; i < result.length; i++) {
+				if (this.artistKey(result[i]) === before) {
+					for (let j = i + 1; j < result.length; j++) {
+						if (this.artistKey(result[j]) !== before) {
+							result.splice(i, 0, ...result.splice(j, 1));
+							break;
+						}
+					}
+				}
+				before = this.artistKey(result[i]);
+			}
+			return result;
+		}
+
+		/** The song's main (first) artist, for smart shuffle. */
+		artistKey(song) {
+			const id = song.artistIDs?.[0];
+			if (id !== undefined && id !== null && id !== '') return `id:${id}`;
+			return `name:${String(song.artists ?? '').split(', ')[0].toLowerCase()}`;
+		}
+
+		/** Index of the song after the current one, the first one after the last with repeat on, else -1. */
+		nextIndex() {
+			if (this.queue.length === 0) return -1;
+			if (this.currentIndex < this.queue.length - 1) return this.currentIndex + 1;
+			return this.repeatMode !== 'off' ? 0 : -1;
+		}
+
+		/** The song ended on its own: repeat one plays it again, otherwise the next song follows. */
+		handleEnded() {
+			if (this.repeatMode === 'one' && this.queue[this.currentIndex]) {
+				// Listening to it again counts as another play
+				this.resetListen(true);
+				this.audio.currentTime = 0;
+				this.audio.play().catch(() => {
+				});
+				return;
+			}
+			this.playNext();
 		}
 
 		/**
@@ -335,16 +553,24 @@ document.addEventListener('DOMContentLoaded', function () {
 					// Unknown loudness: not normalized rather than keeping the previous song's gain
 					this.engine.setTrack(analysis ?? {loudness: null, samplePeak: null});
 				}
-				const next = this.queue[this.currentIndex + 1];
-				if (next) void this.loadAnalysis(next);
+				this.preloadNextAnalysis();
 			});
+		}
+
+		/** Loads the analysis of the song that plays next, so it is applied without a placeholder. */
+		preloadNextAnalysis() {
+			const next = this.queue[this.nextIndex()];
+			if (next) void this.loadAnalysis(next);
 		}
 
 		saveQueue() {
 			// Save minimal state only when needed
 			try {
 				const state = {
-					queue: this.queue, currentIndex: this.currentIndex
+					queue: this.queue,
+					currentIndex: this.currentIndex,
+					// The order from before shuffling, as indexes into queue
+					originalOrder: this.originalQueue ? this.originalQueue.map(song => this.queue.indexOf(song)) : null
 				};
 				localStorage.setItem('queueState', JSON.stringify(state));
 			} catch (err) {
@@ -429,7 +655,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
 				// Drop entries from the old format (file names instead of audioID/imageID)
 				const savedCurrent = queueState.queue[queueState.currentIndex || 0];
-				const queue = queueState.queue.map(song => this.normalizeQueueSong(song)).filter(Boolean);
+				const queue = [];
+				/** Saved index -> restored song */
+				const restored = new Map();
+				queueState.queue.forEach((saved, i) => {
+					const song = this.normalizeQueueSong(saved);
+					if (!song) return;
+					restored.set(i, song);
+					queue.push(song);
+				});
 				if (queue.length === 0) {
 					localStorage.removeItem('queueState');
 					localStorage.removeItem('currentTime');
@@ -437,6 +671,7 @@ document.addEventListener('DOMContentLoaded', function () {
 				}
 
 				this.queue = queue;
+				this.originalQueue = this.restoreOriginalQueue(queueState.originalOrder, restored);
 				const restoredIndex = savedCurrent ? queue.findIndex(s => String(s.songID) === String(savedCurrent.songID)) : -1;
 				const currentSongSurvived = restoredIndex >= 0;
 				this.currentIndex = currentSongSurvived ? restoredIndex : 0;
@@ -460,6 +695,19 @@ document.addEventListener('DOMContentLoaded', function () {
 			}
 		}
 
+		/**
+		 * The order from before shuffling from saveQueue()'s originalOrder. If the saved order doesn't match the queue
+		 * (e.g. saved without shuffle), the current order becomes the one restored when shuffle is turned off.
+		 * @param {?number[]} originalOrder
+		 * @param {Map<number, object>} restored saved queue index -> restored song
+		 */
+		restoreOriginalQueue(originalOrder, restored) {
+			if (this.shuffleMode === 'off') return null;
+			if (!Array.isArray(originalOrder)) return this.queue.slice();
+			const original = [...new Set(originalOrder.map(i => restored.get(i)).filter(Boolean))];
+			return original.length === this.queue.length ? original : this.queue.slice();
+		}
+
 		killPlayer() {
 			this.audio.pause();
 			this.audio.removeAttribute('src');
@@ -473,6 +721,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.playerUI.classList.add('d-none');
 			this.queue = [];
 			this.currentIndex = -1;
+			this.originalQueue = null;
 			this.updateQueueDisplay();
 			Likes.bind(this.likeBtn, null);
 			this.seekbar.setWaveform(null);
@@ -494,9 +743,8 @@ document.addEventListener('DOMContentLoaded', function () {
 			const queue = queueData.map(song => this.normalizeQueueSong(song)).filter(Boolean);
 			if (queue.length === 0) return false;
 
-			this.queue = queue;
-			this.currentIndex = this.queue.findIndex(s => String(s.songID) === String(clickedSongId));
-			if (this.currentIndex < 0) this.currentIndex = 0;
+			const index = queue.findIndex(s => String(s.songID) === String(clickedSongId));
+			this.setQueue(queue, Math.max(index, 0));
 			this.playSong(this.queue[this.currentIndex]);
 			this.playerUI.classList.remove('d-none');
 			this.updateQueueDisplay();
@@ -509,8 +757,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			try {
 				const song = this.normalizeQueueSong(await Api.get(`songs/${encodeURIComponent(songId)}`));
 				if (!song) return;
-				this.queue = [song];
-				this.currentIndex = 0;
+				this.setQueue([song], 0);
 				this.playSong(song);
 				this.playerUI.classList.remove('d-none');
 				this.updateQueueDisplay();
@@ -721,8 +968,9 @@ document.addEventListener('DOMContentLoaded', function () {
 				this.retryLoadCurrentSong();
 				return;
 			}
-			if (this.currentIndex < this.queue.length - 1) {
-				this.currentIndex++;
+			const next = this.nextIndex();
+			if (next >= 0) {
+				this.currentIndex = next;
 				this.playSong(this.queue[this.currentIndex]);
 			} else {
 				this.audio.pause();
@@ -742,8 +990,11 @@ document.addEventListener('DOMContentLoaded', function () {
 				this.audio.currentTime = 0;
 				return;
 			}
-			if (this.currentIndex > 0) {
-				this.currentIndex--;
+			// With repeat on, the last song comes before the first one
+			const previous = this.currentIndex > 0 ? this.currentIndex - 1
+				: this.repeatMode !== 'off' ? this.queue.length - 1 : -1;
+			if (previous >= 0 && previous !== this.currentIndex) {
+				this.currentIndex = previous;
 				this.playSong(this.queue[this.currentIndex]);
 				this.updateQueueDisplay();
 				this.saveDuration();
@@ -754,7 +1005,11 @@ document.addEventListener('DOMContentLoaded', function () {
 		removeFromQueue(index) {
 			if (index < 0 || index >= this.queue.length) return;
 			const removingCurrent = index === this.currentIndex;
-			this.queue.splice(index, 1);
+			const [removed] = this.queue.splice(index, 1);
+			if (this.originalQueue) {
+				const originalIndex = this.originalQueue.indexOf(removed);
+				if (originalIndex >= 0) this.originalQueue.splice(originalIndex, 1);
+			}
 			if (removingCurrent) {
 				if (this.queue.length === 0) {
 					this.currentIndex = -1;
@@ -781,6 +1036,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			const currentSong = this.currentIndex >= 0 ? this.queue[this.currentIndex] : null;
 			this.queue = currentSong ? [currentSong] : [];
 			this.currentIndex = currentSong ? 0 : -1;
+			if (this.originalQueue) this.originalQueue = this.queue.slice();
 			this.updateQueueDisplay();
 			this.saveQueue();
 			this.saveDuration();

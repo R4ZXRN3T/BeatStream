@@ -165,6 +165,40 @@ body.player-bg.player-bg-off::after {
 	animation: pulse 0.2s ease;
 }
 
+/*
+ * Shuffle and repeat: grey while off, accent colored with a dot below while on. The icon shows which mode is on
+ * (sparkle: smart shuffle, "1": repeat one), see updateShuffleButton() / updateRepeatButton() in player.js.
+ */
+#shuffleBtn,
+#repeatBtn {
+	--toggle-on: #4d9bff;
+	color: rgba(255, 255, 255, 0.55);
+	font-size: 1.05rem;
+}
+
+#shuffleBtn:hover,
+#repeatBtn:hover {
+	color: var(--color-text-strong);
+}
+
+#shuffleBtn[aria-pressed="true"],
+#repeatBtn[aria-pressed="true"] {
+	color: var(--toggle-on);
+}
+
+#shuffleBtn[aria-pressed="true"]::after,
+#repeatBtn[aria-pressed="true"]::after {
+	content: "";
+	position: absolute;
+	bottom: 3px;
+	left: 50%;
+	width: 4px;
+	height: 4px;
+	margin-left: -2px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
 @keyframes pulse {
 	0%, 100% {
 		transform: scale(1);
