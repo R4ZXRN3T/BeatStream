@@ -154,7 +154,30 @@
 	--bi-icon: url("key.svg");
 }
 
-/* Not part of Bootstrap Icons, drawn for the spectrum button of the player */
 .bi-spectrum {
 	--bi-icon: url("spectrum.svg");
+}
+
+.bi-repeat {
+	--bi-icon: url("repeat.svg");
+}
+
+.bi-repeat-activated {
+	--bi-icon: url("repeat-activated.svg");
+}
+
+.bi-repeat-one {
+	--bi-icon: url("repeat-one.svg");
+}
+
+.bi-shuffle {
+	--bi-icon: url("shuffle.svg");
+}
+
+.bi-shuffle-activated {
+	--bi-icon: url("shuffle-activated.svg");
+}
+
+.bi-shuffle-smart {
+	--bi-icon: url("shuffle-smart.svg");
 }
