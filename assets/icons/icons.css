@@ -181,3 +181,15 @@
 .bi-shuffle-smart {
 	--bi-icon: url("shuffle-smart.svg");
 }
+
+.bi-chevron-down {
+	--bi-icon: url("chevron-down.svg");
+}
+
+.bi-chevron-up {
+	--bi-icon: url("chevron-up.svg");
+}
+
+.bi-grip-vertical {
+	--bi-icon: url("grip-vertical.svg");
+}

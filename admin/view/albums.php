@@ -67,6 +67,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderAlbumRow(album) {
 		const e = Api.escapeHtml;
@@ -83,10 +84,47 @@
   <td>${album.isSingle ? 'Yes' : 'No'}</td>
   <td>${e(album.labelName ?? '')}</td>
   <td>${e(album.catalogNumber ?? '')}</td>
-  <td>
-    <button class="btn btn-danger delete-album" type="button" title="Delete" aria-label="Delete" data-album-id="${album.albumID}"><i class="bi bi-trash"></i></button>
-  </td>
+  <td>${AdminList.actionButtons('album', album.albumID)}</td>
 </tr>`;
+	}
+
+	function editAlbum(albumID) {
+		const path = `albums/${encodeURIComponent(albumID)}`;
+		return AdminEditor.open({
+			title: 'Edit album',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: album => [
+				{type: 'text', name: 'title', label: 'Title', required: true, value: album.title},
+				{
+					...AdminEditor.pickers.artists, name: 'artistIDs', label: 'Artists', required: true,
+					value: AdminEditor.artistItems(album.artistIDs, album.artists)
+				},
+				{
+					...AdminEditor.pickers.songs, name: 'songIDs', label: 'Songs (track order)',
+					value: Api.get(`${path}/songs`).then(songs => songs.map(AdminEditor.toItem.song))
+				},
+				{
+					type: 'date',
+					name: 'releaseDate',
+					label: 'Release date',
+					required: true,
+					value: album.releaseDate ?? ''
+				},
+				{type: 'checkbox', name: 'isSingle', label: 'Single', value: album.isSingle},
+				{
+					...AdminEditor.pickers.label, name: 'labelID', label: 'Label',
+					value: album.labelID ? Api.get(`labels/${encodeURIComponent(album.labelID)}`)
+						.then(label => [AdminEditor.toItem.label(label)]) : []
+				},
+				{type: 'text', name: 'catalogNumber', label: 'Catalog number', value: album.catalogNumber ?? ''},
+				{type: 'image', name: 'image', label: 'Cover', imageType: 'album', value: album.imageID},
+				{
+					type: 'textarea', name: 'description', label: 'Description',
+					value: AdminEditor.loadText('descriptions', album.descriptionID)
+				}
+			]
+		});
 	}
 
 	(async () => {
@@ -102,7 +140,9 @@
 			idAttribute: 'albumId',
 			deleteErrorMessage: 'Failed to delete album.',
 			confirmMessage: id => `Delete album ${id}? Its songs are kept.`,
-			renderRow: renderAlbumRow
+			renderRow: renderAlbumRow,
+			editButtonClass: 'edit-album',
+			edit: editAlbum
 		});
 	})();
 </script>

@@ -59,6 +59,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderLabelRow(label) {
 		const e = Api.escapeHtml;
@@ -68,10 +69,25 @@
   <td><img src="${e(Api.imageUrl(label.imageID, 'thumbnail', 'label'))}" alt="" width="40" height="40" style="object-fit: cover" loading="lazy"></td>
   <td>${e(label.name)}</td>
   <td>${AdminList.descriptionCell(label.descriptionID)}</td>
-  <td>
-    <button class="btn btn-danger delete-label" type="button" title="Delete" aria-label="Delete" data-label-id="${label.labelID}"><i class="bi bi-trash"></i></button>
-  </td>
+  <td>${AdminList.actionButtons('label', label.labelID)}</td>
 </tr>`;
+	}
+
+	function editLabel(labelID) {
+		const path = `labels/${encodeURIComponent(labelID)}`;
+		return AdminEditor.open({
+			title: 'Edit label',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: label => [
+				{type: 'text', name: 'name', label: 'Name', required: true, value: label.name},
+				{type: 'image', name: 'image', label: 'Image', imageType: 'label', value: label.imageID},
+				{
+					type: 'textarea', name: 'description', label: 'Description',
+					value: AdminEditor.loadText('descriptions', label.descriptionID)
+				}
+			]
+		});
 	}
 
 	(async () => {
@@ -87,7 +103,9 @@
 			idAttribute: 'labelId',
 			deleteErrorMessage: 'Failed to delete label.',
 			confirmMessage: id => `Delete label ${id}? Its albums are kept without label.`,
-			renderRow: renderLabelRow
+			renderRow: renderLabelRow,
+			editButtonClass: 'edit-label',
+			edit: editLabel
 		});
 	})();
 </script>

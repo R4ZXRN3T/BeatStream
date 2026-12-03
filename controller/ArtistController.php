@@ -77,6 +77,44 @@ class ArtistController extends BaseController
 	}
 
 	/**
+	 * Updates name, activeSince, image, description and the linked user. The artist's descriptionID is ignored, the
+	 * description is set to $description (null removes it). The previous image is deleted if nothing references it.
+	 * @throws InvalidArgumentException if the new user does not exist or already has another artist profile
+	 */
+	public static function updateArtist(Artist $artist, ?string $description): void
+	{
+		$artistID = $artist->getArtistID();
+		$userID = $artist->getUserID();
+		self::assertIDsExist("artist", "artistID", [$artistID], "artist");
+		if ($userID !== null) {
+			self::assertIDsExist("users", "userID", [$userID], "user");
+			$linked = self::getArtistByUserID($userID);
+			if ($linked !== null && $linked->getArtistID() !== $artistID) throw new InvalidArgumentException("User $userID already has an artist profile");
+		}
+		if ($artist->getImageID() !== null) self::assertIDsExist("image", "imageID", [$artist->getImageID()], "image");
+
+		Database::transaction(function () use ($artist, $artistID, $userID, $description) {
+			$current = Database::fetchOne("SELECT imageID, descriptionID, userID FROM artist WHERE artistID = ?", [$artistID]);
+			$oldImageID = self::nullableID($current["imageID"]);
+			$oldDescriptionID = self::nullableID($current["descriptionID"]);
+			$oldUserID = self::nullableID($current["userID"]);
+			$descriptionID = DescriptionController::updateText($oldDescriptionID, $description);
+
+			Database::execute(
+				"UPDATE artist SET name = ?, activeSince = ?, descriptionID = ?, imageID = ?, userID = ? WHERE artistID = ?",
+				[$artist->getName(), $artist->getActiveSince()?->format("Y-m-d"), $descriptionID, $artist->getImageID(), $userID, $artistID]
+			);
+			if ($oldUserID !== $userID) {
+				if ($oldUserID !== null) Database::execute("UPDATE users SET isArtist = FALSE WHERE userID = ?", [$oldUserID]);
+				if ($userID !== null) Database::execute("UPDATE users SET isArtist = TRUE WHERE userID = ?", [$userID]);
+			}
+
+			if ($descriptionID === null) DescriptionController::deleteText($oldDescriptionID);
+			if ($oldImageID !== $artist->getImageID()) ImageController::deleteIfUnused($oldImageID);
+		});
+	}
+
+	/**
 	 * Moves activeSince back to $releaseDate for every artist that has no earlier date yet.
 	 * @param string[] $artistIDs
 	 */

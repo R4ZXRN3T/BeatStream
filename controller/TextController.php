@@ -23,6 +23,23 @@ abstract class TextController
 	}
 
 	/**
+	 * Sets the text of an owner that currently references $id (null if it has none). The row is updated in place or,
+	 * if the owner had no text yet, inserted.
+	 * @return string|null the ID the owner must reference, null if $content is null or blank. In that case call
+	 *     deleteText($id) once the owner no longer references the old row.
+	 */
+	public static function updateText(?string $id, ?string $content): ?string
+	{
+		if ($content === null || trim($content) === "") return null;
+		if ($id === null) return static::insertText($content);
+
+		$table = static::TABLE;
+		$idColumn = static::ID;
+		Database::execute("UPDATE $table SET content = ? WHERE $idColumn = ?", [$content, $id]);
+		return $id;
+	}
+
+	/**
 	 * Stores the text as given (no trimming or reformatting beyond turning blank text into null).
 	 * @return string|null the new ID, null if $content is null or blank
 	 */

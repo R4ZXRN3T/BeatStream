@@ -270,14 +270,27 @@ final class Api
 		self::error("This server can't parse multipart bodies of non-POST requests. Send a POST request with the header 'X-HTTP-Method-Override: " . $_SERVER['REQUEST_METHOD'] . "' instead.", 415);
 	}
 
-	/** Accepts true/false, 1/0, yes/no, on/off. */
-	public static function bool(string $key, ?bool $default = null): ?bool
+	/**
+	 * Optional text field of an update endpoint: $current if the parameter wasn't sent, null if it was sent empty.
+	 * Unlike string(), the text is not trimmed (lyrics and descriptions are stored as sent).
+	 */
+	public static function optionalText(string $key, ?string $current): ?string
 	{
+		if (!self::has($key)) return $current;
 		$value = self::input($key);
-		if ($value === null || $value === '') return $default;
-		$bool = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-		if ($bool === null) self::error("Parameter '$key' must be a boolean");
-		return $bool;
+		if (is_array($value)) self::error("Parameter '$key' must be a string");
+		$value = (string)$value;
+		return trim($value) === '' ? null : $value;
+	}
+
+	/**
+	 * Whether the parameter was sent at all (an empty value counts). Update endpoints keep the current value of
+	 * fields that weren't sent and clear optional fields that were sent empty.
+	 * List fields sent as "key[]" arrive as "key" too.
+	 */
+	public static function has(string $key): bool
+	{
+		return self::input($key) !== null;
 	}
 
 	public static function input(string $key, mixed $default = null): mixed
@@ -286,45 +299,23 @@ final class Api
 	}
 
 	/**
-	 * List of IDs. Accepts an array (ids[]=ab3xz9k&ids[]=qw7pl2m or a JSON array) or a comma separated string ("ab3xz9k,qw7pl2m").
-	 * @return string[]
+	 * The imageID after an update: an uploaded "image" file, an existing "imageID", null if "removeImage" is set,
+	 * otherwise $currentImageID. An uploaded file is stored right away, so callers must delete it again
+	 * (ImageController::deleteIfUnused()) if saving fails, see the second return value.
+	 *
+	 * @return array{0: ?string, 1: bool} the imageID and whether it was uploaded with this request
 	 */
-	public static function idList(string $key, bool $required = false): array
+	public static function updatedImageID(?string $currentImageID, bool $keepOriginal = false): array
 	{
-		$value = self::input($key);
-		if (is_string($value)) $value = $value === '' ? [] : explode(',', $value);
-		if ($value === null) $value = [];
-		if (!is_array($value)) $value = [$value];
+		$imageFile = self::file('image');
+		if ($imageFile !== null) return [ImageController::insertImage($imageFile, $keepOriginal), true];
 
-		$ids = [];
-		foreach ($value as $item) {
-			$id = is_string($item) ? trim($item) : $item;
-			if (!Database::isValidID($id)) self::error("Parameter '$key' must be a list of IDs");
-			$ids[] = Database::normalizeID($id);
+		$imageID = self::id('imageID');
+		if ($imageID !== null) {
+			if (!ImageController::idExists($imageID)) self::error("Image not found", 404);
+			return [$imageID, false];
 		}
-		if ($ids === [] && $required) self::error("Missing required parameter: $key");
-		return $ids;
-	}
-
-	/** Date in YYYY-MM-DD format. */
-	public static function date(string $key, bool $required = false): ?string
-	{
-		$value = self::string($key, $required);
-		if ($value === null) return null;
-		$date = DateTime::createFromFormat('!Y-m-d', $value);
-		if ($date === false || $date->format('Y-m-d') !== $value) self::error("Parameter '$key' must be a date in YYYY-MM-DD format");
-		return $value;
-	}
-
-	/** Trimmed string, empty strings count as missing. */
-	public static function string(string $key, bool $required = false): ?string
-	{
-		$value = self::input($key);
-		if (is_array($value)) self::error("Parameter '$key' must be a string");
-		$value = $value === null ? null : trim((string)$value);
-		if ($value === '') $value = null;
-		if ($value === null && $required) self::error("Missing required parameter: $key");
-		return $value;
+		return [self::bool('removeImage', false) ? null : $currentImageID, false];
 	}
 
 	/**
@@ -379,6 +370,58 @@ final class Api
 			if (http_response_code() < 400) UploadController::delete($uploadID);
 		});
 		return $file;
+	}
+
+	/** Accepts true/false, 1/0, yes/no, on/off. */
+	public static function bool(string $key, ?bool $default = null): ?bool
+	{
+		$value = self::input($key);
+		if ($value === null || $value === '') return $default;
+		$bool = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+		if ($bool === null) self::error("Parameter '$key' must be a boolean");
+		return $bool;
+	}
+
+	/**
+	 * List of IDs. Accepts an array (ids[]=ab3xz9k&ids[]=qw7pl2m or a JSON array) or a comma separated string ("ab3xz9k,qw7pl2m").
+	 * @return string[]
+	 */
+	public static function idList(string $key, bool $required = false): array
+	{
+		$value = self::input($key);
+		if (is_string($value)) $value = $value === '' ? [] : explode(',', $value);
+		if ($value === null) $value = [];
+		if (!is_array($value)) $value = [$value];
+
+		$ids = [];
+		foreach ($value as $item) {
+			$id = is_string($item) ? trim($item) : $item;
+			if (!Database::isValidID($id)) self::error("Parameter '$key' must be a list of IDs");
+			$ids[] = Database::normalizeID($id);
+		}
+		if ($ids === [] && $required) self::error("Missing required parameter: $key");
+		return $ids;
+	}
+
+	/** Date in YYYY-MM-DD format. */
+	public static function date(string $key, bool $required = false): ?string
+	{
+		$value = self::string($key, $required);
+		if ($value === null) return null;
+		$date = DateTime::createFromFormat('!Y-m-d', $value);
+		if ($date === false || $date->format('Y-m-d') !== $value) self::error("Parameter '$key' must be a date in YYYY-MM-DD format");
+		return $value;
+	}
+
+	/** Trimmed string, empty strings count as missing. */
+	public static function string(string $key, bool $required = false): ?string
+	{
+		$value = self::input($key);
+		if (is_array($value)) self::error("Parameter '$key' must be a string");
+		$value = $value === null ? null : trim((string)$value);
+		if ($value === '') $value = null;
+		if ($value === null && $required) self::error("Missing required parameter: $key");
+		return $value;
 	}
 
 	/**

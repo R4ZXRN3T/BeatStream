@@ -65,6 +65,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderSongRow(song) {
 		const e = Api.escapeHtml;
@@ -80,10 +81,38 @@
   <td>${e(song.isrc ?? '')}</td>
   <td>${song.playcount}</td>
   <td>${song.audioID ?? ''}</td>
-  <td>
-    <button class="btn btn-danger delete-song" type="button" title="Delete" aria-label="Delete" data-song-id="${song.songID}"><i class="bi bi-trash"></i></button>
-  </td>
+  <td>${AdminList.actionButtons('song', song.songID)}</td>
 </tr>`;
+	}
+
+	function editSong(songID) {
+		const path = `songs/${encodeURIComponent(songID)}`;
+		return AdminEditor.open({
+			title: 'Edit song',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: song => [
+				{type: 'text', name: 'title', label: 'Title', required: true, value: song.title},
+				{
+					...AdminEditor.pickers.artists, name: 'artistIDs', label: 'Artists', required: true,
+					value: AdminEditor.artistItems(song.artistIDs, song.artists)
+				},
+				{type: 'text', name: 'genre', label: 'Genre', required: true, value: song.genre ?? ''},
+				{
+					type: 'date',
+					name: 'releaseDate',
+					label: 'Release date',
+					required: true,
+					value: song.releaseDate ?? ''
+				},
+				{type: 'text', name: 'isrc', label: 'ISRC', value: song.isrc ?? ''},
+				{type: 'image', name: 'image', label: 'Cover', imageType: 'song', value: song.imageID},
+				{
+					type: 'textarea', name: 'lyrics', label: 'Lyrics', rows: 6, help: 'Plain text or LRC.',
+					value: AdminEditor.loadText('lyrics', song.lyricsID)
+				}
+			]
+		});
 	}
 
 	(async () => {
@@ -99,7 +128,9 @@
 			idAttribute: 'songId',
 			deleteErrorMessage: 'Failed to delete song.',
 			confirmMessage: id => `Delete song ${id} including its audio file?`,
-			renderRow: renderSongRow
+			renderRow: renderSongRow,
+			editButtonClass: 'edit-song',
+			edit: editSong
 		});
 	})();
 </script>

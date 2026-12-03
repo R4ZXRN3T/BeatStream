@@ -174,22 +174,30 @@ class AlbumController extends BaseController
 				]
 			);
 
-			foreach ($album->getArtistIDs()
-						 |> array_unique(...)
-						 |> array_values(...) as $index => $artistID) {
-				Database::execute("INSERT INTO releases_album (artistID, albumID, artistIndex) VALUES (?, ?, ?)", [$artistID, $albumID, $index]);
-			}
-			foreach ($album->getSongIDs()
-						 |> array_unique(...)
-						 |> array_values(...) as $index => $songID) {
-				Database::execute("INSERT INTO in_album (songID, albumID, songIndex) VALUES (?, ?, ?)", [$songID, $albumID, $index]);
-			}
+			self::insertArtists($albumID, $album->getArtistIDs());
+			self::insertSongs($albumID, $album->getSongIDs());
 
 			self::recalculate([$albumID]);
 			ArtistController::updateActiveSince($album->getArtistIDs(), $releaseDate);
 
 			return $albumID;
 		});
+	}
+
+	/** @param string[] $artistIDs credited in this order, duplicates are skipped */
+	private static function insertArtists(string $albumID, array $artistIDs): void
+	{
+		foreach (array_values(array_unique($artistIDs)) as $index => $artistID) {
+			Database::execute("INSERT INTO releases_album (artistID, albumID, artistIndex) VALUES (?, ?, ?)", [$artistID, $albumID, $index]);
+		}
+	}
+
+	/** @param string[] $songIDs in track order, duplicates are skipped */
+	private static function insertSongs(string $albumID, array $songIDs): void
+	{
+		foreach (array_values(array_unique($songIDs)) as $index => $songID) {
+			Database::execute("INSERT INTO in_album (songID, albumID, songIndex) VALUES (?, ?, ?)", [$songID, $albumID, $index]);
+		}
 	}
 
 	/**
@@ -205,6 +213,51 @@ class AlbumController extends BaseController
 					duration = (SELECT COALESCE(SUM(song.songLength), 0) FROM in_album JOIN song ON song.songID = in_album.songID WHERE in_album.albumID = ?)
 				WHERE albumID = ?", [$albumID, $albumID, $albumID]);
 		}
+	}
+
+	/**
+	 * Updates title, release date, single flag, label, catalog number, image and description and replaces the artist
+	 * credits and the track list (both in the given order). Length and duration are recalculated, plays of songs that
+	 * are no longer on the album lose the album (they still count for the song). The album's descriptionID is ignored,
+	 * the description is set to $description (null removes it). The previous image is deleted if nothing references it.
+	 */
+	public static function updateAlbum(Album $album, ?string $description): void
+	{
+		$albumID = $album->getAlbumID();
+		self::assertIDsExist("album", "albumID", [$albumID], "album");
+		if ($album->getArtistIDs() === []) throw new InvalidArgumentException("An album needs at least one artist");
+		self::assertIDsExist("artist", "artistID", $album->getArtistIDs(), "artist");
+		self::assertIDsExist("song", "songID", $album->getSongIDs(), "song");
+		if ($album->getLabelID() !== null) self::assertIDsExist("label", "labelID", [$album->getLabelID()], "label");
+		if ($album->getImageID() !== null) self::assertIDsExist("image", "imageID", [$album->getImageID()], "image");
+
+		Database::transaction(function () use ($album, $albumID, $description) {
+			$current = Database::fetchOne("SELECT imageID, descriptionID FROM album WHERE albumID = ?", [$albumID]);
+			$oldImageID = self::nullableID($current["imageID"]);
+			$oldDescriptionID = self::nullableID($current["descriptionID"]);
+			$descriptionID = DescriptionController::updateText($oldDescriptionID, $description);
+			$releaseDate = $album->getReleaseDate()?->format("Y-m-d");
+
+			Database::execute(
+				"UPDATE album SET title = ?, releaseDate = ?, descriptionID = ?, isSingle = ?, labelID = ?, catalogNumber = ?, imageID = ?
+				WHERE albumID = ?",
+				[
+					$album->getTitle(), $releaseDate, $descriptionID, $album->isSingle(), $album->getLabelID(),
+					$album->getCatalogNumber(), $album->getImageID(), $albumID
+				]
+			);
+			Database::execute("DELETE FROM releases_album WHERE albumID = ?", [$albumID]);
+			self::insertArtists($albumID, $album->getArtistIDs());
+			Database::execute("DELETE FROM in_album WHERE albumID = ?", [$albumID]);
+			self::insertSongs($albumID, $album->getSongIDs());
+			PlayController::detachRemovedAlbumSongs($albumID);
+
+			self::recalculate([$albumID]);
+			ArtistController::updateActiveSince($album->getArtistIDs(), $releaseDate);
+
+			if ($descriptionID === null) DescriptionController::deleteText($oldDescriptionID);
+			if ($oldImageID !== $album->getImageID()) ImageController::deleteIfUnused($oldImageID);
+		});
 	}
 
 	/**

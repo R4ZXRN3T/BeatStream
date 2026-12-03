@@ -158,6 +158,17 @@ class PlayController
 		Database::execute("DELETE FROM plays WHERE songID = ?", [$songID]);
 	}
 
+	/**
+	 * Called after the album's track list changed: plays and open listens of songs that are no longer on the album lose
+	 * the album. The plays still count for their songs.
+	 */
+	public static function detachRemovedAlbumSongs(string $albumID): void
+	{
+		$removed = "albumID = ? AND songID NOT IN (SELECT songID FROM in_album WHERE albumID = ?)";
+		Database::execute("UPDATE plays SET albumID = NULL WHERE $removed", [$albumID, $albumID]);
+		Database::execute("UPDATE listen SET albumID = NULL WHERE $removed", [$albumID, $albumID]);
+	}
+
 	/** Called before the album is deleted. The plays still count for their songs. */
 	public static function detachAlbum(string $albumID): void
 	{
