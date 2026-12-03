@@ -32,7 +32,7 @@
 						<!-- Main playback controls -->
 						<div class="controls d-flex align-items-center justify-content-center">
 							<button id="shuffleBtn" class="btn btn-sm rounded-circle mx-1 me-2" title="Enable shuffle"
-							        aria-pressed="false"><i
+									aria-pressed="false"><i
 									class="bi bi-shuffle"></i></button>
 							<button id="prevBtn" class="btn btn-sm rounded-circle mx-2" title="Previous"><i
 									class="bi bi-skip-backward-fill"></i></button>
@@ -41,7 +41,7 @@
 							<button id="nextBtn" class="btn btn-sm rounded-circle mx-2" title="Next"><i
 									class="bi bi-skip-forward-fill"></i></button>
 							<button id="repeatBtn" class="btn btn-sm rounded-circle mx-1 me-2" title="Enable repeat"
-							        aria-pressed="false"><i
+									aria-pressed="false"><i
 									class="bi bi-repeat"></i></button>
 						</div>
 					</div>
