@@ -44,12 +44,12 @@
 					<th style="width: 5%;">User ID</th>
 					<th style="width: 5%;">Image</th>
 					<th style="width: 15%;">Username</th>
-					<th style="width: 25%;">E-Mail</th>
+					<th style="width: 21%;">E-Mail</th>
 					<th style="width: 5%;">Access</th>
 					<th style="width: 5%;">Admin</th>
 					<th style="width: 5%;">Artist</th>
 					<th style="width: 15%" colspan="2"></th>
-					<th style="width: 5%"></th>
+					<th style="width: 9%"></th>
 				</tr>
 				</thead>
 				<tbody id="usersBody">
@@ -61,6 +61,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderUserRow(user) {
 		const e = Api.escapeHtml;
@@ -84,9 +85,7 @@
     <button class="btn ${adminClass} user-setting" type="button"
             data-setting="admin" data-value="${!user.isAdmin}" data-user-id="${user.userID}">${user.isAdmin ? '- admin' : '+ admin'}</button>
   </td>
-  <td>
-    <button class="btn btn-danger delete-user" type="button" title="Delete" aria-label="Delete" data-user-id="${user.userID}"><i class="bi bi-trash"></i></button>
-  </td>
+  <td>${AdminList.actionButtons('user', user.userID)}</td>
 </tr>`;
 	}
 
@@ -113,6 +112,24 @@
 		}
 	}
 
+	function editUser(userID) {
+		const path = `users/${encodeURIComponent(userID)}`;
+		return AdminEditor.open({
+			title: 'Edit user',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: user => [
+				{type: 'text', name: 'username', label: 'Username', required: true, value: user.username},
+				{type: 'email', name: 'email', label: 'E-Mail', required: true, value: user.email ?? ''},
+				{
+					type: 'password', name: 'newPassword', label: 'New password',
+					placeholder: 'Leave empty to keep the current password'
+				},
+				{type: 'image', name: 'image', label: 'Profile picture', imageType: 'user', value: user.imageID}
+			]
+		});
+	}
+
 	(async () => {
 		await Api.requireAccess({admin: true});
 
@@ -131,7 +148,9 @@
 			idAttribute: 'userId',
 			deleteErrorMessage: 'Failed to delete user.',
 			confirmMessage: id => `Delete user ${id} including their playlists, artist profile and API keys?`,
-			renderRow: renderUserRow
+			renderRow: renderUserRow,
+			editButtonClass: 'edit-user',
+			edit: editUser
 		});
 	})();
 </script>

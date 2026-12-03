@@ -79,6 +79,7 @@
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/marquee.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createSongCard.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/expandableList.js"></script>
 <script>
 	function showArtistMessage(title, text) {
 		document.getElementById('artist-content').classList.add('d-none');
@@ -132,6 +133,11 @@
 			document.getElementById('artist-singles-section').classList.remove('d-none');
 		}
 	}
+
+	// Long lists start with a few rows and a "Show more" button
+	ExpandableList.limit(document.getElementById('song-list'), {rows: 2});
+	ExpandableList.limit(document.getElementById('artist-album-list'), {rows: 1});
+	ExpandableList.limit(document.getElementById('artist-single-list'), {rows: 2});
 
 	(async () => {
 		await Api.requireAccess();

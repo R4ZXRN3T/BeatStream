@@ -63,6 +63,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderPlaylistRow(playlist) {
 		const e = Api.escapeHtml;
@@ -76,10 +77,42 @@
   <td>${playlist.creatorID ?? ''}</td>
   <td>${e(playlist.creatorName ?? '')}</td>
   <td>${playlist.kind === 'likes' ? 'Liked Music, ' : ''}${playlist.isPublic ? 'public' : 'private'}</td>
-  <td>
-    ${playlist.kind === 'likes' ? '' : `<button class="btn btn-danger delete-playlist" type="button" title="Delete" aria-label="Delete" data-playlist-id="${playlist.playlistID}"><i class="bi bi-trash"></i></button>`}
-  </td>
+  <td>${AdminList.actionButtons('playlist', playlist.playlistID, {remove: playlist.kind !== 'likes'})}</td>
 </tr>`;
+	}
+
+	function editPlaylist(playlistID) {
+		const path = `playlists/${encodeURIComponent(playlistID)}`;
+		return AdminEditor.open({
+			title: 'Edit playlist',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: playlist => {
+				// Liked Music keeps its name and image, and is sorted by the date songs were added
+				const likes = playlist.kind === 'likes';
+				return [
+					likes ? null : {type: 'text', name: 'name', label: 'Name', required: true, value: playlist.name},
+					{
+						type: 'checkbox',
+						name: 'isPublic',
+						label: 'Public (visible to every user)',
+						value: playlist.isPublic
+					},
+					likes ? null : {
+						type: 'image',
+						name: 'image',
+						label: 'Cover',
+						imageType: 'playlist',
+						value: playlist.imageID
+					},
+					{
+						...AdminEditor.pickers.songs, name: 'songIDs', label: likes ? 'Songs (newest first)' : 'Songs',
+						ordered: !likes,
+						value: Api.get(`${path}/songs`).then(songs => songs.map(AdminEditor.toItem.song))
+					}
+				];
+			}
+		});
 	}
 
 	(async () => {
@@ -96,7 +129,9 @@
 			idAttribute: 'playlistId',
 			deleteErrorMessage: 'Failed to delete playlist.',
 			confirmMessage: id => `Delete playlist ${id}?`,
-			renderRow: renderPlaylistRow
+			renderRow: renderPlaylistRow,
+			editButtonClass: 'edit-playlist',
+			edit: editPlaylist
 		});
 	})();
 </script>

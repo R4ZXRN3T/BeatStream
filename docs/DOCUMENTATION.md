@@ -192,6 +192,7 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 | POST   | `/songs/{id}/listen` | Access | Start a listen, see [Plays](#plays)                                                |
 | POST   | `/songs/{id}/play`   | Access | Complete a listen and record the play, see [Plays](#plays)                         |
 | POST   | `/songs`             | Access | Create a song, see below                                                           |
+| PATCH  | `/songs/{id}`        | Admin  | Edit the song, see below                                                           |
 | DELETE | `/songs/{id}`        | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
 
 `POST /songs` (multipart): `title`*, `artistIDs`*, `genre`*, `releaseDate`*, `audio`* (lossless file, converted to
@@ -199,6 +200,13 @@ every [audio format](#audio)), `image` (file) or `imageID` (reuse an existing im
 LRC, timestamps
 are stored as sent).
 Non-admins must be one of the credited artists. Returns `songID`, `audioID`, `imageID`.
+
+`PATCH /songs/{id}` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept,
+optional fields sent empty are cleared. `title`, `artistIDs` (replaces the credits in the given order), `genre`,
+`releaseDate`, `isrc`, `lyrics`, `image` (file) or `imageID`, `removeImage` (boolean). The audio can't be replaced.
+The previous image is deleted if unused. Returns the updated Song.
+
+The `PATCH` endpoints of albums, artists, labels and users below work the same way and return the updated object.
 
 #### Plays
 
@@ -226,11 +234,16 @@ Unfinished listens are deleted after two days (`cleanupJob.php`).
 | GET    | `/albums/{id}`       | Access | Single album                                               |
 | GET    | `/albums/{id}/songs` | Access | The album's songs in track order                           |
 | POST   | `/albums`            | Access | Create an album, see below                                 |
+| PATCH  | `/albums/{id}`       | Admin  | Edit the album, see below                                  |
 | DELETE | `/albums/{id}`       | Admin  | Delete the album and its image (if unused), songs are kept |
 
 `POST /albums`: `title`*, `artistIDs`*, `releaseDate`*, `songIDs`, `isSingle`, `description`, `labelID`,
 `catalogNumber`, `image` (file) or `imageID`. Non-admins must be one of the credited artists.
 `length` and `duration` are calculated from the songs. Returns `albumID`, `imageID`.
+
+`PATCH /albums/{id}`: `title`, `artistIDs`, `songIDs` (replaces the track list in the given order, send an empty value
+to clear), `releaseDate`, `isSingle`, `description`, `labelID` (empty: no label), `catalogNumber`, `image` (file) or
+`imageID`, `removeImage`. Plays of songs that are removed from the album no longer count for the album.
 
 ### Artists
 
@@ -243,10 +256,14 @@ Unfinished listens are deleted after two days (`cleanupJob.php`).
 | GET    | `/artists/{id}/songs`  | Access | Songs the artist is credited on (song sort keys)                 |
 | GET    | `/artists/{id}/albums` | Access | Albums the artist is credited on (album sort keys, newest first) |
 | POST   | `/artists`             | Access | Create an artist, see below                                      |
+| PATCH  | `/artists/{id}`        | Admin  | Edit the artist, see below                                       |
 | DELETE | `/artists/{id}`        | Admin  | Delete the artist, see below                                     |
 
 `POST /artists`: `name`*, `userID` (defaults to the caller, other users admin only), `description`,
 `activeSince`, `image` (file) or `imageID`. A user can only have one artist profile.
+
+`PATCH /artists/{id}`: `name`, `activeSince`, `description`, `userID` (empty: no linked user; 409 if the user already
+has another artist profile), `image` (file) or `imageID`, `removeImage`.
 
 Deleting an artist deletes the songs and albums on which they are the **only** credited artist. On collaborations
 only their credit is removed.
@@ -281,27 +298,29 @@ deleted if unused. Returns `playlistID`, `imageID`, `isPublic`.
 
 ### Labels
 
-| Method | Route                 | Auth   | Description                                         |
-|--------|-----------------------|--------|-----------------------------------------------------|
-| GET    | `/labels`             | Access | List labels                                         |
-| GET    | `/labels/search`      | Access | Search labels                                       |
-| GET    | `/labels/{id}`        | Access | Single label                                        |
-| GET    | `/labels/{id}/albums` | Access | Albums released on the label (album sort keys)      |
-| POST   | `/labels`             | Admin  | `name`*, `description`, `image` (file) or `imageID` |
-| DELETE | `/labels/{id}`        | Admin  | Delete the label, its albums are kept without label |
+| Method | Route                 | Auth   | Description                                              |
+|--------|-----------------------|--------|----------------------------------------------------------|
+| GET    | `/labels`             | Access | List labels                                              |
+| GET    | `/labels/search`      | Access | Search labels                                            |
+| GET    | `/labels/{id}`        | Access | Single label                                             |
+| GET    | `/labels/{id}/albums` | Access | Albums released on the label (album sort keys)           |
+| POST   | `/labels`             | Admin  | `name`*, `description`, `image` (file) or `imageID`      |
+| PATCH  | `/labels/{id}`        | Admin  | `name`, `description`, `image`, `imageID`, `removeImage` |
+| DELETE | `/labels/{id}`        | Admin  | Delete the label, its albums are kept without label      |
 
 ### Users
 
-| Method | Route                   | Auth   | Description                                                         |
-|--------|-------------------------|--------|---------------------------------------------------------------------|
-| GET    | `/users`                | Access | List users                                                          |
-| GET    | `/users/search`         | Access | Search users                                                        |
-| GET    | `/users/{id}`           | Access | Single user                                                         |
-| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys), see below       |
-| POST   | `/users`                | Admin  | `username`*, `email`*, `password`*, `hasAccess`, `isAdmin`, `image` |
-| PATCH  | `/users/{id}/access`    | Admin  | `access`* (boolean)                                                 |
-| PATCH  | `/users/{id}/admin`     | Admin  | `admin`* (boolean)                                                  |
-| DELETE | `/users/{id}`           | Admin  | Delete the user, their playlists, artist profile and API keys       |
+| Method | Route                   | Auth   | Description                                                           |
+|--------|-------------------------|--------|-----------------------------------------------------------------------|
+| GET    | `/users`                | Access | List users                                                            |
+| GET    | `/users/search`         | Access | Search users                                                          |
+| GET    | `/users/{id}`           | Access | Single user                                                           |
+| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys), see below         |
+| POST   | `/users`                | Admin  | `username`*, `email`*, `password`*, `hasAccess`, `isAdmin`, `image`   |
+| PATCH  | `/users/{id}`           | Admin  | `username`, `email`, `newPassword`, `image`, `imageID`, `removeImage` |
+| PATCH  | `/users/{id}/access`    | Admin  | `access`* (boolean)                                                   |
+| PATCH  | `/users/{id}/admin`     | Admin  | `admin`* (boolean)                                                    |
+| DELETE | `/users/{id}`           | Admin  | Delete the user, their playlists, artist profile and API keys         |
 
 `GET /users/{id}/playlists` only returns the public playlists, unless the user is the caller or the caller is an admin.
 Deleting a user keeps their plays (without the user), so play counts don't change.

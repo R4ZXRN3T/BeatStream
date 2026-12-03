@@ -11,8 +11,12 @@
  *     confirmMessage: id => `Delete song ${id}?`, // optional, false to skip the confirmation
  *     params: {sortBy: 'songID'},            // optional extra query parameters
  *     transform: record => record,           // optional
- *     renderRow: record => '<tr>...</tr>'
+ *     renderRow: record => '<tr>...</tr>',
+ *     editButtonClass: 'edit-song',          // optional, the row's edit button (same idAttribute as delete)
+ *     edit: id => AdminEditor.open({...})    // optional, resolves with the updated record (null = unchanged)
  * });
+ *
+ * AdminList.actionButtons('song', id) renders the edit and delete buttons (classes edit-song / delete-song).
  */
 (function (window) {
 	'use strict';
@@ -110,6 +114,24 @@
 			}
 		}
 
+		async function edit(id, button) {
+			button.disabled = true;
+			try {
+				const record = await config.edit(id);
+				if (record === null || record === undefined) return;
+				// Replace the row with one rendered from the updated record
+				const row = button.closest('tr');
+				const template = document.createElement('template');
+				template.innerHTML = config.renderRow((config.transform || (value => value))(record)).trim();
+				row.replaceWith(...template.content.childNodes);
+			} catch (error) {
+				console.error(error);
+				alert(error.message || 'Failed to edit the entry.');
+			} finally {
+				button.disabled = false;
+			}
+		}
+
 		window.addEventListener('scroll', () => {
 			if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 200) {
 				void load();
@@ -125,6 +147,9 @@
 		body.addEventListener('click', event => {
 			const button = event.target.closest(`.${config.deleteButtonClass}`);
 			if (button) void remove(button.dataset[config.idAttribute], button);
+
+			const editButton = config.editButtonClass && config.edit ? event.target.closest(`.${config.editButtonClass}`) : null;
+			if (editButton) void edit(editButton.dataset[config.idAttribute], editButton);
 
 			const descriptionButton = event.target.closest('.load-description');
 			if (descriptionButton) void showDescription(descriptionButton);
@@ -157,5 +182,18 @@
 		}
 	}
 
-	window.AdminList = {create, descriptionCell};
+	/**
+	 * Edit and delete buttons of a row, e.g. actionButtons('song', id) for the classes edit-song and delete-song and
+	 * the attribute data-song-id. options.remove = false leaves out the delete button.
+	 */
+	function actionButtons(kind, id, {edit = true, remove = true} = {}) {
+		const attribute = `data-${kind}-id="${Api.escapeHtml(id)}"`;
+		return `<div class="admin-row-actions">${edit
+			? `<button class="btn btn-secondary edit-${kind}" type="button" title="Edit" aria-label="Edit" ${attribute}><i class="bi bi-pencil"></i></button>`
+			: ''}${remove
+			? `<button class="btn btn-danger delete-${kind}" type="button" title="Delete" aria-label="Delete" ${attribute}><i class="bi bi-trash"></i></button>`
+			: ''}</div>`;
+	}
+
+	window.AdminList = {create, descriptionCell, actionButtons};
 })(window);

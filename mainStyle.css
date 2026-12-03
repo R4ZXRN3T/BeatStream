@@ -225,6 +225,200 @@ tr:nth-child(even) {
 	background-color: var(--color-surface);
 }
 
+/* Edit and delete buttons of a row (AdminList.actionButtons()) */
+.admin-row-actions {
+	display: flex;
+	gap: 0.4rem;
+	justify-content: flex-end;
+	white-space: nowrap;
+}
+
+/* =========================
+   ADMIN EDIT DIALOG (components/adminEditor.js), a native <dialog> in the top layer
+   ========================= */
+body.admin-editor-open {
+	overflow: hidden;
+}
+
+.admin-editor {
+	width: min(760px, 95vw);
+	max-height: 90vh;
+	overflow: hidden; /* only the body scrolls */
+	padding: 0;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	color: var(--color-text);
+	box-shadow: var(--shadow-heavy);
+}
+
+.admin-editor::backdrop {
+	background: rgba(0, 0, 0, 0.6);
+	backdrop-filter: blur(2px);
+}
+
+.admin-editor-form {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(90vh - 2px); /* minus the dialog's border */
+}
+
+.admin-editor-header,
+.admin-editor-footer {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 12px 20px;
+	flex-shrink: 0;
+}
+
+.admin-editor-header {
+	justify-content: space-between;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.admin-editor-footer {
+	border-top: 1px solid var(--color-border);
+}
+
+.admin-editor-body {
+	padding: 20px;
+	overflow-y: auto;
+	flex: 1 1 auto;
+}
+
+.admin-edit-image {
+	width: 72px;
+	height: 72px;
+	object-fit: cover;
+	flex-shrink: 0;
+}
+
+/* Picked artists / songs / label / user */
+.admin-entity-list {
+	list-style: none;
+	padding: 0;
+	margin: 0 0 0.5rem;
+	max-height: 320px;
+	overflow-y: auto;
+	border-radius: var(--radius-sm);
+}
+
+.admin-entity-item,
+.admin-entity-result {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 6px 8px;
+	border-radius: var(--radius-sm);
+}
+
+.admin-entity-item {
+	background: var(--color-bg);
+	margin-bottom: 4px;
+	border: 1px solid transparent;
+}
+
+.admin-entity-item.dragging {
+	opacity: 0.4;
+}
+
+.admin-entity-item.drop-before {
+	border-top-color: var(--color-accent);
+}
+
+.admin-entity-item.drop-after {
+	border-bottom-color: var(--color-accent);
+}
+
+.admin-entity-grip {
+	cursor: grab;
+	color: var(--color-text-muted);
+}
+
+.admin-entity-index {
+	min-width: 1.6em;
+	text-align: right;
+	color: var(--color-text-muted);
+	font-size: 0.85rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-entity-image {
+	width: 36px;
+	height: 36px;
+	object-fit: cover;
+	flex-shrink: 0;
+}
+
+.admin-entity-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.admin-entity-title,
+.admin-entity-subtitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.admin-entity-subtitle {
+	color: var(--color-text-muted);
+	font-size: 0.8rem;
+}
+
+.admin-entity-actions {
+	display: flex;
+	gap: 0.25rem;
+	flex-shrink: 0;
+}
+
+.admin-entity-empty {
+	color: var(--color-text-muted);
+	font-size: 0.9rem;
+	margin-bottom: 0.5rem;
+}
+
+/* Search results open below the input (inline, so the scrolling dialog body can't clip them) */
+.admin-entity-results {
+	margin-top: 4px;
+	max-height: 260px;
+	overflow-y: auto;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	background: var(--color-navbar);
+}
+
+.admin-entity-result {
+	width: 100%;
+	border: none;
+	background: none;
+	color: inherit;
+	text-align: left;
+	border-radius: 0;
+}
+
+.admin-entity-result:hover,
+.admin-entity-result:focus-visible {
+	background: var(--color-hover);
+}
+
+.admin-entity-result.added {
+	opacity: 0.55;
+}
+
+.admin-entity-added {
+	font-size: 0.75rem;
+	color: var(--color-text-muted);
+}
+
+.admin-entity-result-message {
+	padding: 8px 12px;
+	color: var(--color-text-muted);
+	font-size: 0.9rem;
+}
+
 /* =========================
    FORMS
    ========================= */
@@ -697,6 +891,56 @@ tr:nth-child(even) {
 	text-align: center;
 	padding: 2rem;
 	color: var(--color-text-muted);
+}
+
+/* =========================
+   SHOW MORE (card grids limited to a few rows, see components/expandableList.js)
+   ========================= */
+.expandable-hidden {
+	display: none !important;
+}
+
+/* The last visible row fades out a little. Not while a song menu is open, the mask would hide the menu. */
+.expandable-fade:not(:has(.menu-open)) {
+	-webkit-mask-image: linear-gradient(to bottom, #000 35%, rgba(0, 0, 0, 0.3));
+	mask-image: linear-gradient(to bottom, #000 35%, rgba(0, 0, 0, 0.3));
+}
+
+.show-more-bar {
+	display: flex;
+	justify-content: center;
+	position: relative;
+	z-index: 2;
+	margin-top: 0.75rem;
+	pointer-events: none;
+}
+
+/* While collapsed, the button floats over the faded last row */
+.show-more-bar.collapsed {
+	margin-top: -1.6rem;
+}
+
+.show-more-btn {
+	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	padding: 0.4rem 1.1rem;
+	border-radius: 999px;
+	border: 1px solid var(--color-border);
+	background-color: var(--color-surface-raised);
+	color: var(--color-text-strong);
+	font-size: 0.9rem;
+	font-weight: 600;
+	box-shadow: var(--shadow-medium);
+	transition: background-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.show-more-btn:hover,
+.show-more-btn:focus-visible {
+	background-color: var(--color-border);
+	color: var(--color-text-strong);
+	border-color: var(--color-border);
+	transform: translateY(-1px);
 }
 
 /* =========================

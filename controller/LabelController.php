@@ -54,6 +54,32 @@ class LabelController extends BaseController
 	}
 
 	/**
+	 * Updates name, image and description. The label's descriptionID is ignored, the description is set to $description
+	 * (null removes it). The previous image is deleted if nothing references it anymore.
+	 */
+	public static function updateLabel(Label $label, ?string $description): void
+	{
+		$labelID = $label->getLabelID();
+		self::assertIDsExist("label", "labelID", [$labelID], "label");
+		if ($label->getImageID() !== null) self::assertIDsExist("image", "imageID", [$label->getImageID()], "image");
+
+		Database::transaction(function () use ($label, $labelID, $description) {
+			$current = Database::fetchOne("SELECT imageID, descriptionID FROM label WHERE labelID = ?", [$labelID]);
+			$oldImageID = self::nullableID($current["imageID"]);
+			$oldDescriptionID = self::nullableID($current["descriptionID"]);
+			$descriptionID = DescriptionController::updateText($oldDescriptionID, $description);
+
+			Database::execute(
+				"UPDATE label SET name = ?, descriptionID = ?, imageID = ? WHERE labelID = ?",
+				[$label->getName(), $descriptionID, $label->getImageID(), $labelID]
+			);
+
+			if ($descriptionID === null) DescriptionController::deleteText($oldDescriptionID);
+			if ($oldImageID !== $label->getImageID()) ImageController::deleteIfUnused($oldImageID);
+		});
+	}
+
+	/**
 	 * Deletes the label, its description and its image (if unused elsewhere). Albums of the label are kept, their labelID is cleared.
 	 */
 	public static function deleteLabel(string $labelID): void

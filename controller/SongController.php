@@ -124,14 +124,51 @@ class SongController extends BaseController
 				]
 			);
 
-			foreach ($song->getArtistIDs()
-						 |> array_unique(...)
-						 |> array_values(...) as $index => $artistID) {
-				Database::execute("INSERT INTO releases_song (artistID, songID, artistIndex) VALUES (?, ?, ?)", [$artistID, $songID, $index]);
-			}
+			self::insertArtists($songID, $song->getArtistIDs());
 			ArtistController::updateActiveSince($song->getArtistIDs(), $releaseDate);
 
 			return $songID;
+		});
+	}
+
+	/** @param string[] $artistIDs credited in this order, duplicates are skipped */
+	private static function insertArtists(string $songID, array $artistIDs): void
+	{
+		foreach (array_values(array_unique($artistIDs)) as $index => $artistID) {
+			Database::execute("INSERT INTO releases_song (artistID, songID, artistIndex) VALUES (?, ?, ?)", [$artistID, $songID, $index]);
+		}
+	}
+
+	/**
+	 * Updates title, genre, release date, ISRC, image and lyrics and replaces the artist credits (in the given order).
+	 * The audio (and with it the length) can't be changed. The song's lyricsID is ignored, the lyrics are set to $lyrics
+	 * (null removes them). The previous image is deleted if nothing references it anymore.
+	 */
+	public static function updateSong(Song $song, ?string $lyrics): void
+	{
+		$songID = $song->getSongID();
+		self::assertIDsExist("song", "songID", [$songID], "song");
+		if ($song->getArtistIDs() === []) throw new InvalidArgumentException("A song needs at least one artist");
+		self::assertIDsExist("artist", "artistID", $song->getArtistIDs(), "artist");
+		if ($song->getImageID() !== null) self::assertIDsExist("image", "imageID", [$song->getImageID()], "image");
+
+		Database::transaction(function () use ($song, $songID, $lyrics) {
+			$current = Database::fetchOne("SELECT imageID, lyricsID FROM song WHERE songID = ?", [$songID]);
+			$oldImageID = self::nullableID($current["imageID"]);
+			$oldLyricsID = self::nullableID($current["lyricsID"]);
+			$lyricsID = LyricsController::updateText($oldLyricsID, $lyrics);
+			$releaseDate = $song->getReleaseDate()?->format("Y-m-d");
+
+			Database::execute(
+				"UPDATE song SET title = ?, genre = ?, releaseDate = ?, imageID = ?, ISRC = ?, lyricsID = ? WHERE songID = ?",
+				[$song->getTitle(), $song->getGenre(), $releaseDate, $song->getImageID(), $song->getIsrc(), $lyricsID, $songID]
+			);
+			Database::execute("DELETE FROM releases_song WHERE songID = ?", [$songID]);
+			self::insertArtists($songID, $song->getArtistIDs());
+			ArtistController::updateActiveSince($song->getArtistIDs(), $releaseDate);
+
+			if ($lyricsID === null) LyricsController::deleteText($oldLyricsID);
+			if ($oldImageID !== $song->getImageID()) ImageController::deleteIfUnused($oldImageID);
 		});
 	}
 

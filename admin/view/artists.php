@@ -61,6 +61,7 @@
 </div>
 
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminList.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/adminEditor.js"></script>
 <script>
 	function renderArtistRow(artist) {
 		const e = Api.escapeHtml;
@@ -72,10 +73,32 @@
   <td>${AdminList.descriptionCell(artist.descriptionID)}</td>
   <td>${e(artist.activeSince ?? '')}</td>
   <td>${artist.userID ?? ''}</td>
-  <td>
-    <button class="btn btn-danger delete-artist" type="button" title="Delete" aria-label="Delete" data-artist-id="${artist.artistID}"><i class="bi bi-trash"></i></button>
-  </td>
+  <td>${AdminList.actionButtons('artist', artist.artistID)}</td>
 </tr>`;
+	}
+
+	function editArtist(artistID) {
+		const path = `artists/${encodeURIComponent(artistID)}`;
+		return AdminEditor.open({
+			title: 'Edit artist',
+			endpoint: path,
+			load: () => Api.get(path),
+			fields: artist => [
+				{type: 'text', name: 'name', label: 'Name', required: true, value: artist.name},
+				{type: 'date', name: 'activeSince', label: 'Active since', value: artist.activeSince ?? ''},
+				{
+					...AdminEditor.pickers.user, name: 'userID', label: 'User account',
+					help: 'The user that manages this artist profile. A user can only have one artist profile.',
+					value: artist.userID ? Api.get(`users/${encodeURIComponent(artist.userID)}`)
+						.then(user => [AdminEditor.toItem.user(user)]) : []
+				},
+				{type: 'image', name: 'image', label: 'Image', imageType: 'artist', value: artist.imageID},
+				{
+					type: 'textarea', name: 'description', label: 'Description',
+					value: AdminEditor.loadText('descriptions', artist.descriptionID)
+				}
+			]
+		});
 	}
 
 	(async () => {
@@ -91,7 +114,9 @@
 			idAttribute: 'artistId',
 			deleteErrorMessage: 'Failed to delete artist.',
 			confirmMessage: id => `Delete artist ${id}? Songs and albums on which they are the only artist are deleted too.`,
-			renderRow: renderArtistRow
+			renderRow: renderArtistRow,
+			editButtonClass: 'edit-artist',
+			edit: editArtist
 		});
 	})();
 </script>
