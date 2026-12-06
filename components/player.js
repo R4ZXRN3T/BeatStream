@@ -267,6 +267,9 @@ document.addEventListener('DOMContentLoaded', function () {
 			});
 
 			document.addEventListener('keydown', (e) => {
+				if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) {
+					return;
+				}
 				if ((e.code === 'Space' && !e.target.matches('input, textarea')) || (e.code === 'KeyK' && !e.target.matches('input, textarea'))) {
 					e.preventDefault();
 					this.togglePlayPause();
