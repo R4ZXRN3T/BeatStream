@@ -14,6 +14,10 @@ profiles, admin management, and rich search and discovery features.
 - **Admin Controls:** Admin users can add or edit albums, playlists, and perform user management tasks.
 - **Search & Discovery:** Powerful search tools to find songs, albums, artists, or playlists. Discover recommended and
   trending music.
+- **Recommendations:** Based on how songs sound (audio embeddings, no genre tags needed) and what you listen to: quick
+  picks, albums for you, mixes per sound, radio and autoplay, "For you" discover pages. A listening history you can view, edit and
+  pause, and a switch to turn recommendations off. Songs that are uploaded again (e.g. in a higher resolution) are
+  recognized by their audio fingerprint.
 - **Image Support:** Album and playlist covers, artist images, and thumbnails are supported.
 - **Music Playback:** Supports queueing and streaming music files, volume normalization (loud, medium, quiet), a
   waveform seek bar and a spectrum behind the player.
@@ -47,7 +51,7 @@ profiles, admin management, and rich search and discovery features.
    ```bash
    docker compose up -d --build
    ```
-   This starts nginx, PHP and PostgreSQL. See [docs/INSTALL.md](docs/INSTALL.md) for details, a manual installation
+   This starts nginx, PHP, PostgreSQL and the audio analyzer. See [docs/INSTALL.md](docs/INSTALL.md) for details, a manual installation
    and upgrading an existing database.
 
 3. **Access BeatStream:**
@@ -57,9 +61,10 @@ profiles, admin management, and rich search and discovery features.
 
 - Docker for development, or manually:
 - PHP 8.2+ (Docker uses the latest release)
-- PostgreSQL
 - Web server (nginx, Apache, etc.)
-- ffmpeg (for audio file conversion)
+- PostgreSQL with pgvector (Docker: `pgvector/pgvector`)
+- ffmpeg (for audio file conversion) and Chromaprint (`fpcalc`, for recognizing songs that already exist)
+- Python analyzer service for the recommendations (`docker/analyzer`, part of the Docker setup)
 - libvips 8.15+ command line tools (for image processing)
 - Composer (if any dependencies are added for future development)
 

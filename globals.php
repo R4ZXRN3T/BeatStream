@@ -53,6 +53,8 @@ enum ControllerType: string
 	case HTTP_CLIENT = 'HttpClient.php';
 	case LISTENBRAINZ = 'ListenBrainz.php';
 	case LAST_FM = 'LastFm.php';
+	case HISTORY_CONTROLLER = 'HistoryController.php';
+	case RECOMMENDATION_CONTROLLER = 'RecommendationController.php';
 }
 
 enum ObjectType: string

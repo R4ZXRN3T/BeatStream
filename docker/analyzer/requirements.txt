@@ -1,0 +1,6 @@
+# Essentia only computes the model input (mel spectrogram), the model runs in ONNX Runtime. Essentia publishes
+# wheels for x86_64 Linux only, so the analyzer image is amd64 only.
+essentia==2.1b6.dev1389
+onnxruntime==1.32.0
+numpy==2.5.5
+psycopg[binary]==3.3.10

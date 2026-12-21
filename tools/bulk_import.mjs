@@ -415,7 +415,15 @@ const missingLabels = neededLabels.filter(n => !labelMap.has(key(n))).sort(colla
 if (missingArtists.length || (missingLabels.length && !createLabels)) {
 	if (missingArtists.length) {
 		console.log('\nMissing artists (create these first, then re-run importer):');
-		missingArtists.forEach(n => console.log(`  - ${n}`));
+		// Names that only differ in invisible or look-alike characters (e.g. U+2010 instead of '-') are listed with their code points
+		const skeleton = s => key(s).normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
+		const escape = s => [...s].map(c => /[!-~ ]/.test(c) ? c : `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`).join('');
+		const existingNames = [...artistMap.keys()];
+		missingArtists.forEach(n => {
+			const similar = existingNames.find(e => skeleton(e) !== '' && skeleton(e) === skeleton(n));
+			console.log(`  - ${n}${escape(n) !== n ? `  [tag: ${escape(n)}]` : ''}${similar !== undefined ? `  (similar existing artist: ${escape(similar)})` : ''}`);
+		});
+		console.log(`  (checked against ${artistMap.size} artists from ${apiUrl})`);
 	}
 	if (missingLabels.length && !createLabels) {
 		console.log('\nMissing labels (create these first or re-run with --create-labels):');

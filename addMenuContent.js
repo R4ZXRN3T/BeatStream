@@ -59,6 +59,42 @@ function fillSongMenu(menu, songId, getInfo, closeMenu, albumId = null) {
 		menu.appendChild(divider);
 	}
 
+	// Recommendation actions, removed again below if the user turned the recommendations off
+	const firstItem = menu.childElementCount;
+	addItem('Start radio', function () {
+		closeMenu();
+		if (window.player) void window.player.startRadio(String(songId));
+	});
+	addItem('Not interested', async function () {
+		closeMenu();
+		try {
+			await Api.post('recommendations/not-interested', {songID: String(songId)});
+			Api.toast("You won't get this song recommended anymore. Undo it in Settings → Recommendations.");
+			document.dispatchEvent(new CustomEvent('songNotInterested', {detail: {songId: String(songId)}}));
+		} catch (error) {
+			handleSongMenuError(error, 'Failed to save that.');
+		}
+	});
+	addItem("Don't recommend this artist", async function () {
+		closeMenu();
+		try {
+			/** @type {Song} */
+			const song = await Api.get(`songs/${encodeURIComponent(songId)}`);
+			const artistID = song.artistIDs?.[0];
+			if (!artistID) return;
+			await Api.post('recommendations/not-interested', {artistID});
+			Api.toast(`You won't get songs of ${song.artists[0]} recommended anymore. Undo it in Settings → Recommendations.`);
+		} catch (error) {
+			handleSongMenuError(error, 'Failed to save that.');
+		}
+	});
+	addDivider();
+	const recommendationItems = [...menu.children].slice(firstItem);
+	Api.me().then(user => {
+		if (!user?.recommendationsEnabled) recommendationItems.forEach(item => item.remove());
+	}).catch(() => {
+	});
+
 	addItem('Download Audio', async function () {
 		closeMenu();
 		try {

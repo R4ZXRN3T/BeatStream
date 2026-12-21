@@ -49,7 +49,9 @@ class UserController extends BaseController
 			(bool)$row["hasAccess"],
 			(bool)$row["isAdmin"],
 			(bool)$row["isArtist"],
-			self::nullableID($row["imageID"])
+			self::nullableID($row["imageID"]),
+			(bool)($row["recommendationsEnabled"] ?? true),
+			(bool)($row["historyPaused"] ?? false)
 		);
 	}
 
@@ -174,6 +176,18 @@ class UserController extends BaseController
 			$oldImageID = self::nullableID($row["imageID"]);
 			if ($oldImageID !== $imageID) ImageController::deleteIfUnused($oldImageID);
 		});
+	}
+
+	/**
+	 * Changes the recommendation settings, null keeps a setting (see User::recommendationsEnabled() and
+	 * User::isHistoryPaused()).
+	 */
+	public static function updateRecommendationSettings(string $userID, ?bool $recommendationsEnabled, ?bool $historyPaused): void
+	{
+		Database::execute(
+			"UPDATE users SET recommendationsEnabled = COALESCE(?, recommendationsEnabled), historyPaused = COALESCE(?, historyPaused) WHERE userID = ?",
+			[$recommendationsEnabled, $historyPaused, $userID]
+		);
 	}
 
 	/** @return bool false if the user does not exist */

@@ -85,7 +85,10 @@
     <button class="btn ${adminClass} user-setting" type="button"
             data-setting="admin" data-value="${!user.isAdmin}" data-user-id="${user.userID}">${user.isAdmin ? '- admin' : '+ admin'}</button>
   </td>
-  <td>${AdminList.actionButtons('user', user.userID)}</td>
+  <td>${AdminList.actionButtons('user', user.userID, {
+    extra: `<a class="btn btn-secondary" title="Listening history" aria-label="Listening history of ${e(user.username)}"
+         href="${Api.ROOT}/account/history.php?userID=${encodeURIComponent(user.userID)}"><i class="bi bi-clock-history"></i></a>`
+  })}</td>
 </tr>`;
 	}
 

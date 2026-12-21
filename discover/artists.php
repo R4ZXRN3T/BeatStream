@@ -40,6 +40,8 @@
 					<label for="sortInput" class="form-label me-2" style="width: 70px; align-content: center">Sort
 						by:</label>
 					<select class="form-select" id="sortInput" style="align-content: center">
+						<!-- Fits the user's taste, not heard (recently). Removed by discover.js if recommendations are off. -->
+						<option value='forYou:asc'>For you</option>
 						<option value='name:asc'>Name ascending</option>
 						<option value='name:desc'>Name descending</option>
 						<option value='activeSince:asc'>Active the longest</option>

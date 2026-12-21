@@ -100,7 +100,8 @@
 
 /**
  * The logged-in user as returned by GET /auth/me.
- * @typedef {User & {email: string, artistID: ?string, viaApiKey: boolean}} CurrentUser
+ * @typedef {User & {email: string, artistID: ?string, viaApiKey: boolean, recommendationsEnabled: boolean,
+ *     historyPaused: boolean}} CurrentUser
  */
 
 /**
@@ -599,6 +600,50 @@
 		document.dispatchEvent(new CustomEvent('spectrumChanged', {detail: {enabled}}));
 	}
 
+	/**
+	 * Whether similar songs are played when the queue ends (see MusicPlayer.extendQueue() in components/player.js).
+	 * Only has an effect while the user's recommendations are on (Settings -> Recommendations).
+	 */
+	function autoplay() {
+		return localStorage.getItem('playerAutoplay') !== 'off';
+	}
+
+	/** @param {boolean} enabled */
+	function setAutoplay(enabled) {
+		localStorage.setItem('playerAutoplay', enabled ? 'on' : 'off');
+		document.dispatchEvent(new CustomEvent('autoplayChanged', {detail: {enabled}}));
+	}
+
+	/**
+	 * Short message at the bottom of the page (Bootstrap toast), e.g. after an action from a song menu.
+	 * @param {string} message
+	 * @param {string} [type] Bootstrap color, e.g. 'success' or 'danger'
+	 */
+	function toast(message, type = 'dark') {
+		let container = document.getElementById('api-toast-container');
+		if (!container) {
+			container = document.createElement('div');
+			container.id = 'api-toast-container';
+			container.className = 'toast-container position-fixed bottom-0 start-50 translate-middle-x p-3';
+			container.style.zIndex = '1200';
+			document.body.appendChild(container);
+		}
+		const element = document.createElement('div');
+		element.className = `toast align-items-center text-bg-${type} border-0`;
+		element.setAttribute('role', 'status');
+		element.setAttribute('aria-live', 'polite');
+		element.innerHTML = '<div class="d-flex"><div class="toast-body"></div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>';
+		element.querySelector('.toast-body').textContent = message;
+		container.appendChild(element);
+		element.addEventListener('hidden.bs.toast', () => element.remove());
+		if (window.bootstrap?.Toast) {
+			new window.bootstrap.Toast(element, {delay: 4000}).show();
+		} else {
+			element.classList.add('show');
+			setTimeout(() => element.remove(), 4000);
+		}
+	}
+
 	// Changes from other tabs
 	window.addEventListener('storage', event => {
 		if (event.key === 'audioFormat') {
@@ -609,6 +654,8 @@
 			document.dispatchEvent(new CustomEvent('normalizationChanged', {detail: {level: normalization()}}));
 		} else if (event.key === 'playerSpectrum') {
 			document.dispatchEvent(new CustomEvent('spectrumChanged', {detail: {enabled: spectrum()}}));
+		} else if (event.key === 'playerAutoplay') {
+			document.dispatchEvent(new CustomEvent('autoplayChanged', {detail: {enabled: autoplay()}}));
 		}
 	});
 
@@ -731,6 +778,9 @@
 		setNormalization,
 		spectrum,
 		setSpectrum,
+		autoplay,
+		setAutoplay,
+		toast,
 		audioUrl,
 		audioDownloadUrl,
 		escapeHtml,

@@ -21,6 +21,7 @@
  *   textarea: value (string or a promise, e.g. lyrics loaded on demand), rows
  *   checkbox: value (boolean), sent as "true"/"false"
  *   image: value (imageID), imageType (default image), sent as "image" (file) or "removeImage=true"
+ *   file: accept (file types), sent as the chosen file if there is one (e.g. new audio for a song)
  *   entities: ordered list of IDs picked by searching, sent as "name[]" (or "name" empty to clear).
  *       value: items {id, title, subtitle?, image?} (or a promise of them), search: API search endpoint,
  *       toItem: search result -> item, single: at most one item (sent as a single ID), ordered: can be reordered
@@ -171,6 +172,26 @@
 			validate: () => null,
 			dispose: () => {
 				if (objectUrl) URL.revokeObjectURL(objectUrl);
+			}
+		};
+	}
+
+	function fileField(field) {
+		const id = fieldID(field.name);
+		const wrapper = element('div', 'mb-3');
+		const input = element('input', 'form-control');
+		input.type = 'file';
+		input.id = id;
+		if (field.accept) input.accept = field.accept;
+		wrapper.append(...[labelFor(field, id), input, helpText(field)].filter(Boolean));
+		return {
+			element: wrapper,
+			changed: () => input.files.length > 0,
+			append: data => {
+				if (input.files.length) data.append(field.name, input.files[0]);
+			},
+			validate: () => null,
+			dispose: () => {
 			}
 		};
 	}
@@ -417,6 +438,7 @@
 		textarea: inputField,
 		checkbox: checkboxField,
 		image: imageField,
+		file: fileField,
 		entities: entitiesField
 	};
 

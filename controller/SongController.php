@@ -126,8 +126,31 @@ class SongController extends BaseController
 
 			self::insertArtists($songID, $song->getArtistIDs());
 			ArtistController::updateActiveSince($song->getArtistIDs(), $releaseDate);
+			if ($song->getAudioID() !== null) AudioController::notifyAnalyzer();
 
 			return $songID;
+		});
+	}
+
+	/**
+	 * Gives the song new audio (e.g. the same recording in a higher quality, see AudioController::findDuplicates())
+	 * and deletes the old one. Everything else stays: plays, likes, playlists, albums (their durations are updated).
+	 * @param int $durationMs length of the new audio
+	 * @throws InvalidArgumentException if the song or the audio doesn't exist
+	 */
+	public static function replaceAudio(string $songID, string $audioID, int $durationMs): void
+	{
+		self::assertIDsExist("song", "songID", [$songID], "song");
+		self::assertIDsExist("audio", "audioID", [$audioID], "audio");
+
+		Database::transaction(function () use ($songID, $audioID, $durationMs) {
+			$oldAudioID = self::nullableID(Database::fetchOne("SELECT audioID FROM song WHERE songID = ?", [$songID])["audioID"]);
+			Database::execute("UPDATE song SET audioID = ?, songLength = ? WHERE songID = ?", [$audioID, $durationMs, $songID]);
+			if ($oldAudioID !== $audioID) AudioController::deleteAudio($oldAudioID);
+
+			AlbumController::recalculate(Database::fetchIDs("SELECT albumID FROM in_album WHERE songID = ?", [$songID]));
+			PlaylistController::recalculate(Database::fetchIDs("SELECT playlistID FROM in_playlist WHERE songID = ?", [$songID]));
+			AudioController::notifyAnalyzer();
 		});
 	}
 
@@ -141,7 +164,7 @@ class SongController extends BaseController
 
 	/**
 	 * Updates title, genre, release date, ISRC, image and lyrics and replaces the artist credits (in the given order).
-	 * The audio (and with it the length) can't be changed. The song's lyricsID is ignored, the lyrics are set to $lyrics
+	 * The audio (and with it the length) is changed by replaceAudio(). The song's lyricsID is ignored, the lyrics are set to $lyrics
 	 * (null removes them). The previous image is deleted if nothing references it anymore.
 	 */
 	public static function updateSong(Song $song, ?string $lyrics): void

@@ -89,6 +89,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/create/releaseForm.js"></script>
+<script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/duplicateCheck.js"></script>
 <script>
 	(async () => {
 		const user = await Api.requireAccess();
@@ -135,12 +136,18 @@
 			submit.disabled = true;
 			submit.textContent = 'Uploading...';
 			try {
-				// Large files are uploaded in chunks first (components/api.js), then the server converts the audio
-				const result = await Api.post('songs', formData, {
+				// Large files are uploaded in chunks first (components/api.js), then the server converts the audio.
+				// If the song exists already (e.g. in another quality), a dialog asks what to do, see duplicateCheck.js.
+				const result = await DuplicateCheck.post('songs', formData, {
 					onUploadProgress: ({loaded, total}) => submit.textContent = loaded >= total
 						? 'Processing...'
 						: `Uploading... ${Math.floor(loaded / total * 100)} %`
 				});
+				if (result === null) {
+					errorBox.textContent = 'Upload cancelled.';
+					errorBox.classList.remove('d-none');
+					return;
+				}
 				successBox.textContent = result.message ?? 'Song uploaded successfully!';
 				successBox.classList.remove('d-none');
 				form.reset();

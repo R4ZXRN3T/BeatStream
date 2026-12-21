@@ -23,15 +23,16 @@ final class Database
 	/** Every camelCase column name and alias that appears in result rows, see the class comment. */
 	private const array COLUMN_NAMES = [
 		// columns
-		"activeSince", "addDate", "adminAccess", "apiUrl", "appliedAt", "albumID", "apiKey", "artistID", "artistIndex", "audioID", "bitDepth",
-		"canExpire", "catalogNumber", "connectedAt", "creatorID", "descriptionID", "expirationDate", "flacFilename", "flacNormalFilename",
-		"hasAccess", "imageID", "isAdmin", "isArtist", "isEnabled", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID",
-		"largeName", "lastError", "lastErrorAt", "listenedAt", "listenID", "lyricsID", "nextAttemptAt", "opusFilename",
-		"opusLowFilename", "opusMediumFilename", "originalImageName", "pHash", "playedDate", "playID", "playlistID",
-		"releaseDate", "remoteUsername", "sampleRate", "samplePeak", "sha256Hash", "songID", "songIndex", "songLength", "startedAt",
-		"thumbnailName", "userID", "userPassword",
+		"activeSince", "addDate", "addedAt", "adminAccess", "analyzedAt", "apiUrl", "appliedAt", "albumID", "apiKey", "artistID",
+		"artistIndex", "audioID", "bitDepth", "canExpire", "catalogNumber", "clusterID", "connectedAt", "creatorID", "descriptionID",
+		"expirationDate", "flacFilename", "flacNormalFilename", "hasAccess", "historyPaused", "imageID", "isAdmin", "isArtist",
+		"isEnabled", "isPublic", "isSingle", "ISRC", "jpegImageName", "labelID", "largeName", "lastError", "lastErrorAt",
+		"listenedAt", "listenedSeconds", "listenID", "lyricsID", "nextAttemptAt", "opusFilename", "opusLowFilename",
+		"opusMediumFilename", "originalImageName", "pHash", "playedDate", "playID", "playlistID", "recommendationsEnabled",
+		"releaseDate", "remoteUsername", "sampleRate", "samplePeak", "sha256Hash", "skippedAt", "songID", "songIndex", "songLength",
+		"startedAt", "tasteUpdatedAt", "thumbnailName", "userID", "userPassword",
 		// aliases
-		"creatorName", "labelName", "nextIndex",
+		"creatorName", "groupID", "labelName", "lastAnalyzedAt", "lastPlayed", "nextIndex", "notInterested", "oldestPlay", "playCount",
 	];
 
 	private static int $transactionDepth = 0;

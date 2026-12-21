@@ -1,12 +1,12 @@
-# Builds and pushes the BeatStream release image (<namespace>/beatstream, "prod" target of the Dockerfile:
-# nginx + PHP-FPM with the application):
+# Builds and pushes the BeatStream release images: <namespace>/beatstream ("prod" target of the Dockerfile, nginx +
+# PHP-FPM with the application) and <namespace>/beatstream-analyzer (docker/analyzer, amd64 only):
 #
 #   docker login
 #   VERSION=1.0.0 docker buildx bake --push                       # multi-arch build, tags 1.0.0 and latest
 #   VERSION=1.0.0 PLATFORMS=linux/amd64 docker buildx bake --load # local test build only
 #
 # On Windows PowerShell set the variables first:  $env:VERSION = "1.0.0"; docker buildx bake --push
-# (The target is not called "php"/"nginx" on purpose: bake also reads compose.yaml and would merge services
+# (The targets are not called "php"/"nginx"/"analyzer" on purpose: bake also reads compose.yaml and would merge services
 # with the same name into it.)
 
 variable "NAMESPACE" {
@@ -28,7 +28,7 @@ variable "PLATFORMS" {
 }
 
 group "default" {
-  targets = ["release"]
+  targets = ["release", "release-analyzer"]
 }
 
 target "release" {
@@ -41,4 +41,15 @@ target "release" {
     VERSION     = VERSION
   }
   tags = VERSION == "dev" ? ["${NAMESPACE}/beatstream:dev"] : ["${NAMESPACE}/beatstream:${VERSION}", "${NAMESPACE}/beatstream:latest"]
+}
+
+# Audio analysis for the recommendations (docker/analyzer). amd64 only: Essentia has no arm64 builds.
+target "release-analyzer" {
+  context    = "docker/analyzer"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  args = {
+    VERSION = VERSION
+  }
+  tags = VERSION == "dev" ? ["${NAMESPACE}/beatstream-analyzer:dev"] : ["${NAMESPACE}/beatstream-analyzer:${VERSION}", "${NAMESPACE}/beatstream-analyzer:latest"]
 }

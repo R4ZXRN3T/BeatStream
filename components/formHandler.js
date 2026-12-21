@@ -72,6 +72,8 @@ export function collectFormData(form) {
  * @param {?function(FormData, HTMLFormElement): (FormData|object|void|Promise<FormData|object|void>)} [options.prepareData]
  *     may modify or replace the data that is sent
  * @param {boolean} [options.resetOnSuccess] clear the form after a successful request
+ * @param {?function(string, FormData|object, Object): Promise<*>} [options.request] sends the data instead of
+ *     Api.post (path, data, options), e.g. DuplicateCheck.post. Resolving with null means the user cancelled.
  * @param {function(*): void} [options.onSuccess] called with the response after a 2xx response
  * @param {function(*): void} [options.onError] called after a non-2xx response or a network error
  * @returns {Promise<void>}
@@ -83,6 +85,7 @@ export async function initForm({
 								   endpoint = null,							// optional: API path, defaults to the form's action
 								   prepareData = null,						// optional: (formData, form) => FormData|object|void
 								   resetOnSuccess = true,					// clear the form after a successful request
+								   request = null,							// optional: (path, data, options) => Promise, instead of Api.post
 								   onSuccess = () => {
 								   },   						// callback after a 2xx response
 								   onError = () => {
@@ -111,10 +114,15 @@ export async function initForm({
 			let data = collectFormData(form);
 			if (prepareData) data = (await prepareData(data, form)) ?? data;
 
-			const json = await window.Api.post(apiPath(endpoint ?? form.getAttribute('action')), data, {
+			const send = request ?? ((path, body, options) => window.Api.post(path, body, options));
+			const json = await send(apiPath(endpoint ?? form.getAttribute('action')), data, {
 				// Large files are uploaded in chunks first, show the progress on the submit button
 				onUploadProgress: progress => submitButtons.forEach(button => button.textContent = uploadProgressText(progress))
 			});
+			if (json === null) {
+				showToast('Cancelled.', 'secondary', toastContainerId);
+				return;
+			}
 
 			showToast(json?.message || 'Success!', 'success', toastContainerId);
 			if (resetOnSuccess) form.reset();

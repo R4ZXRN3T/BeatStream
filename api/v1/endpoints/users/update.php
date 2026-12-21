@@ -12,11 +12,16 @@ if ($newPassword !== null && (!is_string($newPassword) || $newPassword === '')) 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) Api::error("Invalid email address");
 
 [$imageID, $uploaded] = Api::updatedImageID($user->getImageID());
+$recommendationsEnabled = Api::bool('recommendationsEnabled');
+$historyPaused = Api::bool('historyPaused');
 
 // Clean up uploaded files if saving fails
 $saved = false;
 try {
-	UserController::updateUser($user->getUserID(), $username, $email, $imageID, $newPassword);
+	Database::transaction(function () use ($user, $username, $email, $imageID, $newPassword, $recommendationsEnabled, $historyPaused) {
+		UserController::updateUser($user->getUserID(), $username, $email, $imageID, $newPassword);
+		UserController::updateRecommendationSettings($user->getUserID(), $recommendationsEnabled, $historyPaused);
+	});
 	$saved = true;
 } catch (InvalidArgumentException $e) {
 	if (str_contains($e->getMessage(), "already exists")) Api::error($e->getMessage(), 409);

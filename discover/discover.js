@@ -19,13 +19,22 @@
  * The sort <select> uses values like "title:asc". The selected sort is kept in the page URL
  * (?sortBy=title&sortOrder=asc) so reloading or navigating back keeps it.
  *
+ * "forYou:asc" (the first option) orders by the user's taste (RecommendationController::forYou*()), with a random
+ * part that changes with every visit. It is removed if the user turned the recommendations off, the next option is
+ * the default then.
+ *
  * @param {DiscoverListOptions & {renderPage: function(Array, boolean): void}} config renderPage renders a page of
  *     items, second argument: is first page
  */
-function initDiscoverList(config) {
+async function initDiscoverList(config) {
 	const {endpoint, containerId, selectId, renderPage, emptyMessage, pageSize = 48} = config;
 	const container = document.getElementById(containerId);
 	const select = document.getElementById(selectId);
+
+	const user = await Api.me();
+	if (!user?.recommendationsEnabled) select.querySelector('option[value^="forYou:"]')?.remove();
+	// Keeps the random part of the "For you" order the same for all pages of this visit
+	const seed = Math.random().toString(36).slice(2, 12);
 
 	const sentinel = document.createElement('div');
 	sentinel.className = 'text-center my-4';
@@ -61,7 +70,8 @@ function initDiscoverList(config) {
 		setStatus('Loading...');
 
 		try {
-			const items = await Api.get(endpoint, {...currentSort(), limit: pageSize, offset});
+			const sort = currentSort();
+			const items = await Api.get(endpoint, {...sort, limit: pageSize, offset, seed: sort.sortBy === 'forYou' ? seed : null});
 			if (currentGeneration !== generation) return;
 
 			const first = offset === 0;
@@ -127,7 +137,13 @@ function initDiscoverSongList(config) {
 		if (card) card.dataset.songQueue = JSON.stringify(queue);
 	});
 
-	initDiscoverList({
+	// "Not interested" from a song menu: take the song off the list
+	document.addEventListener('songNotInterested', event => {
+		container.querySelectorAll(`.card-body[data-song-id="${CSS.escape(event.detail.songId)}"]`)
+			.forEach(card => card.closest(`#${CSS.escape(container.id)} > *`)?.remove());
+	});
+
+	void initDiscoverList({
 		...listConfig,
 		renderPage(items, first) {
 			if (first) queue = [];
@@ -152,7 +168,7 @@ function initDiscoverCollectionList(type, config) {
 	const {cardOptions = {}, ...listConfig} = config;
 	let items = [];
 
-	initDiscoverList({
+	void initDiscoverList({
 		...listConfig,
 		renderPage(page, first) {
 			items = first ? page : items.concat(page);

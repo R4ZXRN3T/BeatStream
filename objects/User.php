@@ -14,7 +14,9 @@ readonly class User implements JsonSerializable
 		private bool    $hasAccess,
 		private bool    $isAdmin,
 		private bool    $isArtist,
-		private ?string $imageID
+		private ?string $imageID,
+		private bool    $recommendationsEnabled = true,
+		private bool    $historyPaused = false
 	)
 	{
 	}
@@ -59,14 +61,26 @@ readonly class User implements JsonSerializable
 		return $this->imageID;
 	}
 
+	/** False: random home page, alphabetical discover pages, no autoplay (see RecommendationController). */
+	public function recommendationsEnabled(): bool
+	{
+		return $this->recommendationsEnabled;
+	}
+
+	/** True: plays are recorded without the user, so they are not in the history (see PlayController::recordPlay()). */
+	public function isHistoryPaused(): bool
+	{
+		return $this->historyPaused;
+	}
+
 	public function jsonSerialize(): array
 	{
 		return $this->toArray();
 	}
 
 	/**
-	 * The password hash is never serialized. The email is only included when $includePrivate is true
-	 * (the user themselves or an admin).
+	 * The password hash is never serialized. The email and the recommendation settings are only included when
+	 * $includePrivate is true (the user themselves or an admin).
 	 */
 	public function toArray(bool $includePrivate = false): array
 	{
@@ -78,7 +92,11 @@ readonly class User implements JsonSerializable
 			'isArtist' => $this->isArtist,
 			'imageID' => $this->imageID,
 		];
-		if ($includePrivate) $data['email'] = $this->email;
+		if ($includePrivate) {
+			$data['email'] = $this->email;
+			$data['recommendationsEnabled'] = $this->recommendationsEnabled;
+			$data['historyPaused'] = $this->historyPaused;
+		}
 		return $data;
 	}
 }

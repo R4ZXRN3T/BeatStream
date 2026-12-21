@@ -1,4 +1,5 @@
-# BeatStream production stack with the release image (see docker-bake.hcl): BeatStream (nginx + PHP-FPM) + PostgreSQL
+# BeatStream production stack with the release images (see docker-bake.hcl): BeatStream (nginx + PHP-FPM), the audio
+# analyzer for the recommendations and PostgreSQL with pgvector
 #
 #   docker compose -f compose.prod.yaml up -d      then open http://localhost:80
 #
@@ -57,8 +58,31 @@ services:
             postgres:
                 condition: service_healthy
 
+    # Audio analysis for the recommendations (docker/analyzer/README.md, amd64 only). Only a small watcher (~20 MB)
+    # runs all the time, the model (~350 MB) is loaded while songs are analyzed after uploads and freed afterwards.
+    # Without this service everything else works, the recommendations then only use the listening history.
+    analyzer:
+        image: ${BEATSTREAM_NAMESPACE:-r4zxrn3t}/beatstream-analyzer:${BEATSTREAM_VERSION:-latest}
+        restart: unless-stopped
+        environment:
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_NAME: ${DB_NAME:-beatstream}
+            DB_USER: ${DB_USER:-beatstream}
+            DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+            ANALYZER_THREADS: ${ANALYZER_THREADS:-4}
+        volumes:
+            - ./data/audio:/srv/beatstream/data/audio:ro
+        # CPU cores the analysis may use at most (it also runs with a lower priority than PHP)
+        cpus: ${ANALYZER_CPUS:-4}
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    # The official PostgreSQL image with the pgvector extension (similarity search for the recommendations). It reads
+    # the data directory of the postgres:<version>-alpine image used before, so switching keeps the database.
     postgres:
-        image: postgres:${POSTGRES_VERSION:-19}-alpine
+        image: pgvector/pgvector:pg${POSTGRES_VERSION:-19}
         restart: unless-stopped
         environment:
             POSTGRES_DB: ${DB_NAME:-beatstream}

@@ -98,6 +98,21 @@ $router->post('/uploads', 'uploads/create.php');
 $router->put('/uploads/{id}', 'uploads/chunk.php');
 $router->delete('/uploads/{id}', 'uploads/delete.php');
 
+// Recommendations (RecommendationController). The discover lists use sortBy=forYou of the list endpoints.
+$router->get('/recommendations/quick-picks', 'recommendations/quick_picks.php');
+$router->get('/recommendations/mixes', 'recommendations/mixes.php');
+$router->get('/recommendations/mix', 'recommendations/mix.php');
+$router->get('/recommendations/radio', 'recommendations/radio.php');
+$router->get('/recommendations/status', 'recommendations/status.php');
+$router->get('/recommendations/not-interested', 'recommendations/not_interested_list.php');
+$router->post('/recommendations/not-interested', 'recommendations/not_interested_add.php');
+$router->delete('/recommendations/not-interested', 'recommendations/not_interested_remove.php');
+
+// Listening history (HistoryController). Admins can pass userID to manage another user's history.
+$router->get('/history', 'history/list.php');
+$router->delete('/history', 'history/delete.php');
+$router->delete('/history/skips', 'history/delete_skips.php');
+
 // Audio (files are only reachable through these endpoints, songs reference them by audioID)
 $router->get('/audio/{id}', 'audio/get.php');
 $router->get('/audio/{id}/download', 'audio/download.php');

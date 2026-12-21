@@ -22,27 +22,27 @@
 		<!-- Main Content -->
 		<main class="main col-md">
 			<div class="container" style="max-width: 1700px;">
-				<h1 class="text-start mb-4" id="greeting" style="font-weight: bold;">Good Day!</h1>
 
 				<div class="row">
 					<!-- Songs Section -->
 					<div class="col-md-8">
 						<section class="mb-5">
-							<h2 class="text-start mb-4 recommended-header">Recommended Songs:</h2>
+							<h2 class="text-start mb-4 recommended-header" id="homepage-song-title">Recommended Songs:</h2>
 							<div id="homepage-song-list" class="row g-3"></div>
 						</section>
 					</div>
 
-					<!-- Albums and Playlists Section -->
-					<div class="col-md-4">
+					<!-- Albums and mixes. The mix list fills the rest of the column, so it ends with the songs (mainStyle.css). -->
+					<div class="col-md-4 home-side-column">
 						<section class="mb-5 g-4 a-p-column">
 							<h2 class="text-start mb-4 recommended-header">Recommended Albums:</h2>
 							<div id="homepage-album-list" class="row g-3"></div>
 						</section>
 
-						<section class="mb-5 g-4 a-p-column">
-							<h2 class="text-start mb-4 recommended-header">Recommended Playlists:</h2>
-							<div id="homepage-playlist-list" class="row g-3"></div>
+						<!-- Mixes (GET recommendations/mixes), only with recommendations on. Scrolls by itself. -->
+						<section class="mb-5 g-4 a-p-column home-mix-section d-none" id="homepage-mix-section">
+							<h2 class="text-start mb-4 recommended-header">Mixed for you:</h2>
+							<div id="homepage-mix-list" class="home-mix-list"></div>
 						</section>
 					</div>
 				</div>
@@ -59,20 +59,114 @@
 <?php includeComponent('collection-card-templates.html'); ?>
 <script src="<?= $GLOBALS['PROJECT_ROOT'] ?>/components/createCollectionCards.js"></script>
 <script>
-	function timeOfDay(hour) {
-		if (hour >= 5 && hour < 12) return 'Morning';
-		if (hour === 12) return 'Noon';
-		if (hour > 12 && hour < 18) return 'Afternoon';
-		if (hour >= 18 && hour < 21) return 'Evening';
-		return 'Night';
+	/**
+	 * Starts a queue when a card is clicked (or Enter is pressed on it), shows a spinner cursor while loading. After a
+	 * mouse click the card loses the focus, so Space (the play/pause hotkey, components/player.js) doesn't start it
+	 * again.
+	 * @param {HTMLElement} element
+	 * @param {function(): Promise<void>} start
+	 */
+	function bindPlay(element, start) {
+		const run = async () => {
+			if (element.classList.contains('loading')) return;
+			element.classList.add('loading');
+			try {
+				await start();
+			} catch (error) {
+				Api.toast(error.message, 'danger');
+			} finally {
+				element.classList.remove('loading');
+			}
+		};
+		element.addEventListener('click', event => {
+			if (event.detail > 0) element.blur();
+			void run();
+		});
+		// Only Enter, Space is the play/pause hotkey
+		element.addEventListener('keydown', event => {
+			if (event.key === 'Enter') {
+				event.preventDefault();
+				void run();
+			}
+		});
 	}
 
-	document.getElementById('greeting').textContent = `Good ${timeOfDay(new Date().getHours())}!`;
+	/**
+	 * A mix card (see RecommendationController::mixes()): as tall as a song card, with up to four covers and the
+	 * subtitle instead of the creator. Clicking it loads the mix's songs (GET recommendations/mix) and plays them.
+	 * @param {{key: string, title: string, subtitle: string, imageIDs: Array<string|null>}} mix
+	 */
+	function createMixCard(mix) {
+		const card = document.createElement('div');
+		card.className = 'card shadow-sm border-0 playlist-card compact mix-card';
+		card.tabIndex = 0;
+		card.setAttribute('role', 'button');
+		card.setAttribute('aria-label', `Play ${mix.title}`);
+
+		const images = mix.imageIDs.length >= 4 ? mix.imageIDs.slice(0, 4) : mix.imageIDs.slice(0, 1);
+		const cover = document.createElement('div');
+		cover.className = `rounded song-image mix-cover${images.length === 4 ? '' : ' single'}`;
+		(images.length ? images : [null]).forEach(imageID => {
+			const image = document.createElement('img');
+			image.src = Api.imageUrl(imageID, 'thumbnail', 'playlist');
+			image.alt = '';
+			image.loading = 'lazy';
+			cover.appendChild(image);
+		});
+		const coverWrap = document.createElement('div');
+		coverWrap.className = 'position-relative me-3';
+		const playIcon = document.createElement('span');
+		playIcon.className = 'mix-play';
+		playIcon.innerHTML = '<i class="bi bi-play-fill"></i>';
+		coverWrap.append(cover, playIcon);
+
+		const details = document.createElement('div');
+		details.className = 'flex-grow-1 card-text-container';
+		const title = document.createElement('h5');
+		title.className = 'card-title mb-1 song-title';
+		title.textContent = mix.title;
+		const subtitle = document.createElement('p');
+		subtitle.className = 'card-text mb-0 song-artist';
+		subtitle.textContent = mix.subtitle;
+		details.append(title, subtitle);
+
+		const body = document.createElement('div');
+		body.className = 'card-body d-flex align-items-center p-3 position-relative';
+		body.append(coverWrap, details);
+		card.appendChild(body);
+		[title, subtitle].forEach(element => marquee(element));
+
+		bindPlay(card, async () => {
+			const result = await Api.get('recommendations/mix', {key: mix.key});
+			playCollectionSongs(result.songs, {type: 'mix', title: result.title});
+		});
+		return card;
+	}
+
+	async function loadMixes() {
+		const mixes = await Api.get('recommendations/mixes');
+		if (mixes.length === 0) return;
+		document.getElementById('homepage-mix-list').replaceChildren(...mixes.map(createMixCard));
+		document.getElementById('homepage-mix-section').classList.remove('d-none');
+	}
 
 	(async () => {
-		await Api.requireAccess();
+		const user = await Api.requireAccess();
+		// With recommendations on: quick picks (what the user listens to right now) and albums for them (a new random part
+		// on every visit). Otherwise random songs and albums.
+		const recommended = !!user?.recommendationsEnabled;
 
-		loadSongs('songs/random', {
+		if (recommended) {
+			document.getElementById('homepage-song-title').textContent = 'Quick picks:';
+			loadMixes().catch(error => console.error(error));
+			// "Not interested" from a song menu: take the song off the page
+			document.addEventListener('songNotInterested', event => {
+				document.querySelectorAll(`#homepage-song-list .card-body[data-song-id="${CSS.escape(event.detail.songId)}"]`)
+					.forEach(card => card.closest('#homepage-song-list > *')?.remove());
+			});
+		}
+
+		loadSongs(recommended ? 'recommendations/quick-picks' : 'songs/random', {
 			containerId: 'homepage-song-list',
 			containerClass: 'col-12 col-md-6',
 			showIndex: false,
@@ -87,8 +181,9 @@
 
 		loadCollectionCards(
 			'album',
-			'albums/random',
+			recommended ? 'albums' : 'albums/random',
 			{
+				params: recommended ? {sortBy: 'forYou', seed: Math.random().toString(36).slice(2, 12), limit: 3} : {},
 				containerId: 'homepage-album-list',
 				containerClass: 'col-12',
 				emptyMessage: 'No recommended albums available.'
@@ -97,21 +192,6 @@
 			console.error(error);
 			document.getElementById('homepage-album-list').innerHTML =
 				'<p class="text-center">Unable to load recommended albums.</p>';
-		});
-
-		loadCollectionCards(
-			'playlist',
-			'playlists/random',
-			{
-				containerId: 'homepage-playlist-list',
-				containerClass: 'col-12',
-				showCreator: true,
-				emptyMessage: 'No recommended playlists available.'
-			}
-		).catch(error => {
-			console.error(error);
-			document.getElementById('homepage-playlist-list').innerHTML =
-				'<p class="text-center">Unable to load recommended playlists.</p>';
 		});
 	})();
 </script>

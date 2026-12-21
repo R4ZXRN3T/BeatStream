@@ -28,6 +28,7 @@ Api.me().then(user => {
 				</button>
 				<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
 					<li><a class="dropdown-item" href="${Api.ROOT}/account/profile.php"><i class="bi bi-person me-2"></i>View Profile</a></li>
+					<li><a class="dropdown-item" href="${Api.ROOT}/account/history.php"><i class="bi bi-clock-history me-2"></i>History</a></li>
 					<li><a class="dropdown-item" href="${Api.ROOT}/account/settings.php"><i class="bi bi-gear me-2"></i>Settings</a></li>
 					<li><hr class="dropdown-divider"></li>
 					<li><a class="dropdown-item text-danger" href="${Api.ROOT}/account/logout.php"><i class="bi bi-box-arrow-right me-2"></i>Log Out</a></li>

@@ -108,6 +108,10 @@
 				{type: 'text', name: 'isrc', label: 'ISRC', value: song.isrc ?? ''},
 				{type: 'image', name: 'image', label: 'Cover', imageType: 'song', value: song.imageID},
 				{
+					type: 'file', name: 'audio', label: 'Replace audio', accept: 'audio/*,.flac,.wav',
+					help: `Optional: a new version of the song, e.g. in a higher quality (now ${song.bitDepth ?? '?'} bit / ${song.sampleRate ? song.sampleRate / 1000 : '?'} kHz). Plays, likes and playlists stay.`
+				},
+				{
 					type: 'textarea', name: 'lyrics', label: 'Lyrics', rows: 6, help: 'Plain text or LRC.',
 					value: AdminEditor.loadText('lyrics', song.lyricsID)
 				}

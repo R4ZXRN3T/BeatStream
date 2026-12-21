@@ -62,6 +62,11 @@ All list, search and `.../songs` / `.../albums` endpoints accept:
 
 `/random` endpoints accept `limit` (max 100).
 
+`GET /songs`, `/albums`, `/artists` and `/playlists` also accept `sortBy=forYou` (the discover pages): what fits the
+caller's taste and was not played recently or often comes first, with a random part. `seed` (any string, at most 64
+characters) keeps that order the same across pages, send the same value for every page of a list. If the caller
+turned the recommendations off, the resource's default order is used. See [Recommendations](#recommendations).
+
 ## Data models
 
 ### Song
@@ -161,6 +166,8 @@ Search matches username and exact ID, for admins also email.
 | `isArtist`  | boolean    | Set automatically when an artist profile is linked   |
 | `imageID`   | ID \| null |                                                      |
 | `email`     | string     | Only included for the user themselves and for admins |
+| `recommendationsEnabled` | boolean | Only for the user themselves and admins. `false`: no recommendations, see [Recommendations](#recommendations) |
+| `historyPaused` | boolean | Only for the user themselves and admins. `true`: plays are not added to the user's [history](#history) |
 
 The password hash is never returned.
 
@@ -201,10 +208,23 @@ LRC, timestamps
 are stored as sent).
 Non-admins must be one of the credited artists. Returns `songID`, `audioID`, `imageID`.
 
+Songs that may already exist in another quality (the Chromaprint fingerprint of the audio is compared with the songs
+of about the same length):
+
+- `checkDuplicates=true`: if the audio is the same recording as existing songs, nothing is saved and the response is
+  `409` with `duplicates` (`[{"song": Song, "similarity": 0..1}]`, best match first; 1 = identical, two mixes of a
+  track that share most of the audio reach about 0.9) and `upload` (`bitDepth`, `sampleRate`, `duration`,
+  `effectiveBitDepth`: bits really used, `ultrasonicLevel`: dBFS above 25 kHz, below -100 the file was probably
+  converted up from 44.1/48 kHz). Send the request again without `checkDuplicates`, or with `replaceSongID`.
+- `replaceSongID`: instead of creating a song, the audio of that song is replaced by `audio` (plays, likes, playlists
+  and everything else stay; only the other fields of the request are ignored). Non-admins must be credited on that
+  song. Returns `songID`, `audioID` and `replaced: true`.
+
 `PATCH /songs/{id}` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept,
 optional fields sent empty are cleared. `title`, `artistIDs` (replaces the credits in the given order), `genre`,
-`releaseDate`, `isrc`, `lyrics`, `image` (file) or `imageID`, `removeImage` (boolean). The audio can't be replaced.
-The previous image is deleted if unused. Returns the updated Song.
+`releaseDate`, `isrc`, `lyrics`, `image` (file) or `imageID`, `removeImage` (boolean), `audio` (file: new audio for the
+song, e.g. a higher resolution version; plays, likes and playlists stay). The previous image and audio are deleted if
+unused. Returns the updated Song.
 
 The `PATCH` endpoints of albums, artists, labels and users below work the same way and return the updated object.
 
@@ -223,6 +243,10 @@ Plays are recorded in two steps, so they can't be forged by calling a single end
    was replaced by a newer one.
 
 Unfinished listens are deleted after two days (`cleanupJob.php`).
+
+A listen that is replaced by one of another song before it counted is stored as a skip (a weak "not now" for the
+[recommendations](#recommendations)). While the user's history is paused (`historyPaused`), plays are stored without
+the user (they still count for the song and album and are scrobbled) and no skips are stored.
 
 ### Albums
 
@@ -337,8 +361,9 @@ Deleting a user keeps their plays (without the user), so play counts don't chang
 
 `PATCH /auth/me` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept.
 `username`, `email`, `newPassword`, `image` (file), `removeImage` (boolean). Changing `email` or setting
-`newPassword` requires `currentPassword` (403 if wrong). Access and admin flags can't be changed here. Returns
-`{"success", "message", "user"}` with the updated user.
+`newPassword` requires `currentPassword` (403 if wrong). `recommendationsEnabled` and `historyPaused` (booleans) don't
+need it. Access and admin flags can't be changed here. Returns `{"success", "message", "user"}` with the updated user.
+`PATCH /users/{id}` (admins) accepts `recommendationsEnabled` and `historyPaused` as well.
 
 ### API keys
 
@@ -377,6 +402,53 @@ is bound to the session and valid for 15 minutes.
 
 Plays that could not be submitted are retried with a growing delay (with the user's next play and by `cleanupJob.php`)
 and given up after 15 attempts or when the service rejects them. The reason is shown in `lastError`.
+
+### Recommendations
+
+Built from how songs sound (embeddings computed by the analyzer service, `docker/analyzer/README.md`) and the caller's
+history (plays, Liked Music, own playlists, skips, "not interested"). Users with `recommendationsEnabled = false` get
+no mixes from `/recommendations/mixes`, the default order instead of `sortBy=forYou`, and should not be offered
+autoplay or radio (the web player doesn't).
+
+| Method | Route                              | Auth   | Description                                                                         |
+|--------|------------------------------------|--------|-------------------------------------------------------------------------------------|
+| GET    | `/recommendations/quick-picks`     | Access | `limit` (1–50, default 20): the songs of the home page, `[Song]`, see below          |
+| GET    | `/recommendations/mixes`           | Access | The mixes of the home page: `[{"key", "title", "subtitle", "imageIDs"}]`            |
+| GET    | `/recommendations/mix`             | Access | `key`*: `{"key", "title", "songs": [Song]}`, 404 if the mix doesn't exist (anymore)  |
+| GET    | `/recommendations/radio`           | Access | `songIDs`* (oldest first), `exclude`, `limit` (1–50, default 20): `[Song]`          |
+| GET    | `/recommendations/status`          | Access | Analyzer progress: `songs`, `analyzed`, `pending`, `failed`, `clusters`, `lastAnalyzedAt` |
+| GET    | `/recommendations/not-interested`  | Access | `[{"type": "song"\|"artist", "addedAt", "song"\|"artist"}]`                       |
+| POST   | `/recommendations/not-interested`  | Access | `songID` or `artistID`: never recommend it (radio, mixes, `forYou`)                 |
+| DELETE | `/recommendations/not-interested`  | Access | `songID` or `artistID`: recommend it again                                          |
+
+The `not-interested` endpoints accept `userID` (admins only) to manage another user's list.
+
+Mixes: `supermix`, `discover` (songs the user hasn't heard), `replay` (most played) and `style-<clusterID>` (one per
+sound the user listens to). Their songs are loaded with `/recommendations/mix?key=...` and differ on every call. The
+home page shows albums with `sortBy=forYou` and a random `seed`, so they change on every visit.
+
+Quick picks (like YouTube Music's) reflect what the user listens to right now: mostly songs they played recently or
+older ones of the artists they currently listen to, plus 2 unheard songs of those artists. The song that just played
+is left out for a while. With little history, songs that fit their taste fill up. Random songs with recommendations
+off.
+
+`/recommendations/radio` returns songs that sound like the given ones (the last counts most), fit the user's taste and
+are spread over artists, without `exclude` (e.g. the queue, at most 500 IDs). The web player uses it for "Start radio"
+and to continue playing when the queue ends (autoplay, *Settings → Playback*).
+
+### History
+
+The caller's plays. Admins can pass `userID` to see and edit another user's history.
+
+| Method | Route            | Auth   | Description                                                                                      |
+|--------|------------------|--------|--------------------------------------------------------------------------------------------------|
+| GET    | `/history`       | Access | `limit` (default 50, max 200), `offset`, `summary`: `{"total", "items": [{"playID", "playedDate", "albumID", "song": Song}], "summary"?}` |
+| DELETE | `/history`       | Access | `playIDs` (list), or `from`/`to` (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`, inclusive), or `all=true` |
+| DELETE | `/history/skips` | Access | Forget all skipped songs                                                                         |
+
+Deleting removes the plays for good, so song and album play counts go down too. A range or `all` also deletes the
+skips of that time. Plays waiting to be scrobbled are not sent anymore, already scrobbled ones stay on
+ListenBrainz/Last.fm. `summary=true` adds `{"plays", "skips", "notInterested", "oldestPlay"}`.
 
 ### Images
 
