@@ -51,12 +51,7 @@ class Converter
 		$flacPath = self::path(AudioFormat::FLAC_MAX, $flacName);
 
 		try {
-			// Get duration (seconds) using ffprobe
-			$durationCmd = sprintf(
-				'ffprobe -v quiet -print_format csv=p=0 -show_entries format=duration %s',
-				escapeshellarg($file['tmp_name'])
-			);
-			$duration = (float)trim((string)shell_exec($durationCmd));
+			$duration = self::duration($file['tmp_name']) ?? 0.0;
 
 			self::run(['flac' => self::command(AudioFormat::FLAC_MAX, $file['tmp_name'], $flacPath, null)]);
 			[$bitDepth, $sampleRate] = self::probe($flacPath);
@@ -258,6 +253,89 @@ class Converter
 		$samplePeak = preg_match('/\bPeak:\s*(-?[\d.]+|-inf)\s*dBFS/', $summary, $m) ? self::decibels($m[1]) : null;
 
 		return ['loudness' => $loudness, 'samplePeak' => $samplePeak, 'waveform' => self::waveformBins($blocks)];
+	}
+
+	/** Seconds from the start that the fingerprint covers, the same in docker/analyzer/analyze.py. */
+	public const int FINGERPRINT_SECONDS = 120;
+
+	/**
+	 * Chromaprint fingerprint (fpcalc -raw) of the first FINGERPRINT_SECONDS: the 32 bit values packed little-endian
+	 * and base64 encoded, '' if the file can't be fingerprinted (e.g. too short). Null if fpcalc is not installed, then
+	 * the analyzer (docker/analyzer) computes it later.
+	 */
+	public static function fingerprint(string $path): ?string
+	{
+		$result = self::capture(['fpcalc', '-raw', '-plain', '-length', (string)self::FINGERPRINT_SECONDS, $path]);
+		if ($result === null) return null;
+		[$exitCode, $output, $errors] = $result;
+		// 127: command not found (proc_open runs it without a shell, so this only happens through wrappers)
+		if ($exitCode === 127 || str_contains($errors, 'not found')) return null;
+		if ($exitCode !== 0) {
+			error_log("fpcalc failed for $path: " . trim($errors));
+			return '';
+		}
+
+		$values = array_filter(array_map('trim', explode(',', trim($output))), fn(string $value) => $value !== '');
+		if ($values === []) return '';
+		return base64_encode(pack('V*', ...array_map(intval(...), $values)));
+	}
+
+	/** qualityCheck(): ultrasonic levels below this (dBFS) mean there is no content above 25 kHz. */
+	public const float ULTRASONIC_SILENCE = -100.0;
+
+	/** Duration in seconds (ffprobe), null if unknown. */
+	public static function duration(string $path): ?float
+	{
+		$output = shell_exec(sprintf('ffprobe -v quiet -print_format csv=p=0 -show_entries format=duration %s', escapeshellarg($path)));
+		$duration = (float)trim((string)$output);
+		return $duration > 0 ? $duration : null;
+	}
+
+	/**
+	 * Checks whether a high resolution file really is one, for the duplicate dialog of uploads:
+	 *  - effectiveBitDepth: bits actually used (a 24 bit file made from a 16 bit one only uses 16)
+	 *  - ultrasonicLevel: level of everything above 25 kHz in dBFS (only above 48 kHz sample rate). Below
+	 *    ULTRASONIC_SILENCE there is nothing up there, so the file was probably made from a 44.1/48 kHz one. Measured:
+	 *    a real 24/96 recording -69 dB, the same song resampled from 16/44.1 to 24/96 -107 dB.
+	 * Values are null if they could not be measured.
+	 * @return array{effectiveBitDepth: ?int, ultrasonicLevel: ?float}
+	 */
+	public static function qualityCheck(string $path, ?int $sampleRate): array
+	{
+		$bits = 'astats=measure_perchannel=none:measure_overall=Bit_depth';
+		if (($sampleRate ?? 0) > 48000) {
+			// Branch a: bits in use. Branch b: a steep (linear phase FIR) high pass at 25 kHz, above what resamplers
+			// leave behind just over 22 kHz, then its level.
+			$filter = "[0:a:0]asplit=2[a][b];[a]$bits,anullsink;"
+				. "[b]firequalizer=gain='if(lt(f,25000),-200,0)':delay=0.02,astats=measure_perchannel=none:measure_overall=RMS_level[out]";
+		} else {
+			$filter = "[0:a:0]{$bits}[out]";
+		}
+		$log = self::capture(['ffmpeg', '-nostdin', '-nostats', '-hide_banner', '-v', 'info', '-i', $path, '-vn',
+			'-filter_complex', $filter, '-map', '[out]', '-f', 'null', '-'])[2] ?? '';
+
+		// "Bit depth: 16/24" (used/format), "RMS level dB: -123.4"
+		$bitDepth = preg_match('/Bit depth:\s*(\d+)/', $log, $m) ? (int)$m[1] : null;
+		$level = null;
+		if (preg_match('/RMS level dB:\s*(-?[\d.]+|-inf)/', $log, $m)) $level = $m[1] === '-inf' ? -200.0 : (float)$m[1];
+		return ['effectiveBitDepth' => $bitDepth, 'ultrasonicLevel' => $level];
+	}
+
+	/**
+	 * Runs a command and waits for it. Only for commands with little output: stdout is read to the end before stderr,
+	 * so a full stderr pipe would block the command.
+	 * @return ?array{0: int, 1: string, 2: string} exit code, stdout and stderr, null if it could not be started
+	 */
+	private static function capture(array $command): ?array
+	{
+		$process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+		if ($process === false) return null;
+		fclose($pipes[0]);
+		$output = (string)stream_get_contents($pipes[1]);
+		$errors = (string)stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		return [proc_close($process), $output, $errors];
 	}
 
 	/** "-inf" (digital silence) is stored as -70, the lowest loudness EBU R128 measures. */

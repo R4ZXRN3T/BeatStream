@@ -434,6 +434,8 @@ final class Api
 	public static function listOptions(string $controller, ?string $defaultSort = null, string $defaultOrder = "ASC"): array
 	{
 		$sortBy = self::string('sortBy') ?? $defaultSort;
+		// Handled by forYou(). Gets here if the user turned the recommendations off: the default order instead.
+		if ($sortBy !== null && strcasecmp($sortBy, self::FOR_YOU) === 0) $sortBy = $defaultSort;
 		if ($sortBy !== null && !$controller::isValidSort($sortBy)) {
 			self::error("Invalid sortBy parameter. Allowed: " . implode(", ", array_keys($controller::SORT_COLUMNS)));
 		}
@@ -447,6 +449,29 @@ final class Api
 		if ($limit === null && $offset !== null) self::error("Offset parameter provided without a limit.");
 
 		return ["sortBy" => $sortBy, "sortOrder" => $sortOrder, "limit" => $limit, "offset" => $offset];
+	}
+
+	/** sortBy value of the list endpoints that orders by the user's taste, see forYou(). */
+	public const string FOR_YOU = 'forYou';
+
+	/**
+	 * For list endpoints with sortBy=forYou (the discover pages): the arguments of RecommendationController's
+	 * forYou*() methods: userID, seed (keeps the random part of the order the same across pages) and limit/offset.
+	 * Null for every other sort, and if the user turned the recommendations off (listOptions() then uses the default
+	 * order).
+	 * @return array{0: string, 1: string, 2: ?int, 3: ?int}|null
+	 */
+	public static function forYou(array $auth): ?array
+	{
+		if (strcasecmp(self::string('sortBy') ?? '', self::FOR_YOU) !== 0) return null;
+		if (!RecommendationController::enabledFor($auth["userID"])) return null;
+
+		$limit = self::int('limit');
+		$offset = self::int('offset');
+		if ($limit !== null && $limit < 0 || $offset !== null && $offset < 0) self::error("limit and offset must not be negative");
+		$seed = self::string('seed') ?? date('Y-m-d');
+		if (strlen($seed) > 64) self::error("seed must not be longer than 64 characters");
+		return [$auth["userID"], $seed, $limit, $offset];
 	}
 
 	public static function int(string $key, bool $required = false): ?int

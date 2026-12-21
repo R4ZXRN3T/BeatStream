@@ -12,7 +12,7 @@
 <div class="container-fluid">
 	<div class="row">
 		<?php includeComponent('sidebar.php'); ?>
-		<!-- Sections are switched by the URL hash (#account, #playback, #scrobbling, #api-keys), see settings.js -->
+		<!-- Sections are switched by the URL hash (#account, #playback, #recommendations, #scrobbling, #api-keys), see settings.js -->
 		<main class="main col-md" style="min-height: 80vh; padding: 2rem;">
 			<div class="container mt-5" style="max-width: 1000px;">
 				<h1 class="mb-4">Settings</h1>
@@ -23,6 +23,10 @@
 									class="bi bi-person me-2"></i>Account</a>
 							<a class="nav-link" href="#playback" data-section="playback"><i
 									class="bi bi-play me-2"></i>Playback</a>
+							<a class="nav-link" href="#recommendations" data-section="recommendations"><i
+									class="bi bi-stars me-2"></i>Recommendations</a>
+							<a class="nav-link" href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/history.php"><i
+									class="bi bi-clock-history me-2"></i>History</a>
 							<a class="nav-link" href="#scrobbling" data-section="scrobbling"><i
 									class="bi bi-broadcast me-2"></i>Scrobbling</a>
 							<a class="nav-link" href="#api-keys" data-section="api-keys"><i
@@ -150,6 +154,15 @@
 								</div>
 							</div>
 
+							<div class="form-check form-switch mb-3">
+								<input class="form-check-input" type="checkbox" role="switch" id="settingsAutoplay">
+								<label class="form-check-label" for="settingsAutoplay">Autoplay similar songs when the
+									queue ends</label>
+								<div class="form-text">Continues like a radio with songs that sound like the last ones.
+									Only while recommendations are on.
+								</div>
+							</div>
+
 							<div class="form-check form-switch">
 								<input class="form-check-input" type="checkbox" role="switch"
 									   id="settingsCoverBackground">
@@ -159,6 +172,52 @@
 									player.
 								</div>
 							</div>
+						</section>
+
+						<!-- Recommendations (RecommendationController, history: account/history.php) -->
+						<section class="d-none" data-section="recommendations">
+							<h2 class="h4 mb-1">Recommendations</h2>
+							<p class="text-muted small mb-4">BeatStream recommends songs by how they sound and what you
+								listen to. Everything is computed on this server, nothing is sent anywhere.</p>
+							<div id="recommendationsMessage" class="alert d-none" role="alert"></div>
+
+							<div class="form-check form-switch mb-3">
+								<input class="form-check-input" type="checkbox" role="switch"
+									   id="recommendationsEnabled">
+								<label class="form-check-label" for="recommendationsEnabled">Personalized
+									recommendations</label>
+								<div class="form-text">Off: the home page shows random songs, the discover pages are
+									sorted alphabetically, and there is no autoplay or radio.
+								</div>
+							</div>
+
+							<div class="form-check form-switch mb-4">
+								<input class="form-check-input" type="checkbox" role="switch" id="historyPaused">
+								<label class="form-check-label" for="historyPaused">Pause listening history</label>
+								<div class="form-text">While paused, what you play is not added to your history and
+									doesn't change your recommendations. Plays still count for the songs and are still
+									scrobbled.
+								</div>
+							</div>
+
+							<h3 class="h6">Listening history</h3>
+							<p class="small text-muted mb-2" id="historySummary">Loading...</p>
+							<div class="d-flex flex-wrap gap-2 mb-4">
+								<a class="btn btn-outline-secondary btn-sm"
+								   href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/history.php"><i
+										class="bi bi-clock-history me-2"></i>Manage history</a>
+								<button type="button" class="btn btn-outline-secondary btn-sm d-none"
+										id="forgetSkips">Forget skipped songs
+								</button>
+							</div>
+
+							<h3 class="h6">Not interested</h3>
+							<p class="small text-muted mb-2">Songs and artists you don't want to be recommended (song
+								menu → Not interested).</p>
+							<ul id="notInterestedList" class="list-group mb-4"></ul>
+
+							<h3 class="h6">Audio analysis</h3>
+							<p class="small text-muted mb-0" id="analysisStatus">Loading...</p>
 						</section>
 
 						<!-- Scrobbling -->

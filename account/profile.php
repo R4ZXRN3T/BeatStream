@@ -36,6 +36,10 @@
 								   class="btn btn-outline-secondary">
 									<i class="bi bi-gear me-2"></i>
 									Settings</a>
+								<a href="<?= $GLOBALS['PROJECT_ROOT'] ?>/account/history.php"
+								   class="btn btn-outline-secondary">
+									<i class="bi bi-clock-history me-2"></i>
+									History</a>
 							</div>
 						</div>
 						<div class="card mt-3 d-none" id="artistProfileCard">

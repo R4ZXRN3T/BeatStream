@@ -11,6 +11,9 @@ $newPassword = Api::input('newPassword');
 $currentPassword = Api::input('currentPassword');
 $imageFile = Api::file('image');
 $removeImage = Api::bool('removeImage', false);
+// Recommendation settings (Settings -> Recommendations), they don't need the password
+$recommendationsEnabled = Api::bool('recommendationsEnabled');
+$historyPaused = Api::bool('historyPaused');
 
 if ($newPassword !== null && (!is_string($newPassword) || $newPassword === '')) $newPassword = null;
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) Api::error("Invalid email address");
@@ -27,7 +30,10 @@ $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : ($re
 // Clean up uploaded files if saving fails
 $saved = false;
 try {
-	UserController::updateUser($user->getUserID(), $username, $email, $imageID, $newPassword);
+	Database::transaction(function () use ($user, $username, $email, $imageID, $newPassword, $recommendationsEnabled, $historyPaused) {
+		UserController::updateUser($user->getUserID(), $username, $email, $imageID, $newPassword);
+		UserController::updateRecommendationSettings($user->getUserID(), $recommendationsEnabled, $historyPaused);
+	});
 	$saved = true;
 } catch (InvalidArgumentException $e) {
 	if (str_contains($e->getMessage(), "already exists")) Api::error($e->getMessage(), 409);

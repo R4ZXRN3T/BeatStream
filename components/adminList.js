@@ -184,11 +184,12 @@
 
 	/**
 	 * Edit and delete buttons of a row, e.g. actionButtons('song', id) for the classes edit-song and delete-song and
-	 * the attribute data-song-id. options.remove = false leaves out the delete button.
+	 * the attribute data-song-id. options.remove = false leaves out the delete button, options.extra is HTML of
+	 * further buttons in front of them.
 	 */
-	function actionButtons(kind, id, {edit = true, remove = true} = {}) {
+	function actionButtons(kind, id, {edit = true, remove = true, extra = ''} = {}) {
 		const attribute = `data-${kind}-id="${Api.escapeHtml(id)}"`;
-		return `<div class="admin-row-actions">${edit
+		return `<div class="admin-row-actions">${extra}${edit
 			? `<button class="btn btn-secondary edit-${kind}" type="button" title="Edit" aria-label="Edit" ${attribute}><i class="bi bi-pencil"></i></button>`
 			: ''}${remove
 			? `<button class="btn btn-danger delete-${kind}" type="button" title="Delete" aria-label="Delete" ${attribute}><i class="bi bi-trash"></i></button>`

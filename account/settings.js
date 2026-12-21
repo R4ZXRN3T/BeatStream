@@ -9,6 +9,7 @@
 	const sections = {
 		'account': () => initAccount(user),
 		'playback': initPlayback,
+		'recommendations': () => initRecommendations(user),
 		'scrobbling': initScrobbling,
 		'api-keys': () => initApiKeys(user),
 	};
@@ -148,9 +149,176 @@ function initPlayback() {
 	spectrum.addEventListener('change', () => Api.setSpectrum(spectrum.checked));
 	document.addEventListener('spectrumChanged', event => spectrum.checked = event.detail.enabled);
 
+	const autoplay = /** @type {HTMLInputElement} */ (document.getElementById('settingsAutoplay'));
+	autoplay.checked = Api.autoplay();
+	autoplay.addEventListener('change', () => Api.setAutoplay(autoplay.checked));
+	document.addEventListener('autoplayChanged', event => autoplay.checked = event.detail.enabled);
+
 	coverBackground.checked = Api.coverBackground();
 	coverBackground.addEventListener('change', () => Api.setCoverBackground(coverBackground.checked));
 	document.addEventListener('coverBackgroundChanged', event => coverBackground.checked = event.detail.enabled);
+}
+
+// ---------------------------------------------------------------- recommendations
+
+/** @param {CurrentUser} user */
+function initRecommendations(user) {
+	const message = document.getElementById('recommendationsMessage');
+	const enabled = /** @type {HTMLInputElement} */ (document.getElementById('recommendationsEnabled'));
+	const paused = /** @type {HTMLInputElement} */ (document.getElementById('historyPaused'));
+	const summary = document.getElementById('historySummary');
+	const forgetSkips = /** @type {HTMLButtonElement} */ (document.getElementById('forgetSkips'));
+	const notInterested = document.getElementById('notInterestedList');
+	const analysis = document.getElementById('analysisStatus');
+
+	function showMessage(text, type = 'danger') {
+		message.textContent = text;
+		message.className = `alert alert-${type}`;
+	}
+
+	enabled.checked = user.recommendationsEnabled;
+	paused.checked = user.historyPaused;
+
+	/** Saves one switch, undoes it if that fails */
+	function bindSwitch(input, field) {
+		input.addEventListener('change', async () => {
+			input.disabled = true;
+			try {
+				await Api.patch('auth/me', {[field]: input.checked});
+				message.className = 'alert d-none';
+				await Api.me({refresh: true});
+			} catch (error) {
+				input.checked = !input.checked;
+				showMessage(`Unable to save: ${error.message}`);
+			} finally {
+				input.disabled = false;
+			}
+		});
+	}
+
+	bindSwitch(enabled, 'recommendationsEnabled');
+	bindSwitch(paused, 'historyPaused');
+
+	async function loadSummary() {
+		try {
+			/** @type {{total: number, summary: {plays: number, skips: number, notInterested: number, oldestPlay: ?string}}} */
+			const result = await Api.get('history', {limit: 1, summary: true});
+			const {plays, skips, oldestPlay} = result.summary;
+			summary.textContent = plays === 0
+				? 'Your history is empty.'
+				: `${plays.toLocaleString()} plays since ${new Date(oldestPlay.replace(' ', 'T')).toLocaleDateString()}`
+				+ (skips > 0 ? `, ${skips.toLocaleString()} skipped songs` : '') + '.';
+			forgetSkips.classList.toggle('d-none', skips === 0);
+		} catch (error) {
+			summary.textContent = `Unable to load your history: ${error.message}`;
+		}
+	}
+
+	forgetSkips.addEventListener('click', async () => {
+		if (!confirm('Forget every song you skipped? Skips make similar songs a bit less likely to be recommended.')) return;
+		forgetSkips.disabled = true;
+		try {
+			const result = await Api.del('history/skips');
+			showMessage(result.message, 'success');
+			await loadSummary();
+		} catch (error) {
+			showMessage(`Unable to forget the skips: ${error.message}`);
+		} finally {
+			forgetSkips.disabled = false;
+		}
+	});
+
+	function listMessage(text, className = 'text-muted') {
+		const item = document.createElement('li');
+		item.className = `list-group-item small ${className}`;
+		item.textContent = text;
+		notInterested.replaceChildren(item);
+	}
+
+	async function loadNotInterested() {
+		/** @type {Array<{type: string, addedAt: string, song?: Song, artist?: Artist}>} */
+		let items;
+		try {
+			items = await Api.get('recommendations/not-interested');
+		} catch (error) {
+			listMessage(`Unable to load the list: ${error.message}`, 'text-danger');
+			return;
+		}
+		if (items.length === 0) {
+			listMessage('Nothing yet.');
+			return;
+		}
+		notInterested.replaceChildren(...items.map(notInterestedItem));
+	}
+
+	function notInterestedItem(entry) {
+		const item = document.createElement('li');
+		item.className = 'list-group-item d-flex align-items-center gap-3 small';
+		const image = document.createElement('img');
+		image.className = entry.type === 'artist' ? 'rounded-circle' : 'rounded';
+		image.style.cssText = 'width: 40px; height: 40px; object-fit: cover;';
+		image.alt = '';
+		image.loading = 'lazy';
+		const text = document.createElement('div');
+		text.className = 'flex-grow-1 text-truncate';
+		const name = document.createElement('a');
+		name.className = 'custom-link fw-semibold';
+		const detail = document.createElement('div');
+		detail.className = 'text-muted';
+		if (entry.type === 'artist') {
+			image.src = Api.imageUrl(entry.artist.imageID, 'thumbnail', 'artist');
+			name.textContent = entry.artist.name;
+			name.href = `${Api.ROOT}/view/artist.php?id=${encodeURIComponent(entry.artist.artistID)}`;
+			detail.textContent = 'Artist: none of their songs are recommended';
+		} else {
+			image.src = Api.imageUrl(entry.song.imageID, 'thumbnail', 'song');
+			name.textContent = entry.song.title;
+			name.href = `${Api.ROOT}/view/song.php?id=${encodeURIComponent(entry.song.songID)}`;
+			detail.textContent = `Song by ${entry.song.artists.join(', ')}`;
+		}
+		text.append(name, detail);
+
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'btn btn-sm btn-outline-secondary';
+		remove.textContent = 'Recommend again';
+		remove.addEventListener('click', async () => {
+			remove.disabled = true;
+			try {
+				await Api.del('recommendations/not-interested',
+					entry.type === 'artist' ? {artistID: entry.artist.artistID} : {songID: entry.song.songID});
+				item.remove();
+				if (!notInterested.children.length) listMessage('Nothing yet.');
+			} catch (error) {
+				remove.disabled = false;
+				showMessage(`Unable to remove it: ${error.message}`);
+			}
+		});
+		item.append(image, text, remove);
+		return item;
+	}
+
+	async function loadAnalysis() {
+		try {
+			/** @type {{songs: number, analyzed: number, pending: number, failed: number, clusters: number, lastAnalyzedAt: ?string}} */
+			const status = await Api.get('recommendations/status');
+			const parts = [`${status.analyzed.toLocaleString()} of ${status.songs.toLocaleString()} songs analyzed`];
+			if (status.clusters > 0) parts.push(`${status.clusters} sound groups for the mixes`);
+			if (status.pending > 0) parts.push(`${status.pending.toLocaleString()} waiting`);
+			if (status.failed > 0) parts.push(`${status.failed.toLocaleString()} failed`);
+			analysis.textContent = parts.join(' · ') + '.';
+			if (status.pending > 0 && status.analyzed === 0) {
+				analysis.textContent += " The analyzer service doesn't seem to be running (see docker/analyzer/README.md). "
+					+ 'Until it is, recommendations only use your history and the artists.';
+			}
+		} catch (error) {
+			analysis.textContent = `Unable to load the status: ${error.message}`;
+		}
+	}
+
+	void loadSummary();
+	void loadNotInterested();
+	void loadAnalysis();
 }
 
 // ---------------------------------------------------------------- scrobbling

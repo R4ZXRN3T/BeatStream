@@ -38,6 +38,7 @@ class PlayController
 			if ($song === null) return null;
 			$albumID = self::resolveAlbumID($songID, $albumID);
 
+			self::recordSkip($userID, $songID);
 			Database::execute("DELETE FROM listen WHERE userID = ?", [$userID]);
 			$listenID = Database::generateID("listen", "listenID");
 			Database::execute("INSERT INTO listen (listenID, userID, songID, albumID, startedAt) VALUES (?, ?, ?, ?, ?)",
@@ -45,6 +46,27 @@ class PlayController
 
 			return ["listenID" => $listenID, "albumID" => $albumID, "requiredSeconds" => self::requiredListenSeconds((int)$song["songLength"])];
 		});
+	}
+
+	/**
+	 * A listen that is replaced by one of another song before it counted as a play was skipped (a weak "not now" for
+	 * the recommendations). Listens that were open for longer than needed for a play are not counted: the song was
+	 * probably paused, not skipped. Nothing is recorded while the user's history is paused.
+	 */
+	private static function recordSkip(string $userID, string $nextSongID): void
+	{
+		$previous = Database::fetchOne("
+			SELECT listen.songID, listen.startedAt, song.songLength, users.historyPaused
+			FROM listen
+			JOIN song ON song.songID = listen.songID
+			JOIN users ON users.userID = listen.userID
+			WHERE listen.userID = ?", [$userID]);
+		if ($previous === null || (string)$previous["songID"] === $nextSongID || $previous["historyPaused"]) return;
+
+		$elapsed = max(0, time() - strtotime($previous["startedAt"]));
+		if ($elapsed >= self::requiredListenSeconds((int)$previous["songLength"])) return;
+		Database::execute("INSERT INTO skips (userID, songID, listenedSeconds, skippedAt) VALUES (?, ?, ?, ?)",
+			[$userID, (string)$previous["songID"], $elapsed, date('Y-m-d H:i:s')]);
 	}
 
 	/** $albumID if it contains the song, else the song's earliest album (null if the song is on no album). */
@@ -98,11 +120,16 @@ class PlayController
 	/**
 	 * Records a play. $albumID is the album the song was played from. If it is null or does not contain the song,
 	 * the song's earliest album is recorded instead (null if the song is on no album).
+	 * While the user's history is paused, the play is recorded without the user: it still counts for the song and
+	 * album (and is scrobbled), but is not in the user's history and doesn't influence their recommendations.
 	 * The API records plays through startListen() and completeListen().
 	 * @return int the playID
 	 */
 	public static function recordPlay(string $songID, ?string $userID, ?string $albumID = null): int
 	{
+		if ($userID !== null && Database::fetchOne("SELECT 1 FROM users WHERE userID = ? AND historyPaused = TRUE", [$userID]) !== null) {
+			$userID = null;
+		}
 		$row = Database::fetchOne(
 			"INSERT INTO plays (songID, albumID, userID, playedDate) VALUES (?, ?, ?, ?) RETURNING playID",
 			[$songID, self::resolveAlbumID($songID, $albumID), $userID, date('Y-m-d H:i:s')]
@@ -137,7 +164,7 @@ class PlayController
 		);
 
 		$counts = [];
-		foreach ($rows as $row) $counts[(string)$row[$column]] = (int)$row["playcount"];
+		foreach ($rows as $row) $counts[(string)$row[$column]] = (int)$row["playCount"];
 		return $counts;
 	}
 

@@ -58,8 +58,35 @@ services:
             postgres:
                 condition: service_healthy
 
+    # Audio analysis for the recommendations (docker/analyzer/README.md). Only a small watcher runs all the time, the
+    # model is loaded while songs are analyzed (after uploads) and freed afterwards.
+    analyzer:
+        build:
+            context: docker/analyzer
+        environment:
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_NAME: ${DB_NAME:-beatstream}
+            DB_USER: ${DB_USER:-beatstream}
+            DB_PASSWORD: ${DB_PASSWORD:-beatstream}
+            ANALYZER_THREADS: ${ANALYZER_THREADS:-4}
+            ANALYZER_MODEL_DIR: /app/models
+        volumes:
+            - ./data/audio:/srv/beatstream/data/audio:ro
+            - ./docker/analyzer:/app/src:ro
+        # The bind-mounted source instead of the one in the image, so code changes only need a restart
+        working_dir: /app/src
+        command: [ "python", "watcher.py" ]
+        # CPU cores the analysis may use at most (it also runs with a lower priority than PHP)
+        cpus: ${ANALYZER_CPUS:-4}
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    # The official PostgreSQL image with the pgvector extension (similarity search for the recommendations).
+    # Reads the data directory of the postgres:<version>-alpine image used before.
     postgres:
-        image: postgres:${POSTGRES_VERSION:-19}-alpine
+        image: pgvector/pgvector:pg${POSTGRES_VERSION:-19}
         environment:
             POSTGRES_DB: ${DB_NAME:-beatstream}
             POSTGRES_USER: ${DB_USER:-beatstream}

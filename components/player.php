@@ -96,7 +96,8 @@
 
 <!-- Queue Panel (separate from music player) -->
 <div id="queuePanel" class="position-fixed p-3 d-none">
-	<h6 class="mb-3">Queue
+	<!-- The title shows where the queue came from, e.g. a mix (MusicPlayer.queueSource in player.js) -->
+	<h6 class="mb-3"><span id="queueTitle">Queue</span>
 		<button id="clearQueueBtn" class="btn btn-sm btn-outline-danger float-end">Clear</button>
 	</h6>
 	<ul id="queueList" class="list-group list-group-flush"></ul>

@@ -17,8 +17,9 @@ FROM php:${PHP_VERSION}-fpm-alpine AS base
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
 
 # ffmpeg/ffprobe convert uploaded audio (converter.php), the libvips CLI converts uploaded images
-# (controller/ImageController.php). vips-heif adds HEIC/AVIF support.
-RUN apk add --no-cache ffmpeg vips-tools vips-heif
+# (controller/ImageController.php). vips-heif adds HEIC/AVIF support. chromaprint (fpcalc) fingerprints uploaded
+# audio to recognize songs that already exist (AudioController::findDuplicates()).
+RUN apk add --no-cache ffmpeg vips-tools vips-heif chromaprint
 
 # pdo and fileinfo are part of the base image
 RUN install-php-extensions pdo_pgsql zip

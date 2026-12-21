@@ -193,3 +193,11 @@
 .bi-grip-vertical {
 	--bi-icon: url("grip-vertical.svg");
 }
+
+.bi-clock-history {
+	--bi-icon: url("clock-history.svg");
+}
+
+.bi-stars {
+	--bi-icon: url("stars.svg");
+}

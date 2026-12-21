@@ -57,7 +57,6 @@
 					body.append(imageWrap, details, meta);
 					link.append(body);
 				} else if (large) {
-					image.classList.add('mb-2');
 					const body = createElement('div', 'card-body p-3');
 					const details = createElement('div', 'mb-2');
 					title.classList.add('card-title', 'mb-1', 'album-title');
@@ -69,7 +68,7 @@
 					meta.append(info, date);
 					details.append(title, artists, meta);
 					body.append(details);
-					link.append(image, body);
+					link.append(coverWithPlayButton(image, `Play ${item.title}`, () => playAlbum(item)), body);
 				} else {
 					const body = createElement('div', 'card-body d-flex align-items-center p-3');
 					image.classList.add('me-3', 'album-image');
@@ -102,12 +101,11 @@
 					body.append(imageWrap, details);
 					link.append(body);
 				} else if (large) {
-					image.classList.add('mb-2');
 					const body = createElement('div', 'card-body p-3');
 					title.classList.add('card-title', 'mb-1', 'playlist-title');
 					creator.classList.add('card-text', 'mb-0', 'playlist-creator');
 					body.append(title, creator);
-					link.append(image, body);
+					link.append(coverWithPlayButton(image, `Play ${item.name}`, () => playPlaylist(item)), body);
 				} else {
 					const body = createElement('div', 'card-body d-flex align-items-center p-3');
 					image.classList.add('me-3', 'playlist-image');
@@ -137,6 +135,69 @@
 			fragment.appendChild(wrapper);
 		});
 		container.replaceChildren(fragment);
+	}
+
+	/**
+	 * The cover of a large card with a play button that shows on hover (.collection-play in mainStyle.css). Clicking
+	 * the button plays instead of opening the card's page.
+	 * @param {HTMLElement} cover image
+	 * @param {string} label
+	 * @param {function(): Promise<void>} play
+	 */
+	function coverWithPlayButton(cover, label, play) {
+		const wrapper = createElement('div', 'collection-cover mb-2');
+		const button = createElement('span', 'collection-play');
+		button.setAttribute('role', 'button');
+		button.setAttribute('aria-label', label);
+		button.title = label;
+		button.tabIndex = 0;
+		button.innerHTML = '<i class="bi bi-play-fill"></i>';
+		let busy = false;
+		const start = async event => {
+			// Not the card's own click (opening its page)
+			event.preventDefault();
+			event.stopPropagation();
+			if (busy) return;
+			busy = true;
+			button.classList.add('loading');
+			try {
+				await play();
+			} catch (error) {
+				console.error(error);
+				Api.toast(`Unable to play: ${error.message}`, 'danger');
+			} finally {
+				busy = false;
+				button.classList.remove('loading');
+			}
+		};
+		button.addEventListener('click', start);
+		// Only Enter: Space is the play/pause hotkey (components/player.js)
+		button.addEventListener('keydown', event => {
+			if (event.key === 'Enter') void start(event);
+		});
+		wrapper.append(cover, button);
+		return wrapper;
+	}
+
+	/**
+	 * Plays the songs (API Song objects) as a new queue, from the first one.
+	 * @param {?{type: string, title: string}} [source] shown as the queue's title, see MusicPlayer.queueSource
+	 */
+	function playSongs(songs, source = null) {
+		if (!window.player || songs.length === 0) return;
+		window.player.loadQueueFromData(songs, songs[0].songID, source);
+	}
+
+	/** @param {Album} album */
+	async function playAlbum(album) {
+		const songs = await Api.get(`albums/${encodeURIComponent(album.albumID)}/songs`);
+		// With the album, so the player shows its cover and the plays count for it
+		playSongs(songs.map(song => ({...song, albumID: album.albumID, albumTitle: album.title, albumImageID: album.imageID})));
+	}
+
+	/** @param {Playlist} playlist */
+	async function playPlaylist(playlist) {
+		playSongs(await Api.get(`playlists/${encodeURIComponent(playlist.playlistID)}/songs`));
 	}
 
 	function createElement(tag, className) {
@@ -209,5 +270,6 @@
 	}
 
 	window.renderCollectionCards = renderCollectionCards;
+	window.playCollectionSongs = playSongs;
 	window.loadCollectionCards = loadCollectionCards;
 })();

@@ -10,13 +10,14 @@ The only requirement is [Docker](https://docs.docker.com/get-docker/) (Docker De
 docker compose up -d --build
 ```
 
-Then open <http://localhost:8080>. Three containers are started (see `compose.yaml`):
+Then open <http://localhost:8080>. Four containers are started (see `compose.yaml`):
 
 | Service    | What                                                                                       |
 |------------|--------------------------------------------------------------------------------------------|
 | `nginx`    | Web server, `docker/nginx/dev.conf` (the `.htaccess` rules as nginx config)                |
-| `php`      | PHP-FPM (latest PHP) with pdo_pgsql, ffmpeg, libvips, Composer and Xdebug                  |
-| `postgres` | PostgreSQL. The `php` container creates the tables when it starts (`database/migrate.php`) |
+| `php`      | PHP-FPM (latest PHP) with pdo_pgsql, ffmpeg, libvips, Chromaprint, Composer and Xdebug     |
+| `postgres` | PostgreSQL with pgvector. The `php` container creates the tables when it starts (`database/migrate.php`) |
+| `analyzer` | Audio analysis for the recommendations, see `docker/analyzer/README.md`. Its Python code is bind-mounted, `docker compose restart analyzer` after changes |
 
 Everything is bind-mounted, nothing has to be rebuilt while developing:
 
@@ -115,6 +116,20 @@ docker compose -f compose.prod.yaml up -d
 docker compose -f compose.prod.yaml run --rm beatstream php database/migrate.php --status
 ```
 
+### Recommendations (analyzer, pgvector)
+
+The `analyzer` service (image `<namespace>/beatstream-analyzer`, amd64 only, built by `docker buildx bake` together
+with the main image) analyzes how songs sound for the recommendations, see `docker/analyzer/README.md`. Only a small
+watcher runs all the time, the model is loaded while songs are analyzed and freed afterwards. On the first start it
+analyzes the whole library (2–3 s per song on a mobile CPU), afterwards only new uploads.
+`ANALYZER_THREADS` and `ANALYZER_CPUS` (default 4 each) limit how much CPU it uses.
+
+The database needs the pgvector extension, `compose.prod.yaml` therefore uses the image `pgvector/pgvector:pg19`
+instead of `postgres:19-alpine`. It uses the same data directory, so updating from an older version is: make a backup
+(`tools/backup.sh`), update `compose.prod.yaml`, then `docker compose -f compose.prod.yaml pull` and `up -d`. With an
+external PostgreSQL server, install pgvector there; migration `0004_recommendations.sql` stops with a message if it is
+missing.
+
 After updating from a version without volume normalization and waveforms, analyze the existing songs once (otherwise
 each song is analyzed on its first play, which takes about a second):
 
@@ -192,7 +207,12 @@ Code changes need a new image, OPcache never rereads files.
 - **PostgreSQL** (17 or newer recommended). The connection is configured with the environment variables `DB_HOST`,
   `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Create the database and the tables with
   `php database/migrate.php`, and run it again after every update.
+- The **pgvector** extension for PostgreSQL (recommendations).
 - **ffmpeg** installed and accessible from your system's PATH.
+- **Chromaprint** (`fpcalc`) in the PATH, e.g. `chromaprint` (Alpine) or `libchromaprint-tools` (Debian/Ubuntu), to
+  recognize uploads of songs that already exist.
+- Optional: the analyzer (`docker/analyzer`, Python 3.13 on x86_64 Linux, `pip install -r requirements.txt`, then run
+  `watcher.py` with the database variables) for recommendations based on how songs sound.
 - **libvips 8.15+** command line tools (`vips`) in the PATH of the PHP process, e.g. `vips-tools` (Alpine),
   `libvips-tools` (Debian/Ubuntu) or `libvips` (Arch). Install the HEIF module as well for HEIC/AVIF uploads.
 - **Composer**

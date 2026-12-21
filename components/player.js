@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queuePanel = document.getElementById('queuePanel');
 			this.queueList = document.getElementById('queueList');
 			this.clearQueueBtn = document.getElementById('clearQueueBtn');
+			this.queueTitle = document.getElementById('queueTitle');
 			this.coverPanel = document.getElementById('coverPanel');
 			this.likeBtn = document.getElementById('playerLikeBtn');
 			this.shuffleBtn = document.getElementById('shuffleBtn');
@@ -88,6 +89,12 @@ document.addEventListener('DOMContentLoaded', function () {
 			 * @type {?Array<object>}
 			 */
 			this.originalQueue = null;
+			/**
+			 * Where the queue came from, shown as the title of the queue panel (e.g. a mix or a radio). Null: a normal
+			 * queue ("Queue").
+			 * @type {?{type: string, title: string}}
+			 */
+			this.queueSource = null;
 
 			// Plays (see PlayController): POST songs/{id}/listen when playback of a song begins (also sends "now
 			// playing" to ListenBrainz/Last.fm), then POST songs/{id}/play once it was actually listened to for half
@@ -104,6 +111,12 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.playCountRatio = 0.5;
 			this.playCountMaxSeconds = 240;
 
+			// Autoplay: similar songs are appended when the queue is about to end (see extendQueue()), if it is on in
+			// this browser (Settings -> Playback) and the user's recommendations are on (Settings -> Recommendations)
+			this.autoplayEnabled = Api.autoplay();
+			this.recommendationsEnabled = false;
+			this._autoplayLoading = false;
+
 			// Throttle / save control
 			this._lastQueueSave = 0;
 			this._queueSaveIntervalMs = 20_000;
@@ -114,6 +127,9 @@ document.addEventListener('DOMContentLoaded', function () {
 		}
 
 		init() {
+			Api.me().then(user => this.recommendationsEnabled = !!user?.recommendationsEnabled).catch(() => {
+			});
+			document.addEventListener('autoplayChanged', event => this.autoplayEnabled = event.detail.enabled);
 			Likes.bind(this.likeBtn, null);
 			this.restoreVolume();
 			this.playerUI.classList.add('d-none');
@@ -149,6 +165,8 @@ document.addEventListener('DOMContentLoaded', function () {
 				bitDepth: song.bitDepth ?? null,
 				sampleRate: song.sampleRate ?? null
 			};
+			// Added by autoplay, see extendQueue()
+			if (song.autoplay === true) normalized.autoplay = true;
 			// Album context (set when the queue was started from an album view)
 			if (song.albumID !== undefined && song.albumID !== null) {
 				normalized.albumID = song.albumID;
@@ -363,11 +381,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
 		/**
 		 * Replaces the queue (a new list was started). With shuffle on, it is shuffled right away with the song at
-		 * index first; its given order is what turning shuffle off restores.
+		 * index first; its given order is what turning shuffle off restores. source: see queueSource.
 		 */
-		setQueue(queue, index) {
+		setQueue(queue, index, source = null) {
 			this.queue = queue;
 			this.currentIndex = index;
+			this.queueSource = source;
 			this.originalQueue = null;
 			if (this.shuffleMode !== 'off') this.shuffleQueue();
 		}
@@ -469,6 +488,59 @@ document.addEventListener('DOMContentLoaded', function () {
 			const id = song.artistIDs?.[0];
 			if (id !== undefined && id !== null && id !== '') return `id:${id}`;
 			return `name:${String(song.artists ?? '').split(', ')[0].toLowerCase()}`;
+		}
+
+		/** Whether similar songs are appended when the queue ends, see extendQueue(). Not with repeat, which loops. */
+		canAutoplay() {
+			return this.autoplayEnabled && this.recommendationsEnabled && this.repeatMode === 'off' && this.queue.length > 0;
+		}
+
+		/**
+		 * Appends songs that continue from the last ones in the queue (GET recommendations/radio), so playback goes on
+		 * like a radio when the queue ends. They are marked as autoplay in the queue. Runs once at a time.
+		 * @returns {Promise<boolean>} whether songs were added
+		 */
+		async extendQueue() {
+			if (this._autoplayLoading || !this.canAutoplay()) return false;
+			this._autoplayLoading = true;
+			try {
+				const seeds = this.queue.slice(-5).map(song => song.songID);
+				const exclude = [...new Set(this.queue.map(song => song.songID))].slice(-300);
+				const songs = await Api.get('recommendations/radio', {songIDs: seeds.join(','), exclude: exclude.join(','), limit: 20});
+				const added = songs.map(song => this.normalizeQueueSong(song)).filter(Boolean);
+				if (added.length === 0) return false;
+				added.forEach(song => song.autoplay = true);
+				this.queue.push(...added);
+				if (this.originalQueue) this.originalQueue.push(...added);
+				this.updateQueueDisplay();
+				this.saveQueue();
+				return true;
+			} catch (error) {
+				console.error('Autoplay failed:', error);
+				return false;
+			} finally {
+				this._autoplayLoading = false;
+			}
+		}
+
+		/** Replaces the queue with the song and songs that sound like it (GET recommendations/radio). */
+		async startRadio(songId) {
+			try {
+				const [seed, radio] = await Promise.all([
+					Api.get(`songs/${encodeURIComponent(songId)}`),
+					Api.get('recommendations/radio', {songIDs: songId, limit: 25})
+				]);
+				const queue = [seed, ...radio].map(song => this.normalizeQueueSong(song)).filter(Boolean);
+				if (queue.length === 0) return;
+				this.setQueue(queue, 0, {type: 'radio', title: `Radio: ${seed.title}`});
+				this.playSong(this.queue[this.currentIndex]);
+				this.playerUI.classList.remove('d-none');
+				this.updateQueueDisplay();
+				Api.toast(`Radio based on "${seed.title}"`);
+			} catch (error) {
+				if (error.status === 401) location.assign(Api.loginUrl());
+				else Api.toast(`Unable to start the radio: ${error.message}`, 'danger');
+			}
 		}
 
 		/** Index of the song after the current one, the first one after the last with repeat on, else -1. */
@@ -573,7 +645,8 @@ document.addEventListener('DOMContentLoaded', function () {
 					queue: this.queue,
 					currentIndex: this.currentIndex,
 					// The order from before shuffling, as indexes into queue
-					originalOrder: this.originalQueue ? this.originalQueue.map(song => this.queue.indexOf(song)) : null
+					originalOrder: this.originalQueue ? this.originalQueue.map(song => this.queue.indexOf(song)) : null,
+					source: this.queueSource
 				};
 				localStorage.setItem('queueState', JSON.stringify(state));
 			} catch (err) {
@@ -674,6 +747,7 @@ document.addEventListener('DOMContentLoaded', function () {
 				}
 
 				this.queue = queue;
+				this.queueSource = queueState.source ?? null;
 				this.originalQueue = this.restoreOriginalQueue(queueState.originalOrder, restored);
 				const restoredIndex = savedCurrent ? queue.findIndex(s => String(s.songID) === String(savedCurrent.songID)) : -1;
 				const currentSongSurvived = restoredIndex >= 0;
@@ -725,6 +799,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			this.queue = [];
 			this.currentIndex = -1;
 			this.originalQueue = null;
+			this.queueSource = null;
 			this.updateQueueDisplay();
 			Likes.bind(this.likeBtn, null);
 			this.seekbar.setWaveform(null);
@@ -741,13 +816,13 @@ document.addEventListener('DOMContentLoaded', function () {
 			localStorage.removeItem('playProgress');
 		}
 
-		/** Returns false if the data contained no playable songs. */
-		loadQueueFromData(queueData, clickedSongId) {
+		/** Returns false if the data contained no playable songs. source: see queueSource. */
+		loadQueueFromData(queueData, clickedSongId, source = null) {
 			const queue = queueData.map(song => this.normalizeQueueSong(song)).filter(Boolean);
 			if (queue.length === 0) return false;
 
 			const index = queue.findIndex(s => String(s.songID) === String(clickedSongId));
-			this.setQueue(queue, Math.max(index, 0));
+			this.setQueue(queue, Math.max(index, 0), source);
 			this.playSong(this.queue[this.currentIndex]);
 			this.playerUI.classList.remove('d-none');
 			this.updateQueueDisplay();
@@ -928,6 +1003,9 @@ document.addEventListener('DOMContentLoaded', function () {
 				this.coverPanel.classList.remove('d-none');
 				this.playerCoverLarge.classList.remove('d-none');
 			}
+
+			// Autoplay: load the next songs while the last ones of the queue play, so there is no gap
+			if (this.currentIndex >= this.queue.length - 2) void this.extendQueue();
 		}
 
 		/** Single place that writes document.title: current song if one is loaded, else the page title. */
@@ -975,16 +1053,35 @@ document.addEventListener('DOMContentLoaded', function () {
 			if (next >= 0) {
 				this.currentIndex = next;
 				this.playSong(this.queue[this.currentIndex]);
-			} else {
+			} else if (this.canAutoplay()) {
+				// The songs from autoplay weren't loaded in time (or there are none)
 				this.audio.pause();
-				this.playerTitle.textContent = 'End of queue';
-				this.playerArtist.textContent = 'Play again or add more songs';
-				this.playerCoverSmall.src = this.defaultCover;
-				this.playerCoverLarge.classList.add('d-none');
+				this.setLoading(true);
+				this.extendQueue().then(added => {
+					this.setLoading(false);
+					if (added && this.currentIndex < this.queue.length - 1) {
+						this.currentIndex++;
+						this.playSong(this.queue[this.currentIndex]);
+					} else {
+						this.showEndOfQueue();
+					}
+					this.updateQueueDisplay();
+				});
+				return;
+			} else {
+				this.showEndOfQueue();
 			}
 			this.updateQueueDisplay();
 			this.saveQueue();
 			this.saveDuration();
+		}
+
+		showEndOfQueue() {
+			this.audio.pause();
+			this.playerTitle.textContent = 'End of queue';
+			this.playerArtist.textContent = 'Play again or add more songs';
+			this.playerCoverSmall.src = this.defaultCover;
+			this.playerCoverLarge.classList.add('d-none');
 		}
 
 		playPrevious() {
@@ -1039,6 +1136,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			const currentSong = this.currentIndex >= 0 ? this.queue[this.currentIndex] : null;
 			this.queue = currentSong ? [currentSong] : [];
 			this.currentIndex = currentSong ? 0 : -1;
+			this.queueSource = null;
 			if (this.originalQueue) this.originalQueue = this.queue.slice();
 			this.updateQueueDisplay();
 			this.saveQueue();
@@ -1046,6 +1144,7 @@ document.addEventListener('DOMContentLoaded', function () {
 		}
 
 		updateQueueDisplay() {
+			this.queueTitle.textContent = this.queueSource?.title ?? 'Queue';
 			this.queueList.innerHTML = '';
 			if (this.queue.length === 0) {
 				// clear blurred background if queue is empty
@@ -1063,6 +1162,13 @@ document.addEventListener('DOMContentLoaded', function () {
 			}
 
 			this.queue.forEach((song, index) => {
+				// Heading before the songs that autoplay added
+				if (song.autoplay && !this.queue[index - 1]?.autoplay) {
+					const heading = document.createElement('li');
+					heading.className = 'list-group-item small text-muted';
+					heading.innerHTML = '<i class="bi bi-broadcast me-2"></i>Autoplay: similar songs';
+					this.queueList.appendChild(heading);
+				}
 				const li = document.createElement('li');
 				li.className = `list-group-item d-flex align-items-center ${index === this.currentIndex ? 'active' : ''}`;
 
