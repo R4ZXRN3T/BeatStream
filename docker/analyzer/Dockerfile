@@ -24,6 +24,15 @@ ADD --checksum=sha256:c968ad4a0821592a79b158fb2e1f46cbe0a22a0a1dbc0743c67d68e75d
 RUN tar -xzf /tmp/chromaprint-fpcalc-1.6.2-linux-x86_64.tar.gz -C /tmp \
     && install -m 755 /tmp/chromaprint-fpcalc-1.6.2-linux-x86_64/fpcalc /usr/local/bin/fpcalc
 
+# Discogs-EffNet by the Music Technology Group (UPF), CC BY-NC-SA 4.0: https://essentia.upf.edu/models.html#discogs-effnet
+# The .json lists the 400 styles the model predicts. Downloaded here and not with "ADD --chmod" in the runtime stage:
+# that would also give the models directory it creates mode 644, and the analyzer (nobody) couldn't open it.
+ADD --checksum=sha256:a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c \
+    https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.onnx /opt/models/
+ADD --checksum=sha256:a2e85b2e7372d5f8e0f35bdd6aeae1139f101087d183d0b2fb60b0ea0f01a0ff \
+    https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.json /opt/models/
+RUN chmod 755 /opt/models && chmod 644 /opt/models/*
+
 
 FROM gcr.io/distroless/python3-debian13
 
@@ -36,16 +45,9 @@ LABEL org.opencontainers.image.title="BeatStream analyzer" \
 
 COPY --link --from=build /opt/deps /opt/deps
 COPY --link --from=build /usr/local/bin/fpcalc /usr/local/bin/fpcalc
+COPY --link --from=build /opt/models /app/models
 
 WORKDIR /app
-
-# Discogs-EffNet by the Music Technology Group (UPF), CC BY-NC-SA 4.0: https://essentia.upf.edu/models.html#discogs-effnet
-# The .json lists the 400 styles the model predicts.
-ADD --chmod=644 --checksum=sha256:a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c \
-    https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.onnx models/
-ADD --chmod=644 --checksum=sha256:a2e85b2e7372d5f8e0f35bdd6aeae1139f101087d183d0b2fb60b0ea0f01a0ff \
-    https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.json models/
-
 COPY *.py ./
 
 # Only reads the audio files, they just need to be readable for everyone (as PHP stores them)
