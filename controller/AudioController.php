@@ -7,6 +7,17 @@ require_once $GLOBALS['PROJECT_ROOT_DIR'] . "/converter.php";
 class AudioController
 {
 	/**
+	 * Fingerprints at least this similar (1 - bit error rate) count as the same recording. Measured: the same song as
+	 * Opus 32 kbps >= 0.95, different songs about 0.51 (at most 0.58), two mixes of one track sharing most of the
+	 * audio 0.90. So remasters are found too, and the user decides (the dialog shows the similarity).
+	 */
+	public const float DUPLICATE_SIMILARITY = 0.8;
+	/** Candidates without fingerprint (uploaded before they existed) are fingerprinted on the fly, at most this many. */
+	private const int MAX_LAZY_FINGERPRINTS = 20;
+	/** NOTIFY channel of the analyzer, the same as CHANNEL in docker/analyzer/common.py. */
+	private const string ANALYZER_CHANNEL = 'beatstream_analyzer';
+
+	/**
 	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat and stores it.
 	 *
 	 * @return array{audioID: string, duration: int} duration in milliseconds
@@ -53,6 +64,15 @@ class AudioController
 	}
 
 	/**
+	 * Path of the file stored for exactly this format (no fallback, see Audio::resolveFormat()), null if there is none.
+	 */
+	public static function getFilePath(Audio $audio, AudioFormat $format): ?string
+	{
+		$fileName = $audio->getFileName($format);
+		return $fileName === null ? null : Converter::path($format, $fileName);
+	}
+
+	/**
 	 * Measures and stores loudness and waveform of the audio, see Converter::analyze(). Uses FLAC Max, or another
 	 * format if that file is missing.
 	 * @throws RuntimeException if there is no file or the analysis fails
@@ -77,14 +97,7 @@ class AudioController
 		return new AudioAnalysis($audio->getAudioID(), $result['loudness'], $result['samplePeak'], $result['waveform']);
 	}
 
-	/**
-	 * Path of the file stored for exactly this format (no fallback, see Audio::resolveFormat()), null if there is none.
-	 */
-	public static function getFilePath(Audio $audio, AudioFormat $format): ?string
-	{
-		$fileName = $audio->getFileName($format);
-		return $fileName === null ? null : Converter::path($format, $fileName);
-	}
+	// ---------------------------------------------------------------------------------------------------------- duplicates
 
 	private static function deleteFiles(Audio $audio): void
 	{
@@ -157,18 +170,11 @@ class AudioController
 		Database::afterCommit(fn() => self::deleteFiles($audio));
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- duplicates
-
-	/**
-	 * Fingerprints at least this similar (1 - bit error rate) count as the same recording. Measured: the same song as
-	 * Opus 32 kbps >= 0.95, different songs about 0.51 (at most 0.58), two mixes of one track sharing most of the
-	 * audio 0.90. So remasters are found too, and the user decides (the dialog shows the similarity).
-	 */
-	public const float DUPLICATE_SIMILARITY = 0.8;
-	/** Candidates without fingerprint (uploaded before they existed) are fingerprinted on the fly, at most this many. */
-	private const int MAX_LAZY_FINGERPRINTS = 20;
-	/** NOTIFY channel of the analyzer, the same as CHANNEL in docker/analyzer/common.py. */
-	private const string ANALYZER_CHANNEL = 'beatstream_analyzer';
+	public static function getAudio(string $audioID): ?Audio
+	{
+		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
+		return $row === null ? null : Audio::fromRow($row);
+	}
 
 	/**
 	 * Songs whose audio is the same recording as the uploaded file ($_FILES entry), e.g. the same song in another
@@ -296,12 +302,6 @@ class AudioController
 	public static function notifyAnalyzer(): void
 	{
 		Database::execute("SELECT pg_notify(?, '')", [self::ANALYZER_CHANNEL]);
-	}
-
-	public static function getAudio(string $audioID): ?Audio
-	{
-		$row = Database::fetchOne("SELECT * FROM audio WHERE audioID = ?", [$audioID]);
-		return $row === null ? null : Audio::fromRow($row);
 	}
 
 	/**

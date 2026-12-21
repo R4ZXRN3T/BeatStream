@@ -27,7 +27,8 @@
 					<!-- Songs Section -->
 					<div class="col-md-8">
 						<section class="mb-5">
-							<h2 class="text-start mb-4 recommended-header" id="homepage-song-title">Recommended Songs:</h2>
+							<h2 class="text-start mb-4 recommended-header" id="homepage-song-title">Recommended
+								Songs:</h2>
 							<div id="homepage-song-list" class="row g-3"></div>
 						</section>
 					</div>
@@ -184,7 +185,12 @@
 			recommended ? 'albums' : 'albums/random',
 			{
 				// Albums only, like albums/random
-				params: recommended ? {sortBy: 'forYou', seed: Math.random().toString(36).slice(2, 12), limit: 3, includeSingles: false} : {},
+				params: recommended ? {
+					sortBy: 'forYou',
+					seed: Math.random().toString(36).slice(2, 12),
+					limit: 3,
+					includeSingles: false
+				} : {},
 				containerId: 'homepage-album-list',
 				containerClass: 'col-12',
 				emptyMessage: 'No recommended albums available.'

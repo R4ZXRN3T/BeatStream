@@ -28,6 +28,10 @@ class Converter
 	private const int WAVEFORM_SAMPLE_RATE = 8000;
 	/** Samples per block (20 ms). Blocks are combined into WAVEFORM_BINS bins at the end. */
 	private const int WAVEFORM_BLOCK = 160;
+	/** Seconds from the start that the fingerprint covers, the same in docker/analyzer/analyze.py. */
+	public const int FINGERPRINT_SECONDS = 120;
+	/** qualityCheck(): ultrasonic levels below this (dBFS) mean there is no content above 25 kHz. */
+	public const float ULTRASONIC_SILENCE = -100.0;
 
 	/**
 	 * Converts an uploaded lossless audio file ($_FILES entry) to every AudioFormat in {DATA_DIR}/audio/.
@@ -78,6 +82,14 @@ class Converter
 		$directory = $GLOBALS['DATA_DIR'] . "/audio/" . $format->directory();
 		if (!is_dir($directory)) mkdir($directory, 0777, true);
 		return $directory . "/" . basename($fileName);
+	}
+
+	/** Duration in seconds (ffprobe), null if unknown. */
+	public static function duration(string $path): ?float
+	{
+		$output = shell_exec(sprintf('ffprobe -v quiet -print_format csv=p=0 -show_entries format=duration %s', escapeshellarg($path)));
+		$duration = (float)trim((string)$output);
+		return $duration > 0 ? $duration : null;
 	}
 
 	/**
@@ -255,8 +267,33 @@ class Converter
 		return ['loudness' => $loudness, 'samplePeak' => $samplePeak, 'waveform' => self::waveformBins($blocks)];
 	}
 
-	/** Seconds from the start that the fingerprint covers, the same in docker/analyzer/analyze.py. */
-	public const int FINGERPRINT_SECONDS = 120;
+	/** "-inf" (digital silence) is stored as -70, the lowest loudness EBU R128 measures. */
+	private static function decibels(string $value): float
+	{
+		return $value === '-inf' ? -70.0 : max(-70.0, (float)$value);
+	}
+
+	/**
+	 * Combines the blocks into WAVEFORM_BINS bins (RMS), scaled so the loudest bin is 100.
+	 * @param float[] $blocks mean square of each block
+	 * @return int[]
+	 */
+	private static function waveformBins(array $blocks): array
+	{
+		$blockCount = count($blocks);
+		if ($blockCount === 0) return [];
+
+		$bins = [];
+		for ($i = 0; $i < self::WAVEFORM_BINS; $i++) {
+			// Short files have fewer blocks than bins, then a block is used for several bins
+			$from = intdiv($i * $blockCount, self::WAVEFORM_BINS);
+			$to = max($from + 1, intdiv(($i + 1) * $blockCount, self::WAVEFORM_BINS));
+			$bins[] = sqrt(array_sum(array_slice($blocks, $from, $to - $from)) / ($to - $from));
+		}
+
+		$max = max($bins);
+		return array_map(fn(float $rms) => $max > 0 ? (int)round($rms / $max * 100) : 0, $bins);
+	}
 
 	/**
 	 * Chromaprint fingerprint (fpcalc -raw) of the first FINGERPRINT_SECONDS: the 32 bit values packed little-endian
@@ -280,15 +317,21 @@ class Converter
 		return base64_encode(pack('V*', ...array_map(intval(...), $values)));
 	}
 
-	/** qualityCheck(): ultrasonic levels below this (dBFS) mean there is no content above 25 kHz. */
-	public const float ULTRASONIC_SILENCE = -100.0;
-
-	/** Duration in seconds (ffprobe), null if unknown. */
-	public static function duration(string $path): ?float
+	/**
+	 * Runs a command and waits for it. Only for commands with little output: stdout is read to the end before stderr,
+	 * so a full stderr pipe would block the command.
+	 * @return ?array{0: int, 1: string, 2: string} exit code, stdout and stderr, null if it could not be started
+	 */
+	private static function capture(array $command): ?array
 	{
-		$output = shell_exec(sprintf('ffprobe -v quiet -print_format csv=p=0 -show_entries format=duration %s', escapeshellarg($path)));
-		$duration = (float)trim((string)$output);
-		return $duration > 0 ? $duration : null;
+		$process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+		if ($process === false) return null;
+		fclose($pipes[0]);
+		$output = (string)stream_get_contents($pipes[1]);
+		$errors = (string)stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		return [proc_close($process), $output, $errors];
 	}
 
 	/**
@@ -319,50 +362,5 @@ class Converter
 		$level = null;
 		if (preg_match('/RMS level dB:\s*(-?[\d.]+|-inf)/', $log, $m)) $level = $m[1] === '-inf' ? -200.0 : (float)$m[1];
 		return ['effectiveBitDepth' => $bitDepth, 'ultrasonicLevel' => $level];
-	}
-
-	/**
-	 * Runs a command and waits for it. Only for commands with little output: stdout is read to the end before stderr,
-	 * so a full stderr pipe would block the command.
-	 * @return ?array{0: int, 1: string, 2: string} exit code, stdout and stderr, null if it could not be started
-	 */
-	private static function capture(array $command): ?array
-	{
-		$process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-		if ($process === false) return null;
-		fclose($pipes[0]);
-		$output = (string)stream_get_contents($pipes[1]);
-		$errors = (string)stream_get_contents($pipes[2]);
-		fclose($pipes[1]);
-		fclose($pipes[2]);
-		return [proc_close($process), $output, $errors];
-	}
-
-	/** "-inf" (digital silence) is stored as -70, the lowest loudness EBU R128 measures. */
-	private static function decibels(string $value): float
-	{
-		return $value === '-inf' ? -70.0 : max(-70.0, (float)$value);
-	}
-
-	/**
-	 * Combines the blocks into WAVEFORM_BINS bins (RMS), scaled so the loudest bin is 100.
-	 * @param float[] $blocks mean square of each block
-	 * @return int[]
-	 */
-	private static function waveformBins(array $blocks): array
-	{
-		$blockCount = count($blocks);
-		if ($blockCount === 0) return [];
-
-		$bins = [];
-		for ($i = 0; $i < self::WAVEFORM_BINS; $i++) {
-			// Short files have fewer blocks than bins, then a block is used for several bins
-			$from = intdiv($i * $blockCount, self::WAVEFORM_BINS);
-			$to = max($from + 1, intdiv(($i + 1) * $blockCount, self::WAVEFORM_BINS));
-			$bins[] = sqrt(array_sum(array_slice($blocks, $from, $to - $from)) / ($to - $from));
-		}
-
-		$max = max($bins);
-		return array_map(fn(float $rms) => $max > 0 ? (int)round($rms / $max * 100) : 0, $bins);
 	}
 }

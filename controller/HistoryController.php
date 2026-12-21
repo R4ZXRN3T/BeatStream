@@ -62,6 +62,12 @@ class HistoryController
 		});
 	}
 
+	/** The user's taste is computed again on the next recommendation (see RecommendationController::taste()). */
+	public static function tasteChanged(string $userID): void
+	{
+		Database::execute("UPDATE users SET tasteUpdatedAt = NULL WHERE userID = ?", [$userID]);
+	}
+
 	/**
 	 * Deletes the user's plays and skips between $from and $to (inclusive, 'YYYY-MM-DD HH:MM:SS'), both null deletes
 	 * the whole history.
@@ -93,6 +99,8 @@ class HistoryController
 		return $deleted;
 	}
 
+	// ---------------------------------------------------------------------------------------------------------- not interested
+
 	/** @return array{plays: int, skips: int, notInterested: int, oldestPlay: ?string} */
 	public static function summary(string $userID): array
 	{
@@ -110,8 +118,6 @@ class HistoryController
 			"oldestPlay" => $row["oldestPlay"],
 		];
 	}
-
-	// ---------------------------------------------------------------------------------------------------------- not interested
 
 	/**
 	 * The songs and artists the user doesn't want to be recommended, newest first.
@@ -159,11 +165,5 @@ class HistoryController
 			Database::execute("DELETE FROM not_interested WHERE userID = ? AND $column = ?", [$userID, $id]);
 		}
 		self::tasteChanged($userID);
-	}
-
-	/** The user's taste is computed again on the next recommendation (see RecommendationController::taste()). */
-	public static function tasteChanged(string $userID): void
-	{
-		Database::execute("UPDATE users SET tasteUpdatedAt = NULL WHERE userID = ?", [$userID]);
 	}
 }

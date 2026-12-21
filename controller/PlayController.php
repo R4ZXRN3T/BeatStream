@@ -48,6 +48,16 @@ class PlayController
 		});
 	}
 
+	/** $albumID if it contains the song, else the song's earliest album (null if the song is on no album). */
+	private static function resolveAlbumID(string $songID, ?string $albumID): ?string
+	{
+		if ($albumID !== null && Database::fetchOne("SELECT 1 FROM in_album WHERE songID = ? AND albumID = ? LIMIT 1", [$songID, $albumID]) !== null) {
+			return $albumID;
+		}
+		includeController(ControllerType::ALBUM_CONTROLLER);
+		return AlbumController::getSongAlbumID($songID);
+	}
+
 	/**
 	 * A listen that is replaced by one of another song before it counted as a play was skipped (a weak "not now" for
 	 * the recommendations). Listens that were open for longer than needed for a play are not counted: the song was
@@ -67,16 +77,6 @@ class PlayController
 		if ($elapsed >= self::requiredListenSeconds((int)$previous["songLength"])) return;
 		Database::execute("INSERT INTO skips (userID, songID, listenedSeconds, skippedAt) VALUES (?, ?, ?, ?)",
 			[$userID, (string)$previous["songID"], $elapsed, date('Y-m-d H:i:s')]);
-	}
-
-	/** $albumID if it contains the song, else the song's earliest album (null if the song is on no album). */
-	private static function resolveAlbumID(string $songID, ?string $albumID): ?string
-	{
-		if ($albumID !== null && Database::fetchOne("SELECT 1 FROM in_album WHERE songID = ? AND albumID = ? LIMIT 1", [$songID, $albumID]) !== null) {
-			return $albumID;
-		}
-		includeController(ControllerType::ALBUM_CONTROLLER);
-		return AlbumController::getSongAlbumID($songID);
 	}
 
 	/** Seconds a song of the given length must be listened to before it counts as played. */

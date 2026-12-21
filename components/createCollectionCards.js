@@ -192,7 +192,12 @@
 	async function playAlbum(album) {
 		const songs = await Api.get(`albums/${encodeURIComponent(album.albumID)}/songs`);
 		// With the album, so the player shows its cover and the plays count for it
-		playSongs(songs.map(song => ({...song, albumID: album.albumID, albumTitle: album.title, albumImageID: album.imageID})));
+		playSongs(songs.map(song => ({
+			...song,
+			albumID: album.albumID,
+			albumTitle: album.title,
+			albumImageID: album.imageID
+		})));
 	}
 
 	/** @param {Playlist} playlist */

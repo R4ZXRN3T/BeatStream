@@ -14,7 +14,7 @@
  */
 
 /*
- * Shapes of the JSON objects returned by the API (see api/v1/DOCUMENTATION.md and the jsonSerialize()/toArray()
+ * Shapes of the JSON objects returned by the API (see docs/DOCUMENTATION.md and the jsonSerialize()/toArray()
  * methods in objects/*.php). IDs are 7 character alphanumeric strings, dates are 'YYYY-MM-DD' strings.
  */
 

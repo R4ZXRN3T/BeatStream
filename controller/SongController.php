@@ -132,6 +132,14 @@ class SongController extends BaseController
 		});
 	}
 
+	/** @param string[] $artistIDs credited in this order, duplicates are skipped */
+	private static function insertArtists(string $songID, array $artistIDs): void
+	{
+		foreach (array_values(array_unique($artistIDs)) as $index => $artistID) {
+			Database::execute("INSERT INTO releases_song (artistID, songID, artistIndex) VALUES (?, ?, ?)", [$artistID, $songID, $index]);
+		}
+	}
+
 	/**
 	 * Gives the song new audio (e.g. the same recording in a higher quality, see AudioController::findDuplicates())
 	 * and deletes the old one. Everything else stays: plays, likes, playlists, albums (their durations are updated).
@@ -152,14 +160,6 @@ class SongController extends BaseController
 			PlaylistController::recalculate(Database::fetchIDs("SELECT playlistID FROM in_playlist WHERE songID = ?", [$songID]));
 			AudioController::notifyAnalyzer();
 		});
-	}
-
-	/** @param string[] $artistIDs credited in this order, duplicates are skipped */
-	private static function insertArtists(string $songID, array $artistIDs): void
-	{
-		foreach (array_values(array_unique($artistIDs)) as $index => $artistID) {
-			Database::execute("INSERT INTO releases_song (artistID, songID, artistIndex) VALUES (?, ?, ?)", [$artistID, $songID, $index]);
-		}
 	}
 
 	/**

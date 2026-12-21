@@ -53,10 +53,10 @@ CREATE INDEX audio_embedding_clusterid_idx ON audio_embedding (clusterID);
 CREATE TABLE style_cluster
 (
 	clusterID INT PRIMARY KEY,
-	name      VARCHAR(255)   NOT NULL,
-	styles    TEXT           NOT NULL,
+	name      VARCHAR(255)  NOT NULL,
+	styles    TEXT          NOT NULL,
 	centroid  HALFVEC(1280) NOT NULL,
-	size      INT            NOT NULL
+	size      INT           NOT NULL
 );
 
 -- A song the user moved on from before it counted as a play (PlayController::startListen()), a weak "not now".

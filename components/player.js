@@ -506,7 +506,11 @@ document.addEventListener('DOMContentLoaded', function () {
 			try {
 				const seeds = this.queue.slice(-5).map(song => song.songID);
 				const exclude = [...new Set(this.queue.map(song => song.songID))].slice(-300);
-				const songs = await Api.get('recommendations/radio', {songIDs: seeds.join(','), exclude: exclude.join(','), limit: 20});
+				const songs = await Api.get('recommendations/radio', {
+					songIDs: seeds.join(','),
+					exclude: exclude.join(','),
+					limit: 20
+				});
 				const added = songs.map(song => this.normalizeQueueSong(song)).filter(Boolean);
 				if (added.length === 0) return false;
 				added.forEach(song => song.autoplay = true);

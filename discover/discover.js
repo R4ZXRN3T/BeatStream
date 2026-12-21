@@ -71,7 +71,12 @@ async function initDiscoverList(config) {
 
 		try {
 			const sort = currentSort();
-			const items = await Api.get(endpoint, {...sort, limit: pageSize, offset, seed: sort.sortBy === 'forYou' ? seed : null});
+			const items = await Api.get(endpoint, {
+				...sort,
+				limit: pageSize,
+				offset,
+				seed: sort.sortBy === 'forYou' ? seed : null
+			});
 			if (currentGeneration !== generation) return;
 
 			const first = offset === 0;

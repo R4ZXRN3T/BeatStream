@@ -40,6 +40,33 @@ final class RecommendationController
 	private const int MIX_SIZE = 40;
 
 	// ---------------------------------------------------------------------------------------------------------- taste
+	/** Songs among the quick picks that the user hasn't heard yet (of artists they listen to right now). */
+	private const int QUICK_PICKS_NEW = 2;
+	/** The fixed mixes: key => [title, subtitle]. There is also one per style cluster ("style-<clusterID>"). */
+	private const array MIXES = [
+		"supermix" => ["My Supermix", "Everything you like, old and new"],
+		"discover" => ["Discover Mix", "Songs you haven't heard yet"],
+		"replay" => ["Replay Mix", "Your most played songs"],
+	];
+
+	/**
+	 * Songs for the discover page: ones that fit the user's taste and that they never heard, or not for a long time
+	 * or only rarely. $seed keeps the order the same across the pages of the list.
+	 * @return Song[]
+	 */
+	public static function forYouSongs(string $userID, string $seed, ?int $limit, ?int $offset): array
+	{
+		self::taste($userID);
+		$pool = self::pool($userID);
+		$now = time();
+		$scores = [];
+		$groups = [];
+		foreach ($pool as $id => $song) {
+			$scores[$id] = $song["taste"] * self::freshness($song["playCount"], $song["lastPlayed"], $now);
+			$groups[$id] = $song["artistID"];
+		}
+		return SongController::hydrate(self::page(self::rank($scores, $seed, self::TEMPERATURE, $groups), $limit, $offset));
+	}
 
 	/**
 	 * Computes the user's taste (user_taste) if it is missing or outdated, see the class comment.
@@ -69,6 +96,8 @@ final class RecommendationController
 		});
 	}
 
+	// ---------------------------------------------------------------------------------------------------------- song pool
+
 	private static function tasteOutdated(string $userID, ?string $updatedAt, int $now): bool
 	{
 		if ($updatedAt === null) return true;
@@ -82,45 +111,6 @@ final class RecommendationController
 				OR EXISTS (SELECT 1 FROM in_playlist JOIN playlist ON playlist.playlistID = in_playlist.playlistID
 					WHERE playlist.creatorID = ? AND in_playlist.addDate > ?)",
 				[$userID, $updatedAt, $userID, $updatedAt, $userID, $updatedAt]) !== null;
-	}
-
-	/**
-	 * The weight of every song in the user's history (positive: they like it, negative: they don't), the most
-	 * important ones first.
-	 * @return array{0: array<string, float>, 1: array<string, float>} positive and negative seeds, songID => weight
-	 */
-	private static function seeds(string $userID, string $now): array
-	{
-		// Ages in days. Plays fade over a month, but keep a little long-term weight. Liked songs count like a few
-		// plays, songs in own playlists like one. Skips fade over a month.
-		$age = fn(string $column) => "(EXTRACT(EPOCH FROM (?::timestamp - $column)) / 86400.0)";
-		$rows = Database::fetchAll("
-			SELECT songID, SUM(weight) AS weight FROM (
-				SELECT songID, EXP(-{$age('playedDate')} / 30.0) + 0.25 * EXP(-{$age('playedDate')} / 365.0) AS weight
-				FROM plays WHERE userID = ?
-				UNION ALL
-				SELECT in_playlist.songID, (CASE WHEN playlist.kind = ? THEN 3.0 ELSE 1.0 END) * (0.5 + 0.5 * EXP(-{$age('in_playlist.addDate')} / 180.0))
-				FROM in_playlist JOIN playlist ON playlist.playlistID = in_playlist.playlistID
-				WHERE playlist.creatorID = ?
-				UNION ALL
-				SELECT songID, -0.6 * EXP(-{$age('skippedAt')} / 30.0) FROM skips WHERE userID = ?
-				UNION ALL
-				SELECT songID, -5.0 FROM not_interested WHERE userID = ? AND songID IS NOT NULL
-			) signals
-			GROUP BY songID",
-			[$now, $now, $userID, PlaylistController::KIND_LIKES, $now, $userID, $now, $userID, $userID]);
-
-		$positive = [];
-		$negative = [];
-		foreach ($rows as $row) {
-			$weight = (float)$row["weight"];
-			// A song in heavy rotation must not drown out everything else
-			if ($weight > 0.01) $positive[(string)$row["songID"]] = log(1 + $weight);
-			elseif ($weight < -0.01) $negative[(string)$row["songID"]] = $weight;
-		}
-		arsort($positive);
-		asort($negative);
-		return [array_slice($positive, 0, self::POSITIVE_SEEDS, true), array_slice($negative, 0, self::NEGATIVE_SEEDS, true)];
 	}
 
 	/** @return array<string, float> songID => taste score 0..1, empty without any history */
@@ -182,7 +172,60 @@ final class RecommendationController
 		return $scores;
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- song pool
+	/**
+	 * The weight of every song in the user's history (positive: they like it, negative: they don't), the most
+	 * important ones first.
+	 * @return array{0: array<string, float>, 1: array<string, float>} positive and negative seeds, songID => weight
+	 */
+	private static function seeds(string $userID, string $now): array
+	{
+		// Ages in days. Plays fade over a month, but keep a little long-term weight. Liked songs count like a few
+		// plays, songs in own playlists like one. Skips fade over a month.
+		$age = fn(string $column) => "(EXTRACT(EPOCH FROM (?::timestamp - $column)) / 86400.0)";
+		$rows = Database::fetchAll("
+			SELECT songID, SUM(weight) AS weight FROM (
+				SELECT songID, EXP(-{$age('playedDate')} / 30.0) + 0.25 * EXP(-{$age('playedDate')} / 365.0) AS weight
+				FROM plays WHERE userID = ?
+				UNION ALL
+				SELECT in_playlist.songID, (CASE WHEN playlist.kind = ? THEN 3.0 ELSE 1.0 END) * (0.5 + 0.5 * EXP(-{$age('in_playlist.addDate')} / 180.0))
+				FROM in_playlist JOIN playlist ON playlist.playlistID = in_playlist.playlistID
+				WHERE playlist.creatorID = ?
+				UNION ALL
+				SELECT songID, -0.6 * EXP(-{$age('skippedAt')} / 30.0) FROM skips WHERE userID = ?
+				UNION ALL
+				SELECT songID, -5.0 FROM not_interested WHERE userID = ? AND songID IS NOT NULL
+			) signals
+			GROUP BY songID",
+			[$now, $now, $userID, PlaylistController::KIND_LIKES, $now, $userID, $now, $userID, $userID]);
+
+		$positive = [];
+		$negative = [];
+		foreach ($rows as $row) {
+			$weight = (float)$row["weight"];
+			// A song in heavy rotation must not drown out everything else
+			if ($weight > 0.01) $positive[(string)$row["songID"]] = log(1 + $weight);
+			elseif ($weight < -0.01) $negative[(string)$row["songID"]] = $weight;
+		}
+		arsort($positive);
+		asort($negative);
+		return [array_slice($positive, 0, self::POSITIVE_SEEDS, true), array_slice($negative, 0, self::NEGATIVE_SEEDS, true)];
+	}
+
+	// ---------------------------------------------------------------------------------------------------------- ranking
+
+	/** PostgreSQL array literal of IDs (IDs only contain [0-9a-z], so nothing needs quoting). */
+	private static function textArray(array $ids): string
+	{
+		return "{" . implode(",", array_map(fn($id) => preg_replace('/[^0-9a-z]/', '', (string)$id), $ids)) . "}";
+	}
+
+	/** @param float[] $values */
+	private static function realArray(array $values): string
+	{
+		return "{" . implode(",", array_map(fn($value) => sprintf("%.6F", $value), $values)) . "}";
+	}
+
+	// ---------------------------------------------------------------------------------------------------------- discover ("For you")
 
 	/**
 	 * Every song that may be recommended to the user (has audio, not "not interested"), with what is needed to rank it.
@@ -245,7 +288,12 @@ final class RecommendationController
 		return max(0.02, 1 - exp(-$days / $recovery));
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- ranking
+	/** @param string[] $ids */
+	private static function page(array $ids, ?int $limit, ?int $offset): array
+	{
+		if ($limit === null) return $ids;
+		return array_slice($ids, max(0, $offset ?? 0), max(0, $limit));
+	}
 
 	/**
 	 * Orders items by score with some randomness (Gumbel-max sampling on log(score)). With the same $seed the order is
@@ -277,71 +325,6 @@ final class RecommendationController
 	}
 
 	/**
-	 * The first $count of the ranked songs, preferably with at most $perArtist songs of each (main) artist. In a small
-	 * library there may not be enough artists for that, then the best of the remaining songs fill up the list.
-	 * Afterwards the songs are spread, so no artist comes twice in a row where that can be avoided.
-	 * @param string[] $ranked
-	 * @param ?string $previousArtist artist of the song played before the list (radio)
-	 * @return string[]
-	 */
-	private static function pick(array $ranked, array $pool, int $count, int $perArtist, ?string $previousArtist = null): array
-	{
-		$picked = [];
-		$skipped = [];
-		$artists = [];
-		foreach ($ranked as $id) {
-			if (count($picked) >= $count) break;
-			$artist = $pool[$id]["artistID"] ?? null;
-			if ($artist !== null && ($artists[$artist] ?? 0) >= $perArtist) {
-				$skipped[] = $id;
-				continue;
-			}
-			$picked[] = $id;
-			if ($artist !== null) $artists[$artist] = ($artists[$artist] ?? 0) + 1;
-		}
-		if (count($picked) < $count) $picked = array_merge($picked, array_slice($skipped, 0, $count - count($picked)));
-
-		// Greedy: the best remaining song whose artist differs from the one before (looking a few songs ahead)
-		$spread = [];
-		$previous = $previousArtist;
-		while ($picked !== []) {
-			$index = 0;
-			foreach (array_slice($picked, 0, 6) as $i => $id) {
-				$artist = $pool[$id]["artistID"] ?? null;
-				if ($artist === null || $artist !== $previous) {
-					$index = $i;
-					break;
-				}
-			}
-			$id = array_splice($picked, $index, 1)[0];
-			$spread[] = $id;
-			$previous = $pool[$id]["artistID"] ?? null;
-		}
-		return $spread;
-	}
-
-	// ---------------------------------------------------------------------------------------------------------- discover ("For you")
-
-	/**
-	 * Songs for the discover page: ones that fit the user's taste and that they never heard, or not for a long time
-	 * or only rarely. $seed keeps the order the same across the pages of the list.
-	 * @return Song[]
-	 */
-	public static function forYouSongs(string $userID, string $seed, ?int $limit, ?int $offset): array
-	{
-		self::taste($userID);
-		$pool = self::pool($userID);
-		$now = time();
-		$scores = [];
-		$groups = [];
-		foreach ($pool as $id => $song) {
-			$scores[$id] = $song["taste"] * self::freshness($song["playCount"], $song["lastPlayed"], $now);
-			$groups[$id] = $song["artistID"];
-		}
-		return SongController::hydrate(self::page(self::rank($scores, $seed, self::TEMPERATURE, $groups), $limit, $offset));
-	}
-
-	/**
 	 * @param bool $includeSingles false: only albums (the home page, like the random albums without recommendations)
 	 * @return Album[] albums whose songs fit the user's taste and that they didn't play recently
 	 */
@@ -353,26 +336,6 @@ final class RecommendationController
 			WHERE album.isSingle = FALSE"));
 		$ids = self::rankGroups($userID, $seed, $rows, self::artistGroups("releases_album", "albumID"));
 		return AlbumController::hydrate(self::page($ids, $limit, $offset));
-	}
-
-	/** @return Artist[] */
-	public static function forYouArtists(string $userID, string $seed, ?int $limit, ?int $offset): array
-	{
-		$rows = Database::fetchAll("SELECT artistID AS groupID, songID FROM releases_song");
-		$excluded = Database::fetchIDs("SELECT artistID FROM not_interested WHERE userID = ? AND artistID IS NOT NULL", [$userID]);
-		$ids = array_values(array_diff(self::rankGroups($userID, $seed, $rows), $excluded));
-		return ArtistController::hydrate(self::page($ids, $limit, $offset));
-	}
-
-	/** @return Playlist[] the playlists the user can see, except Liked Music */
-	public static function forYouPlaylists(string $userID, string $seed, ?int $limit, ?int $offset): array
-	{
-		$rows = Database::fetchAll("
-			SELECT in_playlist.playlistID AS groupID, in_playlist.songID FROM in_playlist
-			JOIN playlist ON playlist.playlistID = in_playlist.playlistID
-			WHERE playlist.kind <> ? AND (playlist.isPublic = TRUE OR playlist.creatorID = ?)",
-			[PlaylistController::KIND_LIKES, $userID]);
-		return PlaylistController::hydrate(self::page(self::rankGroups($userID, $seed, $rows), $limit, $offset));
 	}
 
 	/**
@@ -412,6 +375,8 @@ final class RecommendationController
 		return self::rank($scores, $seed, self::TEMPERATURE, $groups);
 	}
 
+	// ---------------------------------------------------------------------------------------------------------- quick picks
+
 	/** @return array<string, string> albumID => main artistID, for rank() */
 	private static function artistGroups(string $table, string $column): array
 	{
@@ -422,17 +387,27 @@ final class RecommendationController
 		return $groups;
 	}
 
-	/** @param string[] $ids */
-	private static function page(array $ids, ?int $limit, ?int $offset): array
+	/** @return Artist[] */
+	public static function forYouArtists(string $userID, string $seed, ?int $limit, ?int $offset): array
 	{
-		if ($limit === null) return $ids;
-		return array_slice($ids, max(0, $offset ?? 0), max(0, $limit));
+		$rows = Database::fetchAll("SELECT artistID AS groupID, songID FROM releases_song");
+		$excluded = Database::fetchIDs("SELECT artistID FROM not_interested WHERE userID = ? AND artistID IS NOT NULL", [$userID]);
+		$ids = array_values(array_diff(self::rankGroups($userID, $seed, $rows), $excluded));
+		return ArtistController::hydrate(self::page($ids, $limit, $offset));
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- quick picks
+	// ---------------------------------------------------------------------------------------------------------- mixes
 
-	/** Songs among the quick picks that the user hasn't heard yet (of artists they listen to right now). */
-	private const int QUICK_PICKS_NEW = 2;
+	/** @return Playlist[] the playlists the user can see, except Liked Music */
+	public static function forYouPlaylists(string $userID, string $seed, ?int $limit, ?int $offset): array
+	{
+		$rows = Database::fetchAll("
+			SELECT in_playlist.playlistID AS groupID, in_playlist.songID FROM in_playlist
+			JOIN playlist ON playlist.playlistID = in_playlist.playlistID
+			WHERE playlist.kind <> ? AND (playlist.isPublic = TRUE OR playlist.creatorID = ?)",
+			[PlaylistController::KIND_LIKES, $userID]);
+		return PlaylistController::hydrate(self::page(self::rankGroups($userID, $seed, $rows), $limit, $offset));
+	}
 
 	/**
 	 * The songs of the home page, like YouTube Music's quick picks: what the user listens to right now. Mostly songs
@@ -484,14 +459,49 @@ final class RecommendationController
 		return SongController::hydrate(self::pick($shuffled, $pool, $limit, PHP_INT_MAX));
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- mixes
+	/**
+	 * The first $count of the ranked songs, preferably with at most $perArtist songs of each (main) artist. In a small
+	 * library there may not be enough artists for that, then the best of the remaining songs fill up the list.
+	 * Afterwards the songs are spread, so no artist comes twice in a row where that can be avoided.
+	 * @param string[] $ranked
+	 * @param ?string $previousArtist artist of the song played before the list (radio)
+	 * @return string[]
+	 */
+	private static function pick(array $ranked, array $pool, int $count, int $perArtist, ?string $previousArtist = null): array
+	{
+		$picked = [];
+		$skipped = [];
+		$artists = [];
+		foreach ($ranked as $id) {
+			if (count($picked) >= $count) break;
+			$artist = $pool[$id]["artistID"] ?? null;
+			if ($artist !== null && ($artists[$artist] ?? 0) >= $perArtist) {
+				$skipped[] = $id;
+				continue;
+			}
+			$picked[] = $id;
+			if ($artist !== null) $artists[$artist] = ($artists[$artist] ?? 0) + 1;
+		}
+		if (count($picked) < $count) $picked = array_merge($picked, array_slice($skipped, 0, $count - count($picked)));
 
-	/** The fixed mixes: key => [title, subtitle]. There is also one per style cluster ("style-<clusterID>"). */
-	private const array MIXES = [
-		"supermix" => ["My Supermix", "Everything you like, old and new"],
-		"discover" => ["Discover Mix", "Songs you haven't heard yet"],
-		"replay" => ["Replay Mix", "Your most played songs"],
-	];
+		// Greedy: the best remaining song whose artist differs from the one before (looking a few songs ahead)
+		$spread = [];
+		$previous = $previousArtist;
+		while ($picked !== []) {
+			$index = 0;
+			foreach (array_slice($picked, 0, 6) as $i => $id) {
+				$artist = $pool[$id]["artistID"] ?? null;
+				if ($artist === null || $artist !== $previous) {
+					$index = $i;
+					break;
+				}
+			}
+			$id = array_splice($picked, $index, 1)[0];
+			$spread[] = $id;
+			$previous = $pool[$id]["artistID"] ?? null;
+		}
+		return $spread;
+	}
 
 	/**
 	 * The mixes of the home page (without their songs, see mix()): the fixed ones and one per sound (style cluster)
@@ -525,26 +535,17 @@ final class RecommendationController
 	}
 
 	/**
-	 * The songs of a mix (see mixes()), in an order where each song sounds a bit like the one before. Different on
-	 * every call. Null if the mix doesn't exist (anymore, the style clusters are rebuilt after uploads).
-	 * @return ?array{key: string, title: string, songs: Song[]}
+	 * How much the user listens to each style cluster (recent plays count most). Songs without cluster are -1.
+	 * @return array<int, float> clusterID => affinity > 0
 	 */
-	public static function mix(string $userID, string $key): ?array
+	private static function clusterAffinity(array $pool): array
 	{
-		if (isset(self::MIXES[$key])) {
-			$title = self::MIXES[$key][0];
-		} elseif (preg_match('/^style-(\d+)$/', $key, $match)) {
-			$name = Database::fetchOne("SELECT name FROM style_cluster WHERE clusterID = ?", [(int)$match[1]])["name"] ?? null;
-			if ($name === null) return null;
-			$title = "$name Mix";
-		} else {
-			return null;
+		$affinity = [];
+		foreach ($pool as $song) {
+			$cluster = $song["clusterID"] ?? -1;
+			$affinity[$cluster] = ($affinity[$cluster] ?? 0) + $song["recent"] + 0.1 * $song["playCount"] + 0.01 * $song["taste"];
 		}
-
-		self::taste($userID);
-		$pool = self::pool($userID);
-		$songIDs = self::pick(self::rank(self::mixScores($key, $pool, time()), randomHex(8)), $pool, self::MIX_SIZE, 3);
-		return ["key" => $key, "title" => $title, "songs" => SongController::hydrate(self::flowOrder($songIDs))];
+		return $affinity;
 	}
 
 	/**
@@ -594,6 +595,31 @@ final class RecommendationController
 	}
 
 	/**
+	 * The songs of a mix (see mixes()), in an order where each song sounds a bit like the one before. Different on
+	 * every call. Null if the mix doesn't exist (anymore, the style clusters are rebuilt after uploads).
+	 * @return ?array{key: string, title: string, songs: Song[]}
+	 */
+	public static function mix(string $userID, string $key): ?array
+	{
+		if (isset(self::MIXES[$key])) {
+			$title = self::MIXES[$key][0];
+		} elseif (preg_match('/^style-(\d+)$/', $key, $match)) {
+			$name = Database::fetchOne("SELECT name FROM style_cluster WHERE clusterID = ?", [(int)$match[1]])["name"] ?? null;
+			if ($name === null) return null;
+			$title = "$name Mix";
+		} else {
+			return null;
+		}
+
+		self::taste($userID);
+		$pool = self::pool($userID);
+		$songIDs = self::pick(self::rank(self::mixScores($key, $pool, time()), randomHex(8)), $pool, self::MIX_SIZE, 3);
+		return ["key" => $key, "title" => $title, "songs" => SongController::hydrate(self::flowOrder($songIDs))];
+	}
+
+	// ---------------------------------------------------------------------------------------------------------- radio
+
+	/**
 	 * Orders songs so each one sounds like the one before (greedy nearest neighbor, starting with the first song).
 	 * Songs without embedding keep their place at the end.
 	 * @param string[] $songIDs
@@ -639,21 +665,7 @@ final class RecommendationController
 		return $distance;
 	}
 
-	/**
-	 * How much the user listens to each style cluster (recent plays count most). Songs without cluster are -1.
-	 * @return array<int, float> clusterID => affinity > 0
-	 */
-	private static function clusterAffinity(array $pool): array
-	{
-		$affinity = [];
-		foreach ($pool as $song) {
-			$cluster = $song["clusterID"] ?? -1;
-			$affinity[$cluster] = ($affinity[$cluster] ?? 0) + $song["recent"] + 0.1 * $song["playCount"] + 0.01 * $song["taste"];
-		}
-		return $affinity;
-	}
-
-	// ---------------------------------------------------------------------------------------------------------- radio
+	// ---------------------------------------------------------------------------------------------------------- status
 
 	/**
 	 * Songs that continue from the given ones (autoplay when the queue ends, "Start radio"): they sound like the
@@ -730,7 +742,7 @@ final class RecommendationController
 		return "[" . implode(",", array_map(fn($value) => round($value / $norm, 6), $sum)) . "]";
 	}
 
-	// ---------------------------------------------------------------------------------------------------------- status
+	// ---------------------------------------------------------------------------------------------------------- helpers
 
 	/**
 	 * Progress of the analyzer, for the settings page.
@@ -763,19 +775,5 @@ final class RecommendationController
 	public static function enabledFor(string $userID): bool
 	{
 		return (bool)(Database::fetchOne("SELECT recommendationsEnabled FROM users WHERE userID = ?", [$userID])["recommendationsEnabled"] ?? false);
-	}
-
-	// ---------------------------------------------------------------------------------------------------------- helpers
-
-	/** PostgreSQL array literal of IDs (IDs only contain [0-9a-z], so nothing needs quoting). */
-	private static function textArray(array $ids): string
-	{
-		return "{" . implode(",", array_map(fn($id) => preg_replace('/[^0-9a-z]/', '', (string)$id), $ids)) . "}";
-	}
-
-	/** @param float[] $values */
-	private static function realArray(array $values): string
-	{
-		return "{" . implode(",", array_map(fn($value) => sprintf("%.6F", $value), $values)) . "}";
 	}
 }

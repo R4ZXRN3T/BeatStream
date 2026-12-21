@@ -21,15 +21,16 @@ class ApiException extends RuntimeException
  */
 final class Api
 {
+	/** sortBy value of the list endpoints that orders by the user's taste, see forYou(). */
+	public const string FOR_YOU = 'forYou';
 	/** Route parameters, e.g. ['id' => 'ab3xz9k'] for /songs/{id}. IDs are lowercased by the router. */
 	public static array $params = [];
 	/** Parsed request body for JSON and (non-POST) form-encoded requests. */
 	public static ?array $body = null;
 
+	// ---------------------------------------------------------------- responses
 	/** @var array|false|null cached auth context, false = not logged in, null = not resolved yet */
 	private static array|false|null $auth = null;
-
-	// ---------------------------------------------------------------- responses
 
 	public static function success(string $message, int $status = 200, array $extra = []): never
 	{
@@ -123,12 +124,12 @@ final class Api
 		exit();
 	}
 
+	// ---------------------------------------------------------------- authentication
+
 	public static function error(string $message, int $status = 400): never
 	{
 		throw new ApiException($message, $status);
 	}
-
-	// ---------------------------------------------------------------- authentication
 
 	public static function requireAdmin(): array
 	{
@@ -228,6 +229,8 @@ final class Api
 		session_write_close();
 	}
 
+	// ---------------------------------------------------------------- input
+
 	/**
 	 * Admins may act for any artist, everyone else only for releases they are credited on.
 	 * @param string[] $artistIDs
@@ -240,8 +243,6 @@ final class Api
 			self::error("You can only create releases you are credited on", 403);
 		}
 	}
-
-	// ---------------------------------------------------------------- input
 
 	/** Route parameter, e.g. Api::param('id') for /songs/{id}. */
 	public static function param(string $name = 'id'): string
@@ -451,8 +452,17 @@ final class Api
 		return ["sortBy" => $sortBy, "sortOrder" => $sortOrder, "limit" => $limit, "offset" => $offset];
 	}
 
-	/** sortBy value of the list endpoints that orders by the user's taste, see forYou(). */
-	public const string FOR_YOU = 'forYou';
+	public static function int(string $key, bool $required = false): ?int
+	{
+		$value = self::input($key);
+		if ($value === null || $value === '') {
+			if ($required) self::error("Missing required parameter: $key");
+			return null;
+		}
+		$int = filter_var($value, FILTER_VALIDATE_INT);
+		if ($int === false) self::error("Parameter '$key' must be an integer");
+		return $int;
+	}
 
 	/**
 	 * For list endpoints with sortBy=forYou (the discover pages): the arguments of RecommendationController's
@@ -472,18 +482,6 @@ final class Api
 		$seed = self::string('seed') ?? date('Y-m-d');
 		if (strlen($seed) > 64) self::error("seed must not be longer than 64 characters");
 		return [$auth["userID"], $seed, $limit, $offset];
-	}
-
-	public static function int(string $key, bool $required = false): ?int
-	{
-		$value = self::input($key);
-		if ($value === null || $value === '') {
-			if ($required) self::error("Missing required parameter: $key");
-			return null;
-		}
-		$int = filter_var($value, FILTER_VALIDATE_INT);
-		if ($int === false) self::error("Parameter '$key' must be an integer");
-		return $int;
 	}
 
 	/** Positive limit for random endpoints, capped to keep queries cheap. */
