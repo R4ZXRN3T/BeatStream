@@ -65,7 +65,8 @@ All list, search and `.../songs` / `.../albums` endpoints accept:
 `GET /songs`, `/albums`, `/artists` and `/playlists` also accept `sortBy=forYou` (the discover pages): what fits the
 caller's taste and was not played recently or often comes first, with a random part. `seed` (any string, at most 64
 characters) keeps that order the same across pages, send the same value for every page of a list. If the caller
-turned the recommendations off, the resource's default order is used. See [Recommendations](#recommendations).
+turned the recommendations off, the resource's default order is used. With `sortBy=forYou`, `/albums` also accepts
+`includeSingles=false` to leave out singles. See [Recommendations](#recommendations).
 
 ## Data models
 
@@ -425,7 +426,8 @@ The `not-interested` endpoints accept `userID` (admins only) to manage another u
 
 Mixes: `supermix`, `discover` (songs the user hasn't heard), `replay` (most played) and `style-<clusterID>` (one per
 sound the user listens to). Their songs are loaded with `/recommendations/mix?key=...` and differ on every call. The
-home page shows albums with `sortBy=forYou` and a random `seed`, so they change on every visit.
+home page shows albums (no singles) with `sortBy=forYou`, `includeSingles=false` and a random `seed`, so they change on
+every visit.
 
 Quick picks (like YouTube Music's) reflect what the user listens to right now: mostly songs they played recently or
 older ones of the artists they currently listen to, plus 2 unheard songs of those artists. The song that just played

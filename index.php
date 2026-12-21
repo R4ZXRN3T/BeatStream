@@ -183,7 +183,8 @@
 			'album',
 			recommended ? 'albums' : 'albums/random',
 			{
-				params: recommended ? {sortBy: 'forYou', seed: Math.random().toString(36).slice(2, 12), limit: 3} : {},
+				// Albums only, like albums/random
+				params: recommended ? {sortBy: 'forYou', seed: Math.random().toString(36).slice(2, 12), limit: 3, includeSingles: false} : {},
 				containerId: 'homepage-album-list',
 				containerClass: 'col-12',
 				emptyMessage: 'No recommended albums available.'

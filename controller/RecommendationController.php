@@ -341,10 +341,16 @@ final class RecommendationController
 		return SongController::hydrate(self::page(self::rank($scores, $seed, self::TEMPERATURE, $groups), $limit, $offset));
 	}
 
-	/** @return Album[] albums whose songs fit the user's taste and that they didn't play recently */
-	public static function forYouAlbums(string $userID, string $seed, ?int $limit, ?int $offset): array
+	/**
+	 * @param bool $includeSingles false: only albums (the home page, like the random albums without recommendations)
+	 * @return Album[] albums whose songs fit the user's taste and that they didn't play recently
+	 */
+	public static function forYouAlbums(string $userID, string $seed, ?int $limit, ?int $offset, bool $includeSingles = true): array
 	{
-		$rows = Database::fetchAll("SELECT albumID AS groupID, songID FROM in_album");
+		$rows = Database::fetchAll("
+			SELECT in_album.albumID AS groupID, in_album.songID FROM in_album
+			JOIN album ON album.albumID = in_album.albumID" . ($includeSingles ? "" : "
+			WHERE album.isSingle = FALSE"));
 		$ids = self::rankGroups($userID, $seed, $rows, self::artistGroups("releases_album", "albumID"));
 		return AlbumController::hydrate(self::page($ids, $limit, $offset));
 	}
