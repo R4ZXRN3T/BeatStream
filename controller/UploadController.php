@@ -69,7 +69,7 @@ final class UploadController
 			file_put_contents("$directory/meta.json", json_encode($meta, JSON_THROW_ON_ERROR), LOCK_EX);
 		} catch (Throwable $e) {
 			self::deleteDirectory($directory);
-			throw new RuntimeException($e);
+			throw $e;
 		}
 
 		return ['uploadID' => $uploadID, 'chunkSize' => $chunkSize, 'chunks' => self::chunkCount($meta)];

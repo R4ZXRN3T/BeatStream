@@ -2,7 +2,7 @@
 Api::requireAdmin();
 
 $name = Api::string('name', true);
-$description = Api::string('description');
+$description = Api::text('description');
 $imageFile = Api::file('image');
 $imageID = Api::id('imageID');
 

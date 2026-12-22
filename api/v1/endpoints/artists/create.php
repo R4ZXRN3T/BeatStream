@@ -3,7 +3,7 @@ $auth = Api::requireAccess();
 
 $name = Api::string('name', true);
 $userID = Api::id('userID') ?? $auth["userID"];
-$description = Api::string('description');
+$description = Api::text('description');
 $activeSince = Api::date('activeSince');
 $imageFile = Api::file('image');
 $imageID = Api::id('imageID');
@@ -18,6 +18,9 @@ $saved = false;
 try {
 	$artistID = ArtistController::insertArtist(new Artist(0, $name, $activeSince, null, $imageID, $userID), $description);
 	$saved = true;
+} catch (InvalidArgumentException $e) {
+	if (str_contains($e->getMessage(), "already has an artist profile")) Api::error($e->getMessage(), 409);
+	throw $e;
 } finally {
 	if (!$saved && $imageFile !== null) ImageController::deleteIfUnused($imageID);
 }

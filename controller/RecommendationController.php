@@ -42,7 +42,7 @@ final class RecommendationController
 	// ---------------------------------------------------------------------------------------------------------- taste
 	/** Songs among the quick picks that the user hasn't heard yet (of artists they listen to right now). */
 	private const int QUICK_PICKS_NEW = 2;
-	/** The fixed mixes: key => [title, subtitle]. There is also one per style cluster ("style-<clusterID>"). */
+	/** The fixed mixes: key => [title, subtitle]. There is also one per style cluster, see styleMixKey(). */
 	private const array MIXES = [
 		"supermix" => ["My Supermix", "Everything you like, old and new"],
 		"discover" => ["Discover Mix", "Songs you haven't heard yet"],
@@ -340,7 +340,7 @@ final class RecommendationController
 
 	/**
 	 * Ranks albums/artists/playlists by their songs: the taste of the best fitting songs and the average, times how
-	 * fresh the group is for the user. Groups without any song come last.
+	 * fresh the group is for the user. Groups without any recommendable song are left out.
 	 * @param array<array{groupID: string, songID: string}> $rows
 	 * @param ?array<string, ?string> $groups id => main artist, see rank()
 	 * @return string[]
@@ -518,7 +518,7 @@ final class RecommendationController
 		$affinity = self::clusterAffinity($pool);
 		usort($clusters, fn($a, $b) => ($affinity[(int)$b["clusterID"]] ?? 0) <=> ($affinity[(int)$a["clusterID"]] ?? 0));
 		$candidates = self::MIXES;
-		foreach (array_slice($clusters, 0, 6) as $cluster) $candidates["style-{$cluster['clusterID']}"] = [$cluster["name"] . " Mix", null];
+		foreach (array_slice($clusters, 0, 6) as $cluster) $candidates[self::styleMixKey((int)$cluster["clusterID"], $cluster["name"])] = [$cluster["name"] . " Mix", null];
 
 		$now = time();
 		$mixes = [];
@@ -549,13 +549,22 @@ final class RecommendationController
 	}
 
 	/**
+	 * Key of the mix of a style cluster: "style-<clusterID>-<hash of the name>". The analyzer rebuilds the clusters
+	 * after uploads and reuses their IDs, so a key of an older home page then doesn't load another sound's songs.
+	 */
+	private static function styleMixKey(int $clusterID, string $name): string
+	{
+		return "style-$clusterID-" . hash('crc32b', $name);
+	}
+
+	/**
 	 * The songs of a mix with their score (only the songs that belong in it).
-	 * @param string $key a key of MIXES or "style-<clusterID>"
+	 * @param string $key a key of MIXES or of a style mix, see styleMixKey()
 	 * @return array<string, float>
 	 */
 	private static function mixScores(string $key, array $pool, int $now): array
 	{
-		$clusterID = str_starts_with($key, "style-") ? (int)substr($key, 6) : null;
+		$clusterID = preg_match('/^style-(\d+)-/', $key, $match) ? (int)$match[1] : null;
 		$scores = [];
 		foreach ($pool as $id => $song) {
 			$freshness = self::freshness($song["playCount"], $song["lastPlayed"], $now);
@@ -603,9 +612,10 @@ final class RecommendationController
 	{
 		if (isset(self::MIXES[$key])) {
 			$title = self::MIXES[$key][0];
-		} elseif (preg_match('/^style-(\d+)$/', $key, $match)) {
+		} elseif (preg_match('/^style-(\d+)-[0-9a-f]{8}$/', $key, $match)) {
 			$name = Database::fetchOne("SELECT name FROM style_cluster WHERE clusterID = ?", [(int)$match[1]])["name"] ?? null;
-			if ($name === null) return null;
+			// The cluster IDs are reused when the clusters are rebuilt, the name tells whether it still is the same sound
+			if ($name === null || self::styleMixKey((int)$match[1], $name) !== $key) return null;
 			$title = "$name Mix";
 		} else {
 			return null;

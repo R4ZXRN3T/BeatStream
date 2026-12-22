@@ -272,16 +272,43 @@ final class Api
 	}
 
 	/**
+	 * Multi-line text (lyrics, descriptions), see normalizeText(). Null if missing or blank.
+	 */
+	public static function text(string $key, bool $required = false): ?string
+	{
+		$value = self::input($key);
+		if (is_array($value)) self::error("Parameter '$key' must be a string");
+		$value = $value === null ? null : self::normalizeText((string)$value);
+		if ($value === null && $required) self::error("Missing required parameter: $key");
+		return $value;
+	}
+
+	public static function input(string $key, mixed $default = null): mixed
+	{
+		return self::$body[$key] ?? $_POST[$key] ?? $_GET[$key] ?? $default;
+	}
+
+	/**
+	 * Unifies line breaks to \n and removes whitespace at the end of every line and before/after the whole text.
+	 * Everything else (indentation, empty lines between verses, LRC timestamps) stays as sent. Null if nothing is left.
+	 */
+	public static function normalizeText(string $text): ?string
+	{
+		$text = str_replace(["\r\n", "\r"], "\n", $text);
+		$text = trim(preg_replace('/\h+$/mu', '', $text) ?? $text);
+		return $text === '' ? null : $text;
+	}
+
+	/**
 	 * Optional text field of an update endpoint: $current if the parameter wasn't sent, null if it was sent empty.
-	 * Unlike string(), the text is not trimmed (lyrics and descriptions are stored as sent).
+	 * Normalized like text().
 	 */
 	public static function optionalText(string $key, ?string $current): ?string
 	{
 		if (!self::has($key)) return $current;
 		$value = self::input($key);
 		if (is_array($value)) self::error("Parameter '$key' must be a string");
-		$value = (string)$value;
-		return trim($value) === '' ? null : $value;
+		return self::normalizeText((string)$value);
 	}
 
 	/**
@@ -292,11 +319,6 @@ final class Api
 	public static function has(string $key): bool
 	{
 		return self::input($key) !== null;
-	}
-
-	public static function input(string $key, mixed $default = null): mixed
-	{
-		return self::$body[$key] ?? $_POST[$key] ?? $_GET[$key] ?? $default;
 	}
 
 	/**
@@ -432,11 +454,14 @@ final class Api
 	 * @param class-string<BaseController> $controller
 	 * @return array{sortBy: ?string, sortOrder: string, limit: ?int, offset: ?int}
 	 */
-	public static function listOptions(string $controller, ?string $defaultSort = null, string $defaultOrder = "ASC"): array
+	public static function listOptions(string $controller, ?string $defaultSort = null, string $defaultOrder = "ASC", bool $allowForYou = false): array
 	{
 		$sortBy = self::string('sortBy') ?? $defaultSort;
-		// Handled by forYou(). Gets here if the user turned the recommendations off: the default order instead.
-		if ($sortBy !== null && strcasecmp($sortBy, self::FOR_YOU) === 0) $sortBy = $defaultSort;
+		if ($sortBy !== null && strcasecmp($sortBy, self::FOR_YOU) === 0) {
+			if (!$allowForYou) self::error("sortBy=" . self::FOR_YOU . " is only supported by the lists of songs, albums, artists and playlists");
+			// Handled by forYou(). Gets here if the user turned the recommendations off: the default order instead.
+			$sortBy = $defaultSort;
+		}
 		if ($sortBy !== null && !$controller::isValidSort($sortBy)) {
 			self::error("Invalid sortBy parameter. Allowed: " . implode(", ", array_keys($controller::SORT_COLUMNS)));
 		}

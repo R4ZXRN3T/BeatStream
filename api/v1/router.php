@@ -99,14 +99,15 @@ class Router
 		} catch (InvalidArgumentException $e) {
 			$this->error($e->getMessage(), 400);
 		} catch (PDOException $e) {
-			match ((string)($e->errorInfo[0] ?? $e->getCode())) {
-				'23505' => $this->error('Duplicate entry: ' . $e->getMessage(), 409),
-				'23503' => $this->error('Foreign key constraint failed: ' . $e->getMessage(), 409),
-				'23514' => $this->error('Check constraint failed: ' . $e->getMessage(), 400),
-				default => $this->error('Database error: ' . $e->getMessage(), 500),
+			[$status, $message] = match ((string)($e->errorInfo[0] ?? $e->getCode())) {
+				'23505' => [409, 'Duplicate entry'],
+				'23503' => [409, 'Foreign key constraint failed'],
+				'23514' => [400, 'Check constraint failed'],
+				default => [500, 'Database error'],
 			};
+			$this->unexpectedError($message, $status, $e);
 		} catch (Throwable $e) {
-			$this->error('Internal server error: ' . $e->getMessage(), 500);
+			$this->unexpectedError('Internal server error', 500, $e);
 		}
 	}
 
@@ -166,5 +167,19 @@ class Router
 		http_response_code($status);
 		header('Content-Type: application/json; charset=utf-8');
 		echo json_encode(['success' => false, 'error' => $message], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	}
+
+	/**
+	 * Error response for an exception that wasn't meant for the client (database errors, bugs). The exception with its
+	 * stack trace goes to the PHP error log (docker logs) under a short reference, which the response contains as well.
+	 * The exception's message is only sent with display_errors on (development, docker/php/php.dev.ini): in production
+	 * it could reveal queries, table names or file paths.
+	 */
+	private function unexpectedError(string $message, int $status, Throwable $e): void
+	{
+		$reference = bin2hex(random_bytes(4));
+		error_log("BeatStream API error $reference (HTTP $status): $e");
+		$details = filter_var(ini_get('display_errors'), FILTER_VALIDATE_BOOLEAN) ? ': ' . $e->getMessage() : '';
+		$this->error("$message$details (reference $reference)", $status);
 	}
 }

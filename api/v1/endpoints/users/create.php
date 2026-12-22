@@ -10,6 +10,8 @@ $imageFile = Api::file('image');
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) Api::error("Invalid email address");
 if (!is_string($password) || $password === '') Api::error("Missing required parameter: password");
+if (UserController::usernameExists($username)) Api::error("Username already exists.", 409);
+if (UserController::emailExists($email)) Api::error("Email already exists.", 409);
 
 $imageID = $imageFile !== null ? ImageController::insertImage($imageFile) : null;
 

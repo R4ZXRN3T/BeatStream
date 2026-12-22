@@ -5,4 +5,4 @@ $auth = Api::requireAccess();
 if (($forYou = Api::forYou($auth)) !== null) Api::json(RecommendationController::forYouPlaylists(...$forYou));
 $includePrivate = Api::bool('includePrivate', false);
 if ($includePrivate && !$auth["isAdmin"]) Api::error("Only admins can list private playlists", 403);
-Api::json(PlaylistController::getVisibleList($auth["userID"], $includePrivate, ...Api::listOptions(PlaylistController::class)));
+Api::json(PlaylistController::getVisibleList($auth["userID"], $includePrivate, ...Api::listOptions(PlaylistController::class, allowForYou: true)));

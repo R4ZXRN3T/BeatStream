@@ -89,6 +89,7 @@ class ImageController
 			$written[] = $paths['thumbnail'];
 			self::vips(['thumbnail', $intermediate, $paths['thumbnail'] . '[Q=' . self::WEBP_QUALITY . ',keep=none]', (string)self::THUMBNAIL_SIZE, '--size', 'down']);
 			$written[] = $paths['jpeg'];
+			// The intermediate already is at most JPEG_MAX_SIZE (= LARGE_SIZE), so it is only converted
 			self::vips(['copy', $intermediate, $paths['jpeg'] . '[Q=' . self::JPEG_QUALITY . ',keep=none,background=255]']);
 
 			$pHash = self::differenceHash($intermediate, $hashFile);

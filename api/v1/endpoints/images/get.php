@@ -1,5 +1,5 @@
 <?php
-/** ?size=large (default, webp 640px) | thumbnail (webp 80px) | jpeg (max 1200px) | original (png, songs and albums only) */
+/** ?size=large (default, webp 640px) | thumbnail (webp 80px) | jpeg (max 640px) | original (png, songs and albums only) */
 Api::requireAccess();
 
 $size = ImageSize::tryFrom(strtolower(Api::string('size') ?? 'large'))
