@@ -12,11 +12,11 @@ docker compose up -d --build
 
 Then open <http://localhost:8080>. Four containers are started (see `compose.yaml`):
 
-| Service    | What                                                                                       |
-|------------|--------------------------------------------------------------------------------------------|
-| `nginx`    | Web server, `docker/nginx/dev.conf` (the `.htaccess` rules as nginx config)                |
-| `php`      | PHP-FPM (latest PHP) with pdo_pgsql, ffmpeg, libvips, Chromaprint, Composer and Xdebug     |
-| `postgres` | PostgreSQL with pgvector. The `php` container creates the tables when it starts (`database/migrate.php`) |
+| Service    | What                                                                                                                                                      |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `nginx`    | Web server, `docker/nginx/dev.conf` (the `.htaccess` rules as nginx config)                                                                               |
+| `php`      | PHP-FPM (latest PHP) with pdo_pgsql, ffmpeg, libvips, Chromaprint, Composer and Xdebug                                                                    |
+| `postgres` | PostgreSQL with pgvector. The `php` container creates the tables when it starts (`database/migrate.php`)                                                  |
 | `analyzer` | Audio analysis for the recommendations, see `docker/analyzer/README.md`. Its Python code is bind-mounted, `docker compose restart analyzer` after changes |
 
 Everything is bind-mounted, nothing has to be rebuilt while developing:
@@ -62,11 +62,10 @@ PhpStorm database tools.
 docker volume create beatstream_pgdata    # once
 ```
 
-and set `POSTGRES_DATA=pgdata` and `POSTGRES_CONTAINER_USER=0:0` in `.env` (the entrypoint then starts as root, sets
-up the volume and runs PostgreSQL as its own `postgres` user). The volume is declared `external`, so
-`docker compose down -v` does not
-delete it. It is still lost by `docker volume rm`, `docker system prune --volumes` or resetting/uninstalling Docker
-Desktop, so make backups.
+and set `POSTGRES_DATA=pgdata` in `.env` (the postgres entrypoint sets up the volume's permissions and runs PostgreSQL
+as its own `postgres` user). The volume is declared `external`, so `docker compose down -v` does not delete it. It is
+still lost by `docker volume rm`, `docker system prune --volumes` or resetting/uninstalling Docker Desktop, so make
+backups.
 
 ### Backups
 
@@ -201,7 +200,7 @@ Code changes need a new image, OPcache never rereads files.
 
 ## Manual installation
 
-- **PHP 8.2** or higher with **pdo_pgsql**, **zip** and **fileinfo** extensions
+- **PHP 8.5** or higher with **pdo_pgsql**, **zip** and **fileinfo** extensions
 - A web server like **Apache** (`.htaccess`) or **nginx** (`beatstream.nginx.conf`). `globals.php` has to be
   auto-prepended (`auto_prepend_file`).
 - **PostgreSQL** (17 or newer recommended). The connection is configured with the environment variables `DB_HOST`,

@@ -1,8 +1,11 @@
 # BeatStream API v1
 
-The API works on the schema in `random shit/tables2.sql` (database `beatstream2`) and uses the controllers in
-`../controller` and the objects in `objects/`. The previous API, its controllers and objects are archived in
-`legacy/` and are no longer loaded by anything.
+The routes are defined in `api/v1/routes.php`, every route has its own file in `api/v1/endpoints/`. The endpoints use
+the controllers in `controller/` and the objects in `objects/` (the JSON shape of each model). The database schema is
+built by the migrations in `database/migrations/`.
+
+See also [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md), [FRONTEND.md](FRONTEND.md) and
+[RECOMMENDATIONS.md](RECOMMENDATIONS.md).
 
 ## Conventions
 
@@ -12,28 +15,35 @@ The API works on the schema in `random shit/tables2.sql` (database `beatstream2`
   File names are never exposed.
 - **Dates** are `YYYY-MM-DD` strings, **durations** are integer milliseconds.
 - **Input** can be sent as `multipart/form-data`, `application/x-www-form-urlencoded`, JSON
-  (`Content-Type: application/json`) or query parameters (for GET). File uploads require multipart, or a
-  [chunked upload](#chunked-uploads) for large files.
-  PHP versions before 8.4 can't parse multipart bodies of `PATCH`/`PUT`/`DELETE` requests, so send those as `POST`
-  with the header `X-HTTP-Method-Override: PATCH` (or `PUT`/`DELETE`). The override is accepted on every PHP version.
+  (`Content-Type: application/json`) or query parameters (body values win). File uploads require multipart, or a
+  [chunked upload](#chunked-uploads) for large files. Clients that can only send `POST` can send `PATCH`, `PUT` and
+  `DELETE` requests as `POST` with the header `X-HTTP-Method-Override: PATCH` (or `PUT`/`DELETE`). `HEAD` is handled
+  like `GET`.
 - **IDs** are random strings of 7 lowercase alphanumeric characters (e.g. `"ab3xz9k"`). They are case-insensitive,
-  input in uppercase is accepted. Lists (`artistIDs`, `songIDs`) accept `ids[]=ab3xz9k&ids[]=qw7pl2m`, a JSON array
-  or `"ab3xz9k,qw7pl2m"`.
+  input in uppercase is accepted. A route parameter that is neither an ID nor `LM` gives 404. Lists (`artistIDs`,
+  `songIDs`) accept `ids[]=ab3xz9k&ids[]=qw7pl2m`, a JSON array or `"ab3xz9k,qw7pl2m"`.
   Booleans accept `true/false`, `1/0`, `yes/no`, `on/off`.
 - **Responses:** reads return the object / array directly. Writes return
-  `{"success": true, "message": "...", ...}` with the new IDs (e.g. `"songID"`).
-  Errors always return `{"success": false, "error": "..."}`.
+  `{"success": true, "message": "...", ...}` with the new IDs (e.g. `"songID"`), creating endpoints with status 201.
+  Errors always return `{"success": false, "error": "..."}`. Unexpected errors (database errors, bugs) only contain a
+  generic message and a reference, e.g. `"Internal server error (reference 1a2b3c4d)"`, whose details are in the
+  server log (`docker compose logs`, search for the reference). Development servers (`display_errors` on) add the
+  error message.
 
-| Status | Meaning                                                                |
-|--------|------------------------------------------------------------------------|
-| 400    | Missing or invalid parameter                                           |
-| 401    | Not logged in, or invalid/expired API key                              |
-| 403    | No access, not an admin, or not the owner of the resource              |
-| 404    | Resource or endpoint not found                                         |
-| 405    | Route exists, but not for this HTTP method                             |
-| 409    | Conflict (duplicate username/email, song already added)                |
-| 410    | The chunked upload in `<field>Upload` has expired                      |
-| 429    | Rate limit exceeded (release image), retry after `Retry-After` seconds |
+| Status | Meaning                                                                                          |
+|--------|--------------------------------------------------------------------------------------------------|
+| 400    | Missing or invalid parameter                                                                     |
+| 401    | Not logged in, or invalid/expired API key                                                        |
+| 403    | No access, not an admin, or not the owner of the resource                                        |
+| 404    | Resource or endpoint not found                                                                   |
+| 405    | Route exists, but not for this HTTP method (see the `Allow` header)                              |
+| 409    | Conflict (duplicate username/email, song already added, possible duplicate song, unknown listen) |
+| 410    | The chunked upload in `<field>Upload` has expired                                                |
+| 416    | `Range` header outside the file                                                                  |
+| 429    | Rate limit exceeded (release image, nginx), retry after `Retry-After` seconds                    |
+| 500    | Server error (e.g. a failed conversion or audio analysis)                                        |
+| 502    | ListenBrainz/Last.fm could not be reached                                                        |
+| 503    | Last.fm is not set up on this server                                                             |
 
 ## Authentication
 
@@ -42,31 +52,36 @@ Every endpoint except `/auth/login`, `/auth/signup` and `/auth/logout` requires 
 - a **session** created by `POST /auth/login`, or
 - an **API key**, sent as `X-API-Key: <key>` header, `Authorization: Bearer <key>` header or `api_key` parameter.
 
-Requests need a user with `hasAccess`. New accounts from `/auth/signup` have no access until an admin grants it.
-An API key only has admin rights if it was created with `adminAccess` **and** its user still is an admin, and it
-stops working when its user loses access.
+Requests need a user with `hasAccess` (403 otherwise), except `GET /auth/me` and the [upload](#chunked-uploads)
+endpoints. New accounts from `/auth/signup` have no access until an admin grants it. An API key only has admin rights
+if it was created with `adminAccess` **and** its user still is an admin, and it stops working when its user loses
+access. If an API key is sent, the session is ignored.
 
-Passwords are hashed with Argon2id (`password_hash`). There is no `salt` column anymore.
+Passwords are hashed with Argon2id (`password_hash`, the PHP default if Argon2id is not available).
 
 ## Listing parameters
 
-All list, search and `.../songs` / `.../albums` endpoints accept:
+All list and search endpoints and `/artists/{id}/songs`, `/artists/{id}/albums`, `/labels/{id}/albums` and
+`/users/{id}/playlists` accept (the other sub-lists, e.g. `/albums/{id}/songs`, return everything in their own order):
 
-| Parameter   | Description                                                              |
-|-------------|--------------------------------------------------------------------------|
-| `sortBy`    | One of the sort keys listed per resource (case-insensitive)              |
-| `sortOrder` | `asc` (default) or `desc`                                                |
-| `limit`     | Maximum number of results                                                |
-| `offset`    | Number of results to skip, requires `limit`                              |
-| `query`     | Search endpoints only. Every word must match one of the searched fields. |
+| Parameter   | Description                                                                                       |
+|-------------|---------------------------------------------------------------------------------------------------|
+| `sortBy`    | One of the sort keys listed per resource (case-insensitive)                                       |
+| `sortOrder` | `asc` (default) or `desc`. Missing values (e.g. no release date) come first ascending, last desc. |
+| `limit`     | Maximum number of results                                                                         |
+| `offset`    | Number of results to skip, requires `limit`                                                       |
+| `query`     | Search endpoints only. Every word must match one of the searched fields (case-insensitive).       |
 
-`/random` endpoints accept `limit` (max 100).
+`/random` endpoints accept `limit` (at least 1, at most 100).
 
 `GET /songs`, `/albums`, `/artists` and `/playlists` also accept `sortBy=forYou` (the discover pages): what fits the
 caller's taste and was not played recently or often comes first, with a random part. `seed` (any string, at most 64
-characters) keeps that order the same across pages, send the same value for every page of a list. If the caller
-turned the recommendations off, the resource's default order is used. With `sortBy=forYou`, `/albums` also accepts
-`includeSingles=false` to leave out singles. See [Recommendations](#recommendations).
+characters, default today's date) keeps that order the same across pages, send the same value for every page of a
+list. `sortOrder` is ignored. Only what can be recommended is listed: songs with audio that are not marked "not
+interested" (directly or through an artist), and albums, artists and playlists containing such songs (`/playlists`:
+the visible ones, without Liked Music). If the caller turned the recommendations off, the resource's default order is
+used. With `sortBy=forYou`, `/albums` also accepts `includeSingles=false` to leave out singles. Every other list and
+search endpoint returns 400 for `sortBy=forYou`. See [Recommendations](#recommendations).
 
 ## Data models
 
@@ -96,8 +111,7 @@ Sort keys: `songID`, `title` (default), `artistName` (first credited artist), `g
 
 Sort keys: `albumID`, `title` (default), `artistName`, `releaseDate`, `isSingle`, `length`, `duration`,
 `labelName`, `catalogNumber`, `playcount`. Search matches title, artist names, song titles, label name, exact catalog
-number
-and exact ID.
+number and exact ID.
 
 | Field           | Type             | Description                                  |
 |-----------------|------------------|----------------------------------------------|
@@ -121,14 +135,14 @@ and exact ID.
 
 Sort keys: `artistID`, `name` (default), `activeSince`, `userID`. Search matches name and exact ID.
 
-| Field           | Type         | Description                                      |
-|-----------------|--------------|--------------------------------------------------|
-| `artistID`      | ID           |                                                  |
-| `name`          | string       |                                                  |
-| `activeSince`   | date \| null | Moved back automatically to the earliest release |
-| `descriptionID` | ID \| null   | See [Descriptions](#lyrics-and-descriptions)     |
-| `imageID`       | ID \| null   |                                                  |
-| `userID`        | ID \| null   | Linked user account                              |
+| Field           | Type         | Description                                    |
+|-----------------|--------------|------------------------------------------------|
+| `artistID`      | ID           |                                                |
+| `name`          | string       |                                                |
+| `activeSince`   | date \| null | Moved back automatically to the earliest album |
+| `descriptionID` | ID \| null   | See [Descriptions](#lyrics-and-descriptions)   |
+| `imageID`       | ID \| null   |                                                |
+| `userID`        | ID \| null   | Linked user account                            |
 
 ### Playlist
 
@@ -158,17 +172,17 @@ used in every playlist route for the caller's own Liked Music, e.g. `GET /playli
 Sort keys: `userID`, `username` (default), `email` (admins only), `hasAccess`, `isAdmin`, `isArtist`.
 Search matches username and exact ID, for admins also email.
 
-| Field       | Type       | Description                                          |
-|-------------|------------|------------------------------------------------------|
-| `userID`    | ID         |                                                      |
-| `username`  | string     |                                                      |
-| `hasAccess` | boolean    |                                                      |
-| `isAdmin`   | boolean    |                                                      |
-| `isArtist`  | boolean    | Set automatically when an artist profile is linked   |
-| `imageID`   | ID \| null |                                                      |
-| `email`     | string     | Only included for the user themselves and for admins |
-| `recommendationsEnabled` | boolean | Only for the user themselves and admins. `false`: no recommendations, see [Recommendations](#recommendations) |
-| `historyPaused` | boolean | Only for the user themselves and admins. `true`: plays are not added to the user's [history](#history) |
+| Field                    | Type       | Description                                                                |
+|--------------------------|------------|----------------------------------------------------------------------------|
+| `userID`                 | ID         |                                                                            |
+| `username`               | string     |                                                                            |
+| `hasAccess`              | boolean    |                                                                            |
+| `isAdmin`                | boolean    |                                                                            |
+| `isArtist`               | boolean    | Set automatically when an artist profile is linked                         |
+| `imageID`                | ID \| null |                                                                            |
+| `email`                  | string     | Only included for the user themselves and for admins                       |
+| `recommendationsEnabled` | boolean    | Same. `false`: no recommendations, see [Recommendations](#recommendations) |
+| `historyPaused`          | boolean    | Same. `true`: plays are not added to the user's [history](#history)        |
 
 The password hash is never returned.
 
@@ -189,31 +203,32 @@ Sort keys: `labelID`, `name` (default). Search matches name and exact ID.
 
 ### Songs
 
-| Method | Route                | Auth   | Description                                                                        |
-|--------|----------------------|--------|------------------------------------------------------------------------------------|
-| GET    | `/songs`             | Access | List songs                                                                         |
-| GET    | `/songs/search`      | Access | Search songs                                                                       |
-| GET    | `/songs/random`      | Access | Random songs (default 20)                                                          |
-| GET    | `/songs/{id}`        | Access | Single song                                                                        |
-| GET    | `/songs/{id}/album`  | Access | `{"album": Album, "index": n}`, the earliest album containing the song             |
-| GET    | `/songs/{id}/albums` | Access | All albums containing the song, earliest release first                             |
-| POST   | `/songs/{id}/listen` | Access | Start a listen, see [Plays](#plays)                                                |
-| POST   | `/songs/{id}/play`   | Access | Complete a listen and record the play, see [Plays](#plays)                         |
-| POST   | `/songs`             | Access | Create a song, see below                                                           |
-| PATCH  | `/songs/{id}`        | Admin  | Edit the song, see below                                                           |
-| DELETE | `/songs/{id}`        | Admin  | Delete the song, its lyrics, audio and image (if unused). Updates albums/playlists |
+| Method | Route                | Auth   | Description                                                                               |
+|--------|----------------------|--------|-------------------------------------------------------------------------------------------|
+| GET    | `/songs`             | Access | List songs                                                                                |
+| GET    | `/songs/search`      | Access | Search songs                                                                              |
+| GET    | `/songs/random`      | Access | Random songs (default 20)                                                                 |
+| GET    | `/songs/{id}`        | Access | Single song                                                                               |
+| GET    | `/songs/{id}/album`  | Access | `{"album": Album, "index": n}`, the earliest album containing the song, see below         |
+| GET    | `/songs/{id}/albums` | Access | All albums containing the song, earliest release first                                    |
+| POST   | `/songs/{id}/listen` | Access | Start a listen, see [Plays](#plays)                                                       |
+| POST   | `/songs/{id}/play`   | Access | Complete a listen and record the play, see [Plays](#plays)                                |
+| POST   | `/songs`             | Access | Create a song, see below                                                                  |
+| PATCH  | `/songs/{id}`        | Admin  | Edit the song, see below                                                                  |
+| DELETE | `/songs/{id}`        | Admin  | Delete the song, its plays, lyrics, audio and image (if unused). Updates albums/playlists |
 
-`POST /songs` (multipart): `title`*, `artistIDs`*, `genre`*, `releaseDate`*, `audio`* (lossless file, converted to
-every [audio format](#audio)), `image` (file) or `imageID` (reuse an existing image), `isrc`, `lyrics` (plain text or
-LRC, timestamps
-are stored as sent).
-Non-admins must be one of the credited artists. Returns `songID`, `audioID`, `imageID`.
+`GET /songs/{id}/album`: `index` is the song's position on the album (from 0), 404 if the song is on no album.
+
+`POST /songs` (multipart): `title`*, `artistIDs`*, `genre`*, `releaseDate`*, `audio`* (lossless file, e.g. FLAC or
+WAV, converted to every [audio format](#audio)), `image` (file) or `imageID` (reuse an existing image), `isrc`,
+`lyrics` (plain text or LRC, see [Lyrics](#lyrics-and-descriptions)). Non-admins must be one of the credited artists
+(403). Returns `songID`, `audioID`, `imageID`.
 
 Songs that may already exist in another quality (the Chromaprint fingerprint of the audio is compared with the songs
 of about the same length):
 
 - `checkDuplicates=true`: if the audio is the same recording as existing songs, nothing is saved and the response is
-  `409` with `duplicates` (`[{"song": Song, "similarity": 0..1}]`, best match first; 1 = identical, two mixes of a
+  `409` with `duplicates` (`[{"song": Song, "similarity": 0.8..1}]`, best match first; 1 = identical, two mixes of a
   track that share most of the audio reach about 0.9) and `upload` (`bitDepth`, `sampleRate`, `duration`,
   `effectiveBitDepth`: bits really used, `ultrasonicLevel`: dBFS above 25 kHz, below -100 the file was probably
   converted up from 44.1/48 kHz). Send the request again without `checkDuplicates`, or with `replaceSongID`.
@@ -221,7 +236,7 @@ of about the same length):
   and everything else stay; only the other fields of the request are ignored). Non-admins must be credited on that
   song. Returns `songID`, `audioID` and `replaced: true`.
 
-`PATCH /songs/{id}` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept,
+`PATCH /songs/{id}` (multipart for file uploads, or JSON/form-encoded): all fields optional, omitted fields are kept,
 optional fields sent empty are cleared. `title`, `artistIDs` (replaces the credits in the given order), `genre`,
 `releaseDate`, `isrc`, `lyrics`, `image` (file) or `imageID`, `removeImage` (boolean), `audio` (file: new audio for the
 song, e.g. a higher resolution version; plays, likes and playlists stay). The previous image and audio are deleted if
@@ -240,8 +255,8 @@ Plays are recorded in two steps, so they can't be forged by calling a single end
 2. `POST /songs/{id}/play` once the song was listened to for `requiredSeconds`: `listenID`*. Half of the song's length,
    at most 4 minutes (the ListenBrainz/Last.fm rule). Stores the play with the caller and the time in the `plays`
    table, which song and album `playcount`s are counted from, and submits it to the caller's scrobbling services.
-   400 if the listen was started less than `requiredSeconds` ago, 409 if the listen is unknown, already completed or
-   was replaced by a newer one.
+   400 if the listen was started less than `requiredSeconds` ago (3 seconds tolerance), 409 if the listen is unknown,
+   belongs to another song, was already completed or was replaced by a newer one.
 
 Unfinished listens are deleted after two days (`cleanupJob.php`).
 
@@ -262,8 +277,8 @@ the user (they still count for the song and album and are scrobbled) and no skip
 | PATCH  | `/albums/{id}`       | Admin  | Edit the album, see below                                  |
 | DELETE | `/albums/{id}`       | Admin  | Delete the album and its image (if unused), songs are kept |
 
-`POST /albums`: `title`*, `artistIDs`*, `releaseDate`*, `songIDs`, `isSingle`, `description`, `labelID`,
-`catalogNumber`, `image` (file) or `imageID`. Non-admins must be one of the credited artists.
+`POST /albums`: `title`*, `artistIDs`*, `releaseDate`*, `songIDs`, `isSingle` (default `false`), `description`,
+`labelID`, `catalogNumber`, `image` (file) or `imageID`. Non-admins must be one of the credited artists (403).
 `length` and `duration` are calculated from the songs. Returns `albumID`, `imageID`.
 
 `PATCH /albums/{id}`: `title`, `artistIDs`, `songIDs` (replaces the track list in the given order, send an empty value
@@ -285,7 +300,8 @@ to clear), `releaseDate`, `isSingle`, `description`, `labelID` (empty: no label)
 | DELETE | `/artists/{id}`        | Admin  | Delete the artist, see below                                     |
 
 `POST /artists`: `name`*, `userID` (defaults to the caller, other users admin only), `description`,
-`activeSince`, `image` (file) or `imageID`. A user can only have one artist profile.
+`activeSince`, `image` (file) or `imageID`. A user can only have one artist profile (409). Returns `artistID`,
+`imageID`.
 
 `PATCH /artists/{id}`: `name`, `activeSince`, `description`, `userID` (empty: no linked user; 409 if the user already
 has another artist profile), `image` (file) or `imageID`, `removeImage`.
@@ -304,13 +320,13 @@ only their credit is removed.
 | GET    | `/playlists/{id}/songs`          | Access          | The playlist's songs in order                       |
 | POST   | `/playlists`                     | Access          | Create, see below                                   |
 | POST   | `/playlists/{id}/songs`          | Creator / Admin | Append song: `songID`* (409 if it already is in it) |
-| DELETE | `/playlists/{id}/songs/{songID}` | Creator / Admin | Remove a song                                       |
+| DELETE | `/playlists/{id}/songs/{songID}` | Creator / Admin | Remove a song (404 if it isn't in it)               |
 | PATCH  | `/playlists/{id}`                | Creator / Admin | Edit, see below                                     |
 | DELETE | `/playlists/{id}`                | Creator / Admin | Delete the playlist (403 for Liked Music)           |
 
 `{id}` can be `LM` for the caller's Liked Music. Private playlists of other users are reported as not found (404),
 except to admins. Lists and searches return the public playlists and the caller's own ones; admins can pass
-`includePrivate=true` to get every playlist.
+`includePrivate=true` to get every playlist (403 for everyone else).
 
 `POST /playlists`: `name`*, `songIDs`, `isPublic` (default `false`), `creatorID` (defaults to the caller, other users
 admin only), `image` (file) or `imageID`. Returns `playlistID`, `imageID`.
@@ -318,53 +334,61 @@ admin only), `image` (file) or `imageID`. Returns `playlistID`, `imageID`.
 `PATCH /playlists/{id}` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are
 kept. `name`, `isPublic`, `songIDs` (replaces all songs in the given order, send an empty value to clear, songs that
 stay keep the date they were added), `image` (file) or `imageID`, `removeImage` (boolean, back to the default image).
-The creator can't be changed, and neither can the name and image of Liked Music (400). The previous image is
-deleted if unused. Returns `playlistID`, `imageID`, `isPublic`.
+The creator can't be changed, and neither can the name and image of Liked Music (400). 404 if one of the songs doesn't
+exist. The previous image is deleted if unused. Returns `playlistID`, `imageID`, `isPublic`.
 
 ### Labels
 
-| Method | Route                 | Auth   | Description                                              |
-|--------|-----------------------|--------|----------------------------------------------------------|
-| GET    | `/labels`             | Access | List labels                                              |
-| GET    | `/labels/search`      | Access | Search labels                                            |
-| GET    | `/labels/{id}`        | Access | Single label                                             |
-| GET    | `/labels/{id}/albums` | Access | Albums released on the label (album sort keys)           |
-| POST   | `/labels`             | Admin  | `name`*, `description`, `image` (file) or `imageID`      |
-| PATCH  | `/labels/{id}`        | Admin  | `name`, `description`, `image`, `imageID`, `removeImage` |
-| DELETE | `/labels/{id}`        | Admin  | Delete the label, its albums are kept without label      |
+| Method | Route                 | Auth   | Description                                                                       |
+|--------|-----------------------|--------|-----------------------------------------------------------------------------------|
+| GET    | `/labels`             | Access | List labels                                                                       |
+| GET    | `/labels/search`      | Access | Search labels                                                                     |
+| GET    | `/labels/{id}`        | Access | Single label                                                                      |
+| GET    | `/labels/{id}/albums` | Access | Albums released on the label (album sort keys, newest first)                      |
+| POST   | `/labels`             | Admin  | `name`*, `description`, `image` (file) or `imageID`. Returns `labelID`, `imageID` |
+| PATCH  | `/labels/{id}`        | Admin  | `name`, `description`, `image`, `imageID`, `removeImage`                          |
+| DELETE | `/labels/{id}`        | Admin  | Delete the label, its albums are kept without label                               |
 
 ### Users
 
-| Method | Route                   | Auth   | Description                                                           |
-|--------|-------------------------|--------|-----------------------------------------------------------------------|
-| GET    | `/users`                | Access | List users                                                            |
-| GET    | `/users/search`         | Access | Search users                                                          |
-| GET    | `/users/{id}`           | Access | Single user                                                           |
-| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys), see below         |
-| POST   | `/users`                | Admin  | `username`*, `email`*, `password`*, `hasAccess`, `isAdmin`, `image`   |
-| PATCH  | `/users/{id}`           | Admin  | `username`, `email`, `newPassword`, `image`, `imageID`, `removeImage` |
-| PATCH  | `/users/{id}/access`    | Admin  | `access`* (boolean)                                                   |
-| PATCH  | `/users/{id}/admin`     | Admin  | `admin`* (boolean)                                                    |
-| DELETE | `/users/{id}`           | Admin  | Delete the user, their playlists, artist profile and API keys         |
+| Method | Route                   | Auth   | Description                                                                          |
+|--------|-------------------------|--------|--------------------------------------------------------------------------------------|
+| GET    | `/users`                | Access | List users                                                                           |
+| GET    | `/users/search`         | Access | Search users                                                                         |
+| GET    | `/users/{id}`           | Access | Single user                                                                          |
+| GET    | `/users/{id}/playlists` | Access | Playlists created by the user (playlist sort keys), see below                        |
+| POST   | `/users`                | Admin  | `username`*, `email`*, `password`*, `hasAccess`, `isAdmin`, `image`, see below       |
+| PATCH  | `/users/{id}`           | Admin  | `username`, `email`, `newPassword`, `image`, `imageID`, `removeImage`, see below     |
+| PATCH  | `/users/{id}/access`    | Admin  | `access`* (boolean), 403 for the own account                                         |
+| PATCH  | `/users/{id}/admin`     | Admin  | `admin`* (boolean), 403 for the own account                                          |
+| DELETE | `/users/{id}`           | Admin  | Delete the user, their playlists, artist profile, API keys and scrobbling, see below |
+
+`POST /users` returns `userID` and `imageID`, 409 if the username or email is taken.
 
 `GET /users/{id}/playlists` only returns the public playlists, unless the user is the caller or the caller is an admin.
-Deleting a user keeps their plays (without the user), so play counts don't change.
+Deleting a user deletes their artist profile like [`DELETE /artists/{id}`](#artists) (with the songs and albums only
+they are credited on), and keeps their plays (without the user), so the play counts of other songs don't change.
 
 ### Authentication
 
 | Method | Route          | Auth      | Description                                                                                                    |
 |--------|----------------|-----------|----------------------------------------------------------------------------------------------------------------|
-| POST   | `/auth/login`  | –         | `email`*, `password`*. Starts a session, returns `{"success", "user"}`                                         |
+| POST   | `/auth/login`  | –         | `email`*, `password`*. Starts a session, returns `{"success", "user"}`. 401 if wrong                           |
 | POST   | `/auth/logout` | –         | Ends the session                                                                                               |
 | POST   | `/auth/signup` | –         | `username`*, `email`*, `password`*, `image` (file). Account has no access yet. 403 if registration is disabled |
-| GET    | `/auth/me`     | Logged in | The current user incl. `email`, `artistID` and `viaApiKey`                                                     |
+| GET    | `/auth/me`     | Logged in | The current user incl. the private fields, `artistID` and `viaApiKey`                                          |
 | PATCH  | `/auth/me`     | Access    | Edit the own account, see below                                                                                |
+
+`/auth/signup` returns `userID`, 409 if the username or email is taken. Registration is disabled with
+`BEATSTREAM_ALLOW_REGISTRATION=false`.
 
 `PATCH /auth/me` (multipart for image uploads, or JSON/form-encoded): all fields optional, omitted fields are kept.
 `username`, `email`, `newPassword`, `image` (file), `removeImage` (boolean). Changing `email` or setting
-`newPassword` requires `currentPassword` (403 if wrong). `recommendationsEnabled` and `historyPaused` (booleans) don't
-need it. Access and admin flags can't be changed here. Returns `{"success", "message", "user"}` with the updated user.
-`PATCH /users/{id}` (admins) accepts `recommendationsEnabled` and `historyPaused` as well.
+`newPassword` requires `currentPassword` (400 if missing, 403 if wrong). `recommendationsEnabled` and `historyPaused`
+(booleans) don't need it. Access and admin flags can't be changed here. 409 if the username or email is taken.
+Returns `{"success", "message", "user"}` with the updated user.
+`PATCH /users/{id}` (admins) accepts `recommendationsEnabled` and `historyPaused` as well, and also returns 409 for a
+taken username or email.
 
 ### API keys
 
@@ -373,6 +397,9 @@ need it. Access and admin flags can't be changed here. Returns `{"success", "mes
 | GET    | `/api-keys` | Access        | The own keys: `[{"apiKey", "canExpire", "expirationDate", "adminAccess", "expired"}]`                         |
 | POST   | `/api-keys` | Access        | `canExpire` (default `true`), `expiresAt` (default in 30 days), `adminAccess` (admins only). Returns `apiKey` |
 | DELETE | `/api-keys` | Owner / Admin | `key`*, the key to delete (`api_key` is reserved for authenticating the request)                              |
+
+Keys are 64 hex characters. `expiresAt` is any date/time PHP can parse and must be in the future, it is ignored with
+`canExpire=false` (`expirationDate` is `null` then). Deleting another user's key as non-admin gives 404.
 
 ### Scrobbling
 
@@ -399,7 +426,11 @@ The connect endpoints return `{"success", "message"}` plus the `GET /integration
 
 Last.fm: the browser opens the URL from `/integrations/lastfm/authorize`, Last.fm redirects to `callback` with
 `lastfmState` and `token` parameters, which are sent to `PUT /integrations/lastfm` as `state` and `token`. The state
-is bound to the session and valid for 15 minutes.
+is bound to the session, valid for 15 minutes and can be used once (403 otherwise). `/integrations/lastfm/authorize`
+returns 403 when called with an API key and 503 if Last.fm is not set up on the server.
+
+`PATCH` and `DELETE /integrations` return 404 if the service is not connected. Plays of the time scrobbling was paused
+are not submitted later.
 
 Plays that could not be submitted are retried with a growing delay (with the user's next play and by `cleanupJob.php`)
 and given up after 15 attempts or when the service rejects them. The reason is shown in `lastError`.
@@ -408,68 +439,83 @@ and given up after 15 attempts or when the service rejects them. The reason is s
 
 Built from how songs sound (embeddings computed by the analyzer service, `docker/analyzer/README.md`) and the caller's
 history (plays, Liked Music, own playlists, skips, "not interested"). Users with `recommendationsEnabled = false` get
-no mixes from `/recommendations/mixes`, the default order instead of `sortBy=forYou`, and should not be offered
-autoplay or radio (the web player doesn't).
+no mixes from `/recommendations/mixes` (`/recommendations/mix` returns 404), no songs from `/recommendations/radio`,
+random songs as quick picks and the default order instead of `sortBy=forYou`. The web player doesn't offer autoplay
+and radio to them.
 
-| Method | Route                              | Auth   | Description                                                                         |
-|--------|------------------------------------|--------|-------------------------------------------------------------------------------------|
-| GET    | `/recommendations/quick-picks`     | Access | `limit` (1–50, default 20): the songs of the home page, `[Song]`, see below          |
-| GET    | `/recommendations/mixes`           | Access | The mixes of the home page: `[{"key", "title", "subtitle", "imageIDs"}]`            |
-| GET    | `/recommendations/mix`             | Access | `key`*: `{"key", "title", "songs": [Song]}`, 404 if the mix doesn't exist (anymore)  |
-| GET    | `/recommendations/radio`           | Access | `songIDs`* (oldest first), `exclude`, `limit` (1–50, default 20): `[Song]`          |
-| GET    | `/recommendations/status`          | Access | Analyzer progress: `songs`, `analyzed`, `pending`, `failed`, `clusters`, `lastAnalyzedAt` |
-| GET    | `/recommendations/not-interested`  | Access | `[{"type": "song"\|"artist", "addedAt", "song"\|"artist"}]`                       |
-| POST   | `/recommendations/not-interested`  | Access | `songID` or `artistID`: never recommend it (radio, mixes, `forYou`)                 |
-| DELETE | `/recommendations/not-interested`  | Access | `songID` or `artistID`: recommend it again                                          |
+| Method | Route                             | Auth   | Description                                                                               |
+|--------|-----------------------------------|--------|-------------------------------------------------------------------------------------------|
+| GET    | `/recommendations/quick-picks`    | Access | `limit` (1–50, default 20): the songs of the home page, `[Song]`, see below               |
+| GET    | `/recommendations/mixes`          | Access | The mixes of the home page: `[{"key", "title", "subtitle", "imageIDs"}]`                  |
+| GET    | `/recommendations/mix`            | Access | `key`*: `{"key", "title", "songs": [Song]}`, 404 if the mix doesn't exist (anymore)       |
+| GET    | `/recommendations/radio`          | Access | `songIDs`* (oldest first), `exclude`, `limit` (1–50, default 20): `[Song]`                |
+| GET    | `/recommendations/status`         | Access | Analyzer progress: `songs`, `analyzed`, `pending`, `failed`, `clusters`, `lastAnalyzedAt` |
+| GET    | `/recommendations/not-interested` | Access | `[{"type": "song"\|"artist", "addedAt", "song"\|"artist"}]`, newest first                 |
+| POST   | `/recommendations/not-interested` | Access | `songID` or `artistID`: never recommend it (radio, mixes, quick picks, `forYou`)          |
+| DELETE | `/recommendations/not-interested` | Access | `songID` or `artistID`: recommend it again                                                |
 
-The `not-interested` endpoints accept `userID` (admins only) to manage another user's list.
+`limit` values outside 1–50 are clamped. The `not-interested` endpoints need exactly one of `songID` and `artistID`
+(400 otherwise, 404 if the song or artist doesn't exist) and accept `userID` (admins only) to manage another user's
+list. An artist marked "not interested" hides all songs they are credited on.
 
-Mixes: `supermix`, `discover` (songs the user hasn't heard), `replay` (most played) and `style-<clusterID>` (one per
-sound the user listens to). Their songs are loaded with `/recommendations/mix?key=...` and differ on every call. The
-home page shows albums (no singles) with `sortBy=forYou`, `includeSingles=false` and a random `seed`, so they change on
-every visit.
+Mixes: `supermix`, `discover` (songs the user hasn't heard), `replay` (most played) and `style-<clusterID>-<hash>`
+(one per sound the user listens to, at most 6). A mix is only listed if it has at least 8 songs, `imageIDs` are up to
+4 covers. Their songs (at most 40) are loaded with `/recommendations/mix?key=...` and differ on every call. The style
+clusters are rebuilt after uploads, a `style-` key of an older page then returns 404 if its cluster got another name
+(sound). The home page shows albums (no singles) with `sortBy=forYou`, `includeSingles=false` and a random `seed`, so
+they change on every visit.
 
 Quick picks (like YouTube Music's) reflect what the user listens to right now: mostly songs they played recently or
 older ones of the artists they currently listen to, plus 2 unheard songs of those artists. The song that just played
 is left out for a while. With little history, songs that fit their taste fill up. Random songs with recommendations
 off.
 
-`/recommendations/radio` returns songs that sound like the given ones (the last counts most), fit the user's taste and
-are spread over artists, without `exclude` (e.g. the queue, at most 500 IDs). The web player uses it for "Start radio"
-and to continue playing when the queue ends (autoplay, *Settings → Playback*).
+`/recommendations/radio` returns songs that sound like the given ones (only the last 10 are used, the last counts
+most), fit the user's taste and are spread over artists, without the given songs and `exclude` (e.g. the queue, the
+last 500 IDs are used). Songs that are not analyzed yet are continued with songs of the same artists. The web player
+uses it for "Start radio" and to continue playing when the queue ends (autoplay, *Settings → Playback*).
 
 ### History
 
 The caller's plays. Admins can pass `userID` to see and edit another user's history.
 
-| Method | Route            | Auth   | Description                                                                                      |
-|--------|------------------|--------|--------------------------------------------------------------------------------------------------|
-| GET    | `/history`       | Access | `limit` (default 50, max 200), `offset`, `summary`: `{"total", "items": [{"playID", "playedDate", "albumID", "song": Song}], "summary"?}` |
+| Method | Route            | Auth   | Description                                                                                        |
+|--------|------------------|--------|----------------------------------------------------------------------------------------------------|
+| GET    | `/history`       | Access | The plays, newest first: `limit` (1–200, default 50), `offset`, `summary` (boolean), see below     |
 | DELETE | `/history`       | Access | `playIDs` (list), or `from`/`to` (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`, inclusive), or `all=true` |
-| DELETE | `/history/skips` | Access | Forget all skipped songs                                                                         |
+| DELETE | `/history/skips` | Access | Forget all skipped songs. Returns `skips` (the number deleted)                                     |
 
-Deleting removes the plays for good, so song and album play counts go down too. A range or `all` also deletes the
-skips of that time. Plays waiting to be scrobbled are not sent anymore, already scrobbled ones stay on
-ListenBrainz/Last.fm. `summary=true` adds `{"plays", "skips", "notInterested", "oldestPlay"}`.
+`GET /history` returns `{"total", "items": [{"playID", "playedDate", "albumID", "song": Song}]}`. `playID` is an
+integer, `playedDate` a `YYYY-MM-DD HH:MM:SS` string. `summary=true` adds
+`"summary": {"plays", "skips", "notInterested", "oldestPlay"}`.
+
+Deleting removes the plays for good, so song and album play counts go down too. `playIDs` are those integers (plays of
+other users are ignored), the response contains `plays` (the number deleted). `from` and `to` can be used alone, a
+date as `to` includes the whole day. A range or `all` also deletes the skips of that time and returns `plays` and
+`skips`. Plays waiting to be scrobbled are not sent anymore, already scrobbled ones stay on ListenBrainz/Last.fm.
 
 ### Images
 
-| Method | Route                   | Auth   | Description                        |
-|--------|-------------------------|--------|------------------------------------|
-| GET    | `/images/{id}`          | Access | Image file, `size` parameter below |
-| GET    | `/images/{id}/download` | Access | Same, as attachment                |
+| Method | Route                   | Auth   | Description                                  |
+|--------|-------------------------|--------|----------------------------------------------|
+| GET    | `/images/{id}`          | Access | Image file, `size` parameter below           |
+| GET    | `/images/{id}/download` | Access | Same, as attachment named `image-<id>.<ext>` |
 
-`size`: `large` (default, WebP max 640px), `thumbnail` (WebP max 80px), `jpeg` (JPEG max 1200px),
-`original` (PNG max 3000px, only stored for song and album covers).
-Uploads are deduplicated: uploading a byte-identical image returns the existing `imageID`. An image is deleted
-once nothing references it anymore. `image.pHash` stores a 64 bit difference hash for finding similar images
-(`ImageController::hashDistance()`).
+`size`: `large` (default, WebP max 640px), `thumbnail` (WebP max 80px), `jpeg` (JPEG max 640px),
+`original` (lossless PNG max 9000px, only stored for song and album covers, 404 for other images).
+Uploads are deduplicated: uploading a byte-identical image returns the existing `imageID` (for a song or album cover
+only if that image has an `original`). An image is deleted once nothing references it anymore. `image.pHash` stores a
+64 bit difference hash for finding similar images (`ImageController::hashDistance()`, not used by any endpoint yet).
 
 ### Lyrics and descriptions
 
 Long texts are stored in their own tables and only referenced by ID from songs (`lyricsID`) and albums, artists and
-labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. They are created through the `lyrics` /
-`description` parameter of the owner's `POST` endpoint and deleted together with the owner.
+labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. They are set through the `lyrics` /
+`description` parameter of the owner's `POST` and `PATCH` endpoints and deleted together with the owner.
+
+Line breaks are stored as `\n`. Whitespace at the end of every line and before/after the whole text is removed,
+everything else (indentation, empty lines, LRC timestamps) is stored as sent. A text that is empty afterwards removes
+the lyrics / description.
 
 | Method | Route                | Auth   | Description                                                                              |
 |--------|----------------------|--------|------------------------------------------------------------------------------------------|
@@ -478,12 +524,12 @@ labels (`descriptionID`), so lists stay small. Fetch the text when it is shown. 
 
 ### Audio
 
-| Method | Route                  | Auth   | Description                                                             |
-|--------|------------------------|--------|-------------------------------------------------------------------------|
-| GET    | `/audio/{id}`          | Access | Audio file, `format` below (default `opus-high`). Supports `Range`      |
-| GET    | `/audio/{id}/download` | Access | As attachment named `Artists - Title.flac`, `format` default `flac-max` |
-| GET    | `/audio/{id}/info`     | Access | `{"audioID", "bitDepth", "sampleRate", "formats"}`                      |
-| GET    | `/audio/{id}/analysis` | Access | `{"audioID", "loudness", "samplePeak", "waveform"}`, see below          |
+| Method | Route                  | Auth   | Description                                                                       |
+|--------|------------------------|--------|-----------------------------------------------------------------------------------|
+| GET    | `/audio/{id}`          | Access | Audio file, `format` below (default `opus-high`). Supports `Range`                |
+| GET    | `/audio/{id}/download` | Access | As attachment named `Artists - Title.flac` (`.opus`), `format` default `flac-max` |
+| GET    | `/audio/{id}/info`     | Access | `{"audioID", "bitDepth", "sampleRate", "formats"}`                                |
+| GET    | `/audio/{id}/analysis` | Access | `{"audioID", "loudness", "samplePeak", "waveform"}`, see below. 500 if it fails   |
 
 | `format`      | Content                                                                                           |
 |---------------|---------------------------------------------------------------------------------------------------|

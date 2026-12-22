@@ -7,9 +7,9 @@ Computes what the recommendations need from the audio itself, so they don't depe
   similar numbers (cosine similarity), the same song in another quality gets nearly the same ones (FLAC vs. MP3
   96 kbps: 0.9993). Stored in `audio_embedding` (pgvector), together with the probabilities of the model's 400
   Discogs styles.
-- **Style clusters:** k-means over all embeddings, about one group per 4 songs (at most 24), named after their most
-  typical styles. They are the style mixes on the home page (`style_cluster`). Rebuilt after every analysis,
-  starting from the previous clusters, so they change gradually.
+- **Style clusters:** k-means over all embeddings, √(songs ÷ 4) groups (e.g. 5 for 100 songs, at most 24), named
+  after their most typical styles. They are the style mixes on the home page (`style_cluster`). Rebuilt after every
+  analysis, starting from the previous clusters, so they change gradually.
 - **Fingerprints:** Chromaprint (`fpcalc`) of songs uploaded before fingerprints existed. New uploads are
   fingerprinted by PHP right away (duplicate detection, see `AudioController::findDuplicates()`).
 
@@ -33,13 +33,13 @@ artists.
 
 ## Settings
 
-| Variable                | Default            | Description                                          |
-|-------------------------|--------------------|------------------------------------------------------|
-| `DB_*`                  | as the PHP service | Database connection                                  |
-| `ANALYZER_THREADS`      | 4                  | Threads of the model                                 |
-| `ANALYZER_CPUS`         | 4                  | CPU limit of the container (compose)                 |
-| `ANALYZER_POLL_SECONDS` | 3600               | Fallback check for work, besides the notifications   |
-| `ANALYZER_LOG_LEVEL`    | INFO               | `DEBUG` for more output                              |
+| Variable                | Default            | Description                                        |
+|-------------------------|--------------------|----------------------------------------------------|
+| `DB_*`                  | as the PHP service | Database connection                                |
+| `ANALYZER_THREADS`      | 4                  | Threads of the model                               |
+| `ANALYZER_CPUS`         | 4                  | CPU limit of the container (compose)               |
+| `ANALYZER_POLL_SECONDS` | 3600               | Fallback check for work, besides the notifications |
+| `ANALYZER_LOG_LEVEL`    | INFO               | `DEBUG` for more output                            |
 
 ONNX Runtime's Linux builds contain Microsoft telemetry. The image sets `ORT_DISABLE_TELEMETRY=1` and
 `analyze.py` turns it off as well, so nothing is sent anywhere. The model is downloaded once when the image is built.
